@@ -274,7 +274,7 @@ For the steps to download and run it, see [Build and run](zephyr-build-run.md). 
 
 ## Example: FFT
 
-`zephyr-components/examples/fft_rvv` is a larger worked example: a 1024-point complex FFT with a scalar reference kernel and an RVV kernel, correctness checks against known spectra, and a cycle comparison on the board. The measured speedup on the F101S3 is 1.62×; the page also explains why the FFT is memory-bound and why the vector fused multiply-add intrinsics are avoided on this toolchain. See [RVV FFT example](zephyr-rvv-fft.md).
+`zephyr-components/examples/fft_rvv` implements a 1024-point complex FFT with a scalar reference kernel and an RVV kernel. It verifies both implementations against known spectra and measures their execution time on the board; the measured speedup on the F101S3 is 1.62×. See [RVV FFT example](zephyr-rvv-fft.md).
 
 ## Example: whether vector state survives interrupts and thread switches
 

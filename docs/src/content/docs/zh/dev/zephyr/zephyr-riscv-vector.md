@@ -274,7 +274,7 @@ vse32.v  v8,(a0)
 
 ## 示例：FFT
 
-`zephyr-components/examples/fft_rvv` 是一个更大的完整示例：1024 点复数 FFT，带标量参考内核和 RVV 内核，对照已知频谱检查正确性，并在板子上比较周期数。F101S3 上实测加速 1.62×；那一页也解释了 FFT 为什么受限于访存，以及为什么在这套工具链上避开向量融合乘加 intrinsics。见 [RVV FFT 示例](zephyr-rvv-fft.md)。
+`zephyr-components/examples/fft_rvv` 以标量参考内核与 RVV 内核实现 1024 点复数 FFT。该示例使用已知频谱验证两种实现，并在板卡上测量执行时间；F101S3 上的实测加速比为 1.62×。见 [RVV FFT 示例](zephyr-rvv-fft.md)。
 
 ## 示例：向量状态能不能在中断和线程切换后保留
 
