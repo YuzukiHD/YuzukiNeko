@@ -272,6 +272,10 @@ vse32.v  v8,(a0)
 
 For the steps to download and run it, see [Build and run](zephyr-build-run.md). When the program is correct, the serial port should print `VLENB = 16` and `add: 0 wrong elements`, and the two numbers `dot` and `expected` are the same.
 
+## Example: FFT
+
+`zephyr-components/examples/fft_rvv` is a larger worked example: a 1024-point complex FFT with a scalar reference kernel and an RVV kernel, correctness checks against known spectra, and a cycle comparison on the board. The measured speedup on the F101S3 is 1.62×; the page also explains why the FFT is memory-bound and why the vector fused multiply-add intrinsics are avoided on this toolchain. See [RVV FFT example](zephyr-rvv-fft.md).
+
 ## Example: whether vector state survives interrupts and thread switches
 
 `samples/drivers/rvv` in the repository is a self-check program that verifies whether the points made earlier under "RVV support in Zephyr" hold:

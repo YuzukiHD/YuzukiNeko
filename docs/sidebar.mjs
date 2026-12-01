@@ -204,6 +204,11 @@ export const sidebar = [
         "slug": "dev/zephyr/zephyr-riscv-vector"
       },
       {
+        "label": "RVV FFT example",
+        "translations": { "zh-CN": "RVV FFT 示例" },
+        "slug": "dev/zephyr/zephyr-rvv-fft"
+      },
+      {
         "label": "Zephyr applications",
         "translations": { "zh-CN": "Zephyr 应用" },
         "collapsed": true,

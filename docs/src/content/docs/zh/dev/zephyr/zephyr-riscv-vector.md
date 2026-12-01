@@ -272,6 +272,10 @@ vse32.v  v8,(a0)
 
 下载运行的步骤见 [编译与运行](zephyr-build-run.md)。程序正确时，串口应打印 `VLENB = 16`、`add: 0 wrong elements`，并且 `dot` 和 `expected` 两个数相同。
 
+## 示例：FFT
+
+`zephyr-components/examples/fft_rvv` 是一个更大的完整示例：1024 点复数 FFT，带标量参考内核和 RVV 内核，对照已知频谱检查正确性，并在板子上比较周期数。F101S3 上实测加速 1.62×；那一页也解释了 FFT 为什么受限于访存，以及为什么在这套工具链上避开向量融合乘加 intrinsics。见 [RVV FFT 示例](zephyr-rvv-fft.md)。
+
 ## 示例：向量状态能不能在中断和线程切换后保留
 
 仓库里的 `samples/drivers/rvv` 是一个自检程序，检查前面“Zephyr 里的 RVV 支持”说的几条是否成立：
