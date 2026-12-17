@@ -584,7 +584,6 @@ echo 128 > /sys/class/backlight/*/brightness
 | Backlight dark at boot | Inverted PWM polarity or the default level index | Check `PWM_POLARITY_INVERTED` and `default-brightness-level` |
 | Mixer probe fails with `Couldn't claim the SRAM` | Another driver owns the DE SRAM section | Check the SRAM users; the section is shared with the USB FIFO and must be claimed once |
 | Picture tears under load | The display engine loses MBUS arbitration | Keep MBUS master 16 at priority 3 and the CPU limit in place |
-| Random corruption after long uptime | PSRAM running at 252 MHz | Use the 192 MHz PSRAM setting from the boot flow |
 
 ## See also
 

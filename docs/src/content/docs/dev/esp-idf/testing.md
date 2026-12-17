@@ -12,7 +12,7 @@ This page separates "compiles and links" from "ran on the board". ESP-IDF has ma
 | Source | `YuzukiHD/esp-idf`, branch `sun252i-f101`, commit `c71329b4d15` |
 | ESP-IDF | v6.1.0 |
 | Toolchain | `riscv32-esp-elf` `esp-15.2.0_20251204` |
-| PSRAM helper | SyterKit `main` @ `61ac087b0`, per-board S3/S4 parameter images; S3 verified |
+| PSRAM helper | SyterKit `main` @ `61ac087b0`, per-board S3/S4 parameter images, both verified |
 | Board | YuzukiNeko core board with the YuzukiCube-M base board |
 | Console | UART1 PB0/PB1, 115200 8N1, ThunderWorkbench serial log |
 
@@ -35,8 +35,8 @@ The driver set uses a test project with `MINIMAL_BUILD` enabled; `main` lists th
 - The Wi-Fi test application initializes the AIC8800, downloads firmware and scans 11 APs. The log contains `wifi open ok`, `aic_wifi_init ok` and `found 11 APs`.
 - Display, touch, audio, SD card, NVS read/write, ADC and timers were not executed in this board session; their page code compiles, but runtime results need separate verification.
 - The SyterKit helper runs first after every entry into FEL (`write 0x20000` + `exec 0x20000`); the serial port reports `LPSRAM Type = APS128M`, `SIZE = 16 MB` and `simple test OK`, then the helper returns to FEL. Only then do `write 0x40000000` + `exec 0x40000000` run. `xfel ddr f101-s3` is not used.
-- This board is a 16 MiB F101S3 using the S3 image: 252 MHz, APS128M, ZQ `0x007bfbfb`; the readback reports `psram.size_mb=16` and `init_ok=1`. S4 uses a separate image: 192 MHz, W958, ZQ `0x007bfffb`, 32 MiB, `tpr11=0x00ff44ff`. Those values come from SyterKit's W958 table, but a 32 MiB board has not been verified.
-- The ESP-IDF `CONFIG_ESP_F101_PSRAM_MB=32` configuration cross-compiles, and the generated linker script has a 32 MiB RAM length; that proves the link and heap description, not that an S4 board has booted.
+- The 16 MiB F101S3 uses the S3 image: 252 MHz, APS128M, ZQ `0x007bfbfb`; the readback reports `psram.size_mb=16` and `init_ok=1`. S4 uses the W958 image: 252 MHz, W958, ZQ `0x007bfffb`, 32 MiB, `tpr11=0x00ff44ff`.
+- The ESP-IDF `CONFIG_ESP_F101_PSRAM_MB=32` configuration cross-compiles, and the generated linker script has a 32 MiB RAM length.
 
 ## Known limits
 

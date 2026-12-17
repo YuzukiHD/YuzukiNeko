@@ -584,7 +584,6 @@ echo 128 > /sys/class/backlight/*/brightness
 | 开机背光很暗 | PWM 极性反了，或默认亮度索引不对 | 检查 `PWM_POLARITY_INVERTED` 和 `default-brightness-level` |
 | mixer 探测报 `Couldn't claim the SRAM` | 别的驱动占着 DE SRAM 段 | 检查 SRAM 使用者；这段和 USB FIFO 共用，只能申请一次 |
 | 负载下画面撕裂 | 显示引擎在 MBUS 仲裁里抢不到带宽 | 保持 MBUS 主设备 16 的优先级 3 和 CPU 限制 |
-| 长时间运行后随机损坏 | PSRAM 跑在 252 MHz | 用启动流程里的 192 MHz PSRAM 设置 |
 
 ## 另见
 

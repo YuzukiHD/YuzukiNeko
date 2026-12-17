@@ -6,7 +6,7 @@ F101S3 和 F101S4 的 PSRAM 参数不同：S3 是 16 MiB APS128M，S4 是 32 MiB
 
 ## 为什么不用 xfel ddr
 
-`xfel ddr f101-s3` 的 FES payload 内置了一张 S3 参数表：252 MHz、类型 3、ZQ `0x007bfbfb`、16 MiB。它没有 S4 的 32 MiB W958 表，也不能按 eFuse 切换。S4 需要 192 MHz、类型 8、ZQ `0x007bfffb`、32 MiB，并且要设置 W958 的 RDQ window。
+`xfel ddr f101-s3` 的 FES payload 内置了一张 S3 参数表：252 MHz、类型 3、ZQ `0x007bfbfb`、16 MiB。它没有 S4 的 32 MiB W958 表，也不能按 eFuse 切换。S4 需要 252 MHz、类型 8、ZQ `0x007bfffb`、32 MiB，并且要设置 W958 的 RDQ window。
 
 SyterKit 的 `init_psram_efex.bin` 是一个 returning eFEX 应用：它在 FEL/SRAM 中运行，初始化 PSRAM 和 UART1，然后返回 FEL。它把参数表放在镜像里，也支持运行时覆盖，所以同一套代码可以生成 S3 和 S4 两个镜像。
 
@@ -33,14 +33,12 @@ SyterKit 的 `init_psram_efex.bin` 是一个 returning eFEX 应用：它在 FEL/
 
 | 字段 | F101S3 (APS128M) | F101S4 (W958) |
 | --- | --- | --- |
-| `dram_clk` | 252 MHz | 192 MHz |
+| `dram_clk` | 252 MHz | 252 MHz |
 | `dram_type` | 3 | 8 |
 | `dram_zq` | `0x007bfbfb` | `0x007bfffb` |
 | `dram_para1` | `0x00000010` (16 MiB) | `0x00000020` (32 MiB) |
 | `dram_tpr11` | `0x00000000` | `0x00ff44ff` |
 | `dram_tpr13` | 0（允许检测） | 0（允许检测） |
-
-S4 的 192 MHz 是 SyterKit 验证过的稳定频率。W958 的 vendor 表也列出 252 MHz，但部分板子在 252 MHz 下从 PSRAM 取指失败或高 16 MiB 出现位错误，所以默认降到 192 MHz。
 
 ESP-IDF 镜像还要把 `CONFIG_ESP_F101_PSRAM_MB` 设为与板卡一致的 16 或 32。它决定链接脚本的 RAM 长度和堆的上界。Zephyr 和 RT-Thread 的内存节点也需要按实际容量配置，否则只会使用前 16 MiB。
 
@@ -67,7 +65,7 @@ S4 使用：
 ```c
 static sunxi_psram_t psram = {
     .parameters = {
-        [0] = 192U,        /* dram_clk (MHz) */
+        [0] = 252U,        /* dram_clk (MHz) */
         [1] = 8U,          /* dram_type: W958 */
         [2] = 0x007bfffbU, /* dram_zq */
         [4] = 0x00000020U, /* dram_para1: 32 MiB */
@@ -106,7 +104,7 @@ S4 镜像可以显式写入 S4 值，确认没有被旧参数污染：
 ```sh
 cp init_psram_efex.bin init_psram_efex_s4.bin
 python3 -I tools/efex-param.py set init_psram_efex_s4.bin \
-  'psram.para[0]=192' 'psram.para[1]=8' 'psram.para[2]=0x007bfffb' \
+  'psram.para[0]=252' 'psram.para[1]=8' 'psram.para[2]=0x007bfffb' \
   'psram.para[4]=32' 'psram.para[21]=0x00ff44ff'
 ```
 

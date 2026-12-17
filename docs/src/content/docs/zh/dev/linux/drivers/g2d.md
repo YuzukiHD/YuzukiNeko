@@ -409,7 +409,6 @@ xioctl(fd, VIDIOC_S_CTRL, &ctrl);
 | 颜色颠倒 | V4L2 RGB fourcc 和期望的字节序不一致 | 给 DRM XRGB8888 表面用 `V4L2_PIX_FMT_XBGR32` |
 |输出全黑 | 源缓冲区没填充，或缓冲区映射不正确 | 在 `VIDIOC_QBUF` 前填充；检查映射和 `bytesused` |
 | `the engine did not finish the frame` | 作业超时，看门狗复位了引擎 | 检查缓冲区地址和 pitch；重试作业 |
-| 内存压力大时输出损坏 | PSRAM 或 MBUS 不稳定 | 保留 MBUS CPU 限制，并使用 192 MHz PSRAM 设置 |
 | 设备号不是 0 | G2D 和 cedrus 的探测顺序不同 | 用 `cat /sys/class/video4linux/video*/name` 找设备 |
 
 ## 另见

@@ -542,7 +542,6 @@ PLAY DONE
 | JPEG rejected with `-EINVAL` | Not 4:2:0, or the 32-aligned size does not match the capture format | Use a 4:2:0 baseline JPEG and let `try_fmt` set the capture size |
 | Requests time out | More than one buffer attached, or the request was not queued | Queue exactly one buffer and call `MEDIA_REQUEST_IOC_QUEUE` |
 | Capture buffer has coloured noise | Cache not synchronised between the decoder and the consumer | Use the MMAP path that `vb2_dma_contig` synchronises, or a dma-buf consumer with begin/end CPU access |
-| Corruption only at 252 MHz PSRAM | PSRAM instability affects the decoder's reference frames | Use the 192 MHz PSRAM setting |
 
 ## See also
 

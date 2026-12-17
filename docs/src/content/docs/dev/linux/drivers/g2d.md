@@ -409,7 +409,6 @@ A 640x480 source needs a 480x640 destination. The engine performs a move, so the
 | Colours are swapped | The V4L2 RGB fourcc does not match the expected byte order | Use `V4L2_PIX_FMT_XBGR32` for a DRM XRGB8888 surface |
 | Output is all black | The source buffer was never filled, or the buffer was not mapped correctly | Fill before `VIDIOC_QBUF`; check the mapping and `bytesused` |
 | `the engine did not finish the frame` | The job timed out and the watchdog reset the engine | Check the buffer addresses and pitches; retry the job |
-| Corrupted output at high memory pressure | PSRAM or MBUS instability | Keep the MBUS CPU limit, and use the 192 MHz PSRAM setting |
 | Device number is not 0 | G2D and cedrus probe in a different order | Find the device with `cat /sys/class/video4linux/video*/name` |
 
 ## See also

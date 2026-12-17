@@ -542,7 +542,6 @@ PLAY DONE
 | JPEG 以 `-EINVAL` 被拒绝 | 不是 4:2:0，或 32 对齐尺寸和捕获格式不一致 | 用 4:2:0 baseline JPEG，并让 `try_fmt` 设置捕获尺寸 |
 | Request 超时 | 挂了不止一个缓冲区，或 request 没有排队 | 只排一个缓冲区，并调用 `MEDIA_REQUEST_IOC_QUEUE` |
 |捕获缓冲区有彩色噪声 | 解码器和消费者之间的 cache 没有同步 | 用 `vb2_dma_contig` 会同步的 MMAP 路径，或用带 begin/end CPU access 的 dma-buf 消费者 |
-| 只在 252 MHz PSRAM 下损坏 | PSRAM 不稳定影响解码器的参考帧 | 使用 192 MHz PSRAM 设置 |
 
 ## 另见
 

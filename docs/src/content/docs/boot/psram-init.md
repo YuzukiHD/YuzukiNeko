@@ -6,7 +6,7 @@ F101S3 and F101S4 use different PSRAM parameters: S3 is a 16 MiB APS128M, S4 is 
 
 ## Why not xfel ddr
 
-The FES payload of `xfel ddr f101-s3` has one S3 table built in: 252 MHz, type 3, ZQ `0x007bfbfb`, 16 MiB. It has no 32 MiB W958 table and cannot switch on the eFuse. S4 needs 192 MHz, type 8, ZQ `0x007bfffb`, 32 MiB, and the W958 RDQ window.
+The FES payload of `xfel ddr f101-s3` has one S3 table built in: 252 MHz, type 3, ZQ `0x007bfbfb`, 16 MiB. It has no 32 MiB W958 table and cannot switch on the eFuse. S4 needs 252 MHz, type 8, ZQ `0x007bfffb`, 32 MiB, and the W958 RDQ window.
 
 SyterKit's `init_psram_efex.bin` is a returning eFEX application: it runs in FEL/SRAM, initializes PSRAM and UART1, then returns to FEL. Its parameter table is part of the image, and it can also be overridden at run time, so one source tree can produce separate S3 and S4 images.
 
@@ -33,14 +33,12 @@ The driver reads the chip type from eFuse by default, overwrites `dram_type`, an
 
 | Field | F101S3 (APS128M) | F101S4 (W958) |
 | --- | --- | --- |
-| `dram_clk` | 252 MHz | 192 MHz |
+| `dram_clk` | 252 MHz | 252 MHz |
 | `dram_type` | 3 | 8 |
 | `dram_zq` | `0x007bfbfb` | `0x007bfffb` |
 | `dram_para1` | `0x00000010` (16 MiB) | `0x00000020` (32 MiB) |
 | `dram_tpr11` | `0x00000000` | `0x00ff44ff` |
 | `dram_tpr13` | 0 (detection enabled) | 0 (detection enabled) |
-
-The 192 MHz setting for S4 is the frequency SyterKit validated; the W958 vendor table also lists 252 MHz, but some boards fail instruction fetch from PSRAM or show bit errors in the upper 16 MiB at 252 MHz, so the default is lowered to 192 MHz.
 
 ESP-IDF images must also set `CONFIG_ESP_F101_PSRAM_MB` to 16 or 32 to match the board; it controls the linker RAM length and the heap end. Zephyr and RT-Thread memory nodes likewise need the real capacity, otherwise they use only the first 16 MiB.
 
@@ -67,7 +65,7 @@ For S4:
 ```c
 static sunxi_psram_t psram = {
     .parameters = {
-        [0] = 192U,        /* dram_clk (MHz) */
+        [0] = 252U,        /* dram_clk (MHz) */
         [1] = 8U,          /* dram_type: W958 */
         [2] = 0x007bfffbU, /* dram_zq */
         [4] = 0x00000020U, /* dram_para1: 32 MiB */
@@ -106,7 +104,7 @@ The S4 image can be written explicitly to confirm it carries no stale parameters
 ```sh
 cp init_psram_efex.bin init_psram_efex_s4.bin
 python3 -I tools/efex-param.py set init_psram_efex_s4.bin \
-  'psram.para[0]=192' 'psram.para[1]=8' 'psram.para[2]=0x007bfffb' \
+  'psram.para[0]=252' 'psram.para[1]=8' 'psram.para[2]=0x007bfffb' \
   'psram.para[4]=32' 'psram.para[21]=0x00ff44ff'
 ```
 

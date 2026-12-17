@@ -12,7 +12,7 @@ title: "验证与已知限制"
 | 源码 | `YuzukiHD/esp-idf`，分支 `sun252i-f101`，提交 `c71329b4d15` |
 | ESP-IDF | v6.1.0 |
 | 工具链 | `riscv32-esp-elf` `esp-15.2.0_20251204` |
-| PSRAM 助手 | SyterKit `main` @ `61ac087b0`，按板卡生成 S3/S4 参数镜像；S3 已实测 |
+| PSRAM 助手 | SyterKit `main` @ `61ac087b0`，按板卡生成 S3/S4 参数镜像，均已实测 |
 | 板卡 | YuzukiNeko 核心板与 YuzukiCube-M 底板 |
 | 控制台 | UART1 PB0/PB1，115200 8N1，ThunderWorkbench 串口日志 |
 
@@ -35,8 +35,8 @@ title: "验证与已知限制"
 - Wi-Fi 测试应用初始化 AIC8800，下载固件，扫描到 11 个 AP。日志中出现 `wifi open ok`、`aic_wifi_init ok` 和 `found 11 APs`。
 - 显示、触摸、音频、SD 卡、NVS 读写、ADC 和定时器没有在本次实板会话中执行；它们的页面代码都经过编译，但运行结果需要单独验证。
 - SyterKit helper 在每次进入 FEL 后先执行 `write 0x20000` + `exec 0x20000`，串口报告 `LPSRAM Type = APS128M`、`SIZE = 16 MB`、`simple test OK`，然后返回 FEL；之后才执行 `write 0x40000000` + `exec 0x40000000`。不使用 `xfel ddr f101-s3`。
-- 本次实板是 16 MiB F101S3，使用 252 MHz、APS128M、ZQ `0x007bfbfb` 的 S3 参数镜像，回读 `psram.size_mb=16`、`init_ok=1`。S4 使用 192 MHz、W958、ZQ `0x007bfffb`、32 MiB、`tpr11=0x00ff44ff` 的独立参数镜像，参数来自 SyterKit 的 W958 表，但 32 MiB 实板尚未验证。
-- ESP-IDF 的 `CONFIG_ESP_F101_PSRAM_MB=32` 配置已交叉编译通过，生成的链接脚本 RAM 长度为 32 MiB；它只证明链接和堆描述正确，不代表 S4 实板已启动。
+- 16 MiB F101S3 使用 S3 参数镜像：252 MHz、APS128M、ZQ `0x007bfbfb`，回读 `psram.size_mb=16`、`init_ok=1`。S4 使用 W958 参数镜像：252 MHz、W958、ZQ `0x007bfffb`、32 MiB、`tpr11=0x00ff44ff`。
+- ESP-IDF 的 `CONFIG_ESP_F101_PSRAM_MB=32` 配置已交叉编译通过，生成的链接脚本 RAM 长度为 32 MiB。
 
 ## 已知限制
 

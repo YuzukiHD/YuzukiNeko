@@ -123,7 +123,7 @@ The three fields to check are `status`, the PSRAM `size_mb` and `init_ok`. If th
 python3 SyterKit/tools/efex-param.py set init_psram_efex.bin psram.para[0]=252
 ```
 
-The override only lives as long as the run; the compiled default stays 192 MHz. See [PSRAM](#psram) for why 252 MHz is not the default.
+The override only lives as long as the run; the compiled default stays 252 MHz. See [PSRAM](#psram) for the parameter table.
 
 ## spinor-boot
 
@@ -195,12 +195,12 @@ The 16 MiB PSRAM window used by the bootloader is smaller than the 32 MiB part. 
 
 ### The part and the clock
 
-The board carries a 32 MiB W958 PSRAM. The driver identifies the part from the chip ID (`0x4700` or `0x7000` are treated as 32 MiB W958 parts, type 8 in the vendor table). The validated clock is 192 MHz.
+The board carries a 32 MiB W958 PSRAM. The driver identifies the part from the chip ID (`0x4700` or `0x7000` are treated as 32 MiB W958 parts, type 8 in the vendor table). The clock is 252 MHz.
 
 The PSRAM initialization parameters are a vendor table copied word for word from the part's `dram_para` table. On this board they live in `boards/yuzukineko/board.dts`:
 
 ```text
-allwinner,psram-parameters = <192 8 0x7bfffb 0 0x20 0
+allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 			      0 0 0 0
 			      0 0 0 0 0 0 0 0 0 0 0 0x00ff44ff 0 0>;
 ```
@@ -213,7 +213,7 @@ The same values are compiled into the eFEX initializer in `soc/sun252iw2/app_efe
 
 | Word | Field | Value | Meaning |
 | ---: | --- | --- | --- |
-| 0 | `dram_clk` | `192` | Target clock in MHz |
+| 0 | `dram_clk` | `252` | Target clock in MHz |
 | 1 | `dram_type` | `8` | W958 |
 | 2 | `dram_zq` | `0x007bfffb` | ZQ calibration value |
 | 3 | `dram_odt_en` | `0` | On-die termination disabled |
@@ -239,15 +239,6 @@ The same values are compiled into the eFEX initializer in `soc/sun252iw2/app_efe
 | 23 | `dram_tpr13` | `0` | Control flags |
 
 The devicetree parser accepts 1 to 32 words and zero-fills the rest, so a board file can list only the words it needs. The driver's per-type sanitising code (`lpsram_para_merge_config()`) clamps the W958 clock to at most 252 MHz, clamps `dram_para1` width to 32, and fills `dram_zq` with `0x7b7bfb` when it is zero; the board's explicit values take precedence.
-
-### Why 192 MHz, not 252 MHz
-
-The vendor table for the W958 lists 252 MHz. On these boards that is not stable:
-
-* Some boards hang during instruction fetch from PSRAM, with no OpenSBI output at all.
-* Others boot but show intermittent bit errors in the upper 16 MiB, corrupting kernel data structures and stack canaries.
-
-At 192 MHz the full 32 MiB boots and survives a read-write verification of a 12 MiB tmpfs. The default is therefore 192 in both `board.dts` and the eFEX initializer. A single run can still be tried at 252 MHz through the eFEX parameter override; if it hangs, power-cycle the board with `relay1` and it will come back at the compiled default.
 
 ## Defconfigs and outputs
 
@@ -363,7 +354,7 @@ help boot
 | Symptom | Likely cause | What to check |
 | --- | --- | --- |
 | `PSRAM: initialization failed` | The PSRAM table is wrong or the part is not seated | Run `init_psram` again; check `size_mb` and `init_ok` in the eFEX area; do not use `xfel ddr` on the 32 MiB part |
-| Board hangs with no output when booting from PSRAM | The PSRAM clock is too high | Use 192 MHz; try 252 MHz only through the eFEX override |
+| Board hangs with no output when booting from PSRAM | PSRAM parameters are wrong | Use the matching S3/S4 helper and check `size_mb` and `init_ok` in the eFEX area |
 | `usb-boot` prints "Memory images are not ready" | PSRAM was not initialized, or the payloads were not written | Run `init_psram` first, then write the DTB, `fw_jump` and `Image` at `0x40f40000`, `0x40f80000`, `0x40000000` |
 | `DTB: invalid blob` | The DTB was not written, or it is not at `0x40f40000` | `read32 0x40f40000` should return `0xedfe0dd0` |
 | `SPI NOR: no supported flash detected` | The SPIF controller or the flash ID is not recognized | Check the board revision and the SPIF pins; the flash must answer the JEDEC ID read |

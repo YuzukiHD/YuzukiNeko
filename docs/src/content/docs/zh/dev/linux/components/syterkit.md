@@ -123,7 +123,7 @@ python3 SyterKit/tools/efex-param.py dump efex-param.bin
 python3 SyterKit/tools/efex-param.py set init_psram_efex.bin psram.para[0]=252
 ```
 
-覆盖只在这一次运行有效。编译默认值仍然是 192 MHz。为什么 252 MHz 不作为默认值见 [PSRAM](#psram)。
+覆盖只在这一次运行有效；编译默认值仍是 252 MHz。参数表见 [PSRAM](#psram)。
 
 ## spinor-boot
 
@@ -195,12 +195,12 @@ bootloader 使用的 16 MiB PSRAM 窗口比 32 MiB 的颗粒小。内核设备�
 
 ### 颗粒与时钟
 
-板子使用 32 MiB W958 PSRAM。驱动从芯片 ID 识别颗粒（`0x4700` 或 `0x7000` 视为 32 MiB W958，厂商表里的 type 8）。验证过的时钟是 192 MHz。
+板子使用 32 MiB W958 PSRAM。驱动从芯片 ID 识别颗粒（`0x4700` 或 `0x7000` 视为 32 MiB W958，厂商表里的 type 8）。时钟是 252 MHz。
 
 PSRAM 初始化参数是一张从颗粒 `dram_para` 表逐字抄来的厂商表。在本板上它位于 `boards/yuzukineko/board.dts`：
 
 ```text
-allwinner,psram-parameters = <192 8 0x7bfffb 0 0x20 0
+allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 			      0 0 0 0
 			      0 0 0 0 0 0 0 0 0 0 0 0x00ff44ff 0 0>;
 ```
@@ -213,7 +213,7 @@ allwinner,psram-parameters = <192 8 0x7bfffb 0 0x20 0
 
 | 字 | 字段 | 值 | 含义 |
 | ---: | --- | --- | --- |
-| 0 | `dram_clk` | `192` | 目标时钟，单位 MHz |
+| 0 | `dram_clk` | `252` | 目标时钟，单位 MHz |
 | 1 | `dram_type` | `8` | W958 |
 | 2 | `dram_zq` | `0x007bfffb` | ZQ 校准值 |
 | 3 | `dram_odt_en` | `0` | 关闭片上端接 |
@@ -239,15 +239,6 @@ allwinner,psram-parameters = <192 8 0x7bfffb 0 0x20 0
 | 23 | `dram_tpr13` | `0` | 控制标志 |
 
 设备树解析器接受 1 到 32 个字，其余补零，所以板级文件可以只列需要的字。驱动的按类型清理代码（`lpsram_para_merge_config()`）把 W958 时钟钳到最多 252 MHz，把 `dram_para1` 位宽钳到 32，并在 `dram_zq` 为 0 时填入 `0x7b7bfb`。板级的显式值优先。
-
-### 为什么是 192 MHz 而不是 252 MHz
-
-W958 的厂商表写的是 252 MHz。在这些板子上它不稳定：
-
-* 部分板子在从 PSRAM 取指时挂死，完全没有 OpenSBI 输出。
-* 另一些能启动，但高 16 MiB 出现偶发位错误，损坏内核数据结构和栈 canary。
-
-192 MHz 下完整的 32 MiB 能启动，并通过 12 MiB tmpfs 的读写校验。因此 `board.dts` 和 eFEX 初始化器里的默认值都是 192。仍可通过 eFEX 参数覆盖单次尝试 252 MHz。如果挂死，用 `relay1` 上下电，板子会回到编译默认值。
 
 ## defconfig 与产物
 
@@ -363,7 +354,7 @@ help boot
 | 现象 | 可能原因 | 检查什么 |
 | --- | --- | --- |
 | `PSRAM: initialization failed` | PSRAM 参数表错误或颗粒接触不良 | 重跑 `init_psram`；检查 eFEX 区域的 `size_mb` 和 `init_ok`；32 MiB 颗粒不要用 `xfel ddr` |
-| 从 PSRAM 启动时没有任何输出就挂死 | PSRAM 时钟太高 | 使用 192 MHz；只有通过 eFEX 覆盖时才尝试 252 MHz |
+| 从 PSRAM 启动时没有任何输出就挂死 | PSRAM 参数不对 | 换用匹配的 S3/S4 helper，检查 eFEX 区的 `size_mb` 和 `init_ok` |
 | `usb-boot` 打印 “Memory images are not ready” | PSRAM 没有初始化，或载荷没有写入 | 先跑 `init_psram`，再把 DTB、`fw_jump`、`Image` 写到 `0x40f40000`、`0x40f80000`、`0x40000000` |
 | `DTB: invalid blob` | DTB 没有写入，或不在 `0x40f40000` | `read32 0x40f40000` 应返回 `0xedfe0dd0` |
 | `SPI NOR: no supported flash detected` | SPIF 控制器或 flash ID 未识别 | 检查板子版本和 SPIF 引脚；flash 必须能回应 JEDEC ID 读取 |
