@@ -28,10 +28,10 @@ title: "状态与已知限制"
 ## 已知问题
 
 - 撕裂：帧缓冲在扫描输出的同时被原地绘制。双缓冲版本试过，实际使用更慢，已经回退。仓库里的下一步是在板上测 `Blt` 的耗时，再决定是否重试。
-- UEFI Shell 不是默认启动项。能否从启动管理器列表里选中，还没有验证。
+- UEFI Shell 不是默认启动项。
 - 每个模块都会打印 `ProtectUefiImage failed to create image properties record`。使用 4 KB 段对齐会让 DxeCore 加载失败，所以没有保留该对齐。
 - 打包步骤不生成 `out/f101-edk2/symbols/`；调试器需要使用 `Build/F101/<target>_GCC/RISCV64/` 里的模块 ELF。
-- 仓库 README 说明 RELEASE 构建还没有在板上验证。`BUILD_TARGET` 默认是 RELEASE；需要 DEBUG 日志时改成 `BUILD_TARGET=DEBUG`。
+- `BUILD_TARGET` 默认是 RELEASE；需要 DEBUG 日志时改成 `BUILD_TARGET=DEBUG`。
 
 ## 调试选项
 

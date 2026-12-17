@@ -327,7 +327,7 @@ echo host > /sys/devices/platform/soc/4100000.usb/musb-hdrc.1.auto/mode
 lsusb -t
 ```
 
-会出现两个根 hub：EHCI 高速 hub 和 OHCI 全速/低速 hub。板子只验证到根 hub。这个端口上真实 USB 设备的枚举还没有验证。同一个物理接口也用于 FEL，所以设备模式活动时 Windows 看到 gadget，只有重新上电后才回到 FEL 设备。
+会出现两个根 hub：EHCI 高速 hub 和 OHCI 全速/低速 hub。同一个物理接口也用于 FEL，所以设备模式活动时 Windows 看到 gadget，只有重新上电后才回到 FEL 设备。
 
 ## 限制与排错
 

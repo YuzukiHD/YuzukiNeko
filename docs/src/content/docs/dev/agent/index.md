@@ -82,11 +82,11 @@ The image must fit in the PSRAM: below 16 MiB on F101S3, below 32 MiB on F101S4.
 | V1.3 or V1.4, F101S3 | 16 MiB APS128M | `out/syterkit-efex-s3/init_psram_efex.bin` |
 | V1.5, F101S4 | 32 MiB W958 | `out/syterkit-efex-s4/init_psram_efex.bin` |
 
-These are the paths in the reference workspace. If the helper was built somewhere else, use that file. Read the revision from the silkscreen or ask. The two `dram_para` tables differ in clock, type, ZQ, capacity and the W958 RDQ window; a wrong helper either fails or initializes only 16 MiB. The tables, the source edit and the `efex-param.py` patch procedure are in [PSRAM initialization and RAM boot](../../boot/psram-init.md).
+These are the paths in the reference workspace. If the helper was built somewhere else, use that file. Read the revision from the silkscreen or ask. The two `dram_para` tables differ in type, ZQ, capacity and the W958 RDQ window; a wrong helper either fails or initializes only 16 MiB. The tables, the source edit and the `efex-param.py` patch procedure are in [PSRAM initialization and RAM boot](../../boot/psram-init.md).
 
 `xfel ddr f101-s3` is not a substitute. It carries one fixed S3 table and cannot initialize the 32 MiB part.
 
-ESP-IDF images must also set `CONFIG_ESP_F101_PSRAM_MB` to the same capacity (16 on S3, 32 on S4); it controls the linker RAM length and the heap end. The ELF entry point alone does not prove the setting.
+ESP-IDF images must also set `CONFIG_ESP_F101_PSRAM_MB` to the same capacity (16 on S3, 32 on S4); it controls the linker RAM length and the heap end.
 
 The helper's console defaults to UART1, PB00/PB01, 115200 8N1. The application console follows the board: UART1 on `yuzukineko`, UART3 PE08/PE09 on `f101_evb`.
 
@@ -144,7 +144,7 @@ xfel exec 0x40000000
 
 `xfel write` writes memory, not NOR, and needs no erase. The readback compares what the board actually holds after the USB transfer. If the hashes differ, stop and redo the helper and the write; do not execute a partial image.
 
-`exec` starts the image at `0x40000000`. The FEL USB device disappears at that point. That is expected, and it does not prove the application started; only the console does. Do not run `xfel version`, `xfel read` or `xfel read32` after `exec`.
+`exec` starts the image at `0x40000000`. The FEL USB device disappears at that point; the application output appears on the console. Do not run `xfel version`, `xfel read` or `xfel read32` after `exec`.
 
 ## Read the console
 

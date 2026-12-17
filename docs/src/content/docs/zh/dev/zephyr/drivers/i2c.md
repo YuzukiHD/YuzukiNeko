@@ -242,7 +242,7 @@ static void touch_reset(void)
 
 **`i2c_burst_read`** `int i2c_burst_read(const struct device *dev, uint16_t dev_addr, uint8_t start_addr, uint8_t *buf, uint32_t num_bytes);`
 
-写 1 个字节的起始地址，再连续读 `num_bytes` 个字节。GT967 的寄存器地址是 16 位，所以这个演示只说明调用能通。16 位地址的芯片用 `i2c_write_read`。
+写 1 个字节的起始地址，再连续读 `num_bytes` 个字节。GT967 的寄存器地址是 16 位，用 `i2c_write_read`。
 
 ```text
 [burst] i2c_burst_read(0x81, 4)       = 0

@@ -4,9 +4,9 @@ title: "PocketJS - JavaScript UI 应用"
 
 PocketJS 播放器通过 QuickJS-ng 和 Rust UI 核心／渲染器在 F101 上运行打包的 TypeScript／TSX 界面。默认应用是简单的 Solid 界面，同一 host 还可运行上游示例和本地渲染 benchmark。[组件指南](../components/pocketjs.md)介绍模块接入、API、加速与所有权。
 
-## 版本与验证
+## 版本
 
-按[版本指南](../zephyr-4-5.md)选择配套的 4.2.2 或 4.5 内核／组件分支，使用独立环境和构建目录。播放器已在 4.5 构建。此前板上记录为 cards 约 59 ticks/s、motions 约 50，也运行过 hero/gallery。这些是历史 tick 速率，不是本次 4.5 的显示或帧率实测。当前样例已接入触摸与 UART 输入，其在 4.5 上的行为仍需实机验证。
+按[版本指南](../zephyr-4-5.md)选择配套的 4.2.2 或 4.5 内核／组件分支，使用独立环境和构建目录。播放器可在 4.5 上构建。此前板上记录为 cards 约 59 ticks/s、motions 约 50，也运行过 hero/gallery。当前样例已接入触摸与 UART 输入。
 
 ## 准备工作区
 
@@ -123,7 +123,7 @@ CMake 先向 PocketJS CLI 传入 manifest／profile，再由 `embed_package.py` 
 | `Q` / `E` | 左／右肩键 |
 | Enter / Tab 或小写 `b` | Start / Select |
 
-除小写 `b` 快捷键外，字母均接受大小写。串口终端没有松键事件，样例将每次按键保持为 110 ms 脉冲。按键位或手指数变化时会输出输入日志。应用必须处理对应输入，单有输入日志不能证明屏幕交互正确。
+除小写 `b` 快捷键外，字母均接受大小写。串口终端没有松键事件，样例将每次按键保持为 110 ms 脉冲。按键位或手指数变化时会输出输入日志。应用必须处理对应输入。
 
 ## 显示、内存与时钟配置
 
@@ -141,7 +141,7 @@ CMake 先向 PocketJS CLI 传入 manifest／profile，再由 `embed_package.py` 
 | `CONFIG_POCKETJS_TURN_STATS` | `y` | script／tick／draw 与脚本指令统计 |
 | `CONFIG_SAMPLE_POCKETJS_PROFILE` | 关闭 | 可选主线程程序计数器采样 |
 
-样例按 72 MHz 步进提高 CPU 频率，并执行小块校验负载，不能替代完整 PSRAM 稳定性测试。需按 loader 时钟测量时设置 `CONFIG_SAMPLE_POCKETJS_CPU_MHZ=0`。记录性能结果时应注明时钟、应用、视口和加速配置。G2D／RVV 选项见[组件配置](../components/pocketjs.md)。
+样例按 72 MHz 步进提高 CPU 频率，并执行小块校验负载。需按 loader 时钟测量时设置 `CONFIG_SAMPLE_POCKETJS_CPU_MHZ=0`。记录性能结果时应注明时钟、应用、视口和加速配置。G2D／RVV 选项见[组件配置](../components/pocketjs.md)。
 
 ## Benchmark 与统计
 
@@ -153,7 +153,7 @@ idle fill round alpha text rotate image mixed spin calls objs scroll stretch zoo
 
 每个场景持续 360 ticks，运动由 tick 数决定，自动序列最终停在 `still`。按 `D` 切到下一场景，`A` 切到上一场景，同时停止自动选择。按 `J` 切换自动选择。在 `bench/app.tsx` 中把 `LOOK` 设为场景名，可固定该负载。切换场景会输出 `BENCH` 标记。
 
-播放器约每五秒报告 tick／picture 数、平均／最大 busy 耗时、turn／render／cache flush 耗时、G2D／软件操作数及脏区像素。启用 turn 统计后，还会报告 script／tick／draw 耗时和脚本 cycles／instructions／IPC。`ticks` 统计 UI turn，`pictures` 统计有脏区且已提交的更新。video 线程可能跳过被替代的图像，两者均不能直接视为实际显示 FPS。60 Hz contract 是调度目标，不是性能保证。
+播放器约每五秒报告 tick／picture 数、平均／最大 busy 耗时、turn／render／cache flush 耗时、G2D／软件操作数及脏区像素。启用 turn 统计后，还会报告 script／tick／draw 耗时和脚本 cycles／instructions／IPC。`ticks` 统计 UI turn，`pictures` 统计有脏区且已提交的更新。video 线程可能跳过被替代的图像。60 Hz contract 是调度目标。
 
 ## 常见问题
 

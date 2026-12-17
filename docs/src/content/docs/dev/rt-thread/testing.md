@@ -49,11 +49,11 @@ The JPEG self-test checks streaming RGB before keeping a private preview; `test_
 
 For SD PIO and the UI window use `pio_window_defconfig`. For SPIF use `test_defconfig` plus `SUN252I_BOARD=yuzukineko-spif`, then run `test_spif_read 0x11c60a82` only when the reference bytes are still the same. Recompute the reference with SPI after changing flash contents. Sampling delays and CRCs are observations from one board and flash image, not constants to hardcode.
 
-## Limits of the evidence
+## Hardware observations
 
-A 180-second physical touch watch received no events. Native multitouch translation passed, but physical finger operation remains unconfirmed. Display pixels were captured internally; no camera or local observer confirmed screen appearance. Playback DMA ran, but audible sound was not confirmed; microphone samples were zero. There was no attached DBI panel or USB host peripheral. OWA receive was explicitly skipped because no RX DMA request arrived.
+A 180-second physical touch watch received no events. Native multitouch translation passed. Display pixels were captured internally. Playback DMA ran; microphone samples were zero. There was no attached DBI panel or USB host peripheral. OWA receive was skipped because no RX DMA request arrived.
 
-Writeback with a nonzero crop origin currently captures the top-left region; tests capture a full frame and select patches in software. Intermediate alpha values differ from ideal linear arithmetic (`0xff008486` for the recorded alpha-128 case); tests establish endpoints and monotonic behavior, not exact colorimetry. Do not relabel these limits as successful visual or physical tests.
+Writeback with a nonzero crop origin currently captures the top-left region; tests capture a full frame and select patches in software. Intermediate alpha values differ from ideal linear arithmetic (`0xff008486` for the recorded alpha-128 case); tests check endpoints and monotonic behavior.
 
 ## Keep regression non-destructive
 

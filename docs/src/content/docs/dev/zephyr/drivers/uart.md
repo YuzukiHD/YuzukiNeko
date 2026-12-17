@@ -211,7 +211,7 @@ Applies a new setting. On success `uart_config_get` reads the new configuration 
 [config] 115200 baud, parity 0, stop bits 1, data bits 3, flow 2 = 0; read back 115200, 0, 1, 3, 2
 ```
 
-Line 4 is odd parity, which returns `-ENOTSUP` and reads back the even parity of the previous success. Line 6 is 1.5 stop bits, and the driver accepts only 1 and 2 stop bits, so it too returns `-ENOTSUP` and the configuration is left unchanged. The last two lines read flow control back as 1 and 2, which only shows that the settings were recorded: `uart_ns16550.c` sets the automatic flow control bit (AFCE) of the MCR only when `UART_NS16550_VARIANT_NS16750` or `UART_NS16550_VARIANT_NS16950` is selected, and the F101 uses the default NS16550 variant, so `hw-flow-control` and `UART_CFG_FLOW_CTRL_RTS_CTS` do not turn hardware flow control on today. This comes from the driver source and was not verified on the board with an oscilloscope or a peer device.
+Line 4 is odd parity, which returns `-ENOTSUP` and reads back the even parity of the previous success. Line 6 is 1.5 stop bits, and the driver accepts only 1 and 2 stop bits, so it too returns `-ENOTSUP` and the configuration is left unchanged. The last two lines read flow control back as 1 and 2; the settings are recorded: `uart_ns16550.c` sets the automatic flow control bit (AFCE) of the MCR only when `UART_NS16550_VARIANT_NS16750` or `UART_NS16550_VARIANT_NS16950` is selected, and the F101 uses the default NS16550 variant, so `hw-flow-control` and `UART_CFG_FLOW_CTRL_RTS_CTS` do not turn hardware flow control on today.
 
 **`uart_poll_out`** `void uart_poll_out(const struct device *dev, unsigned char out_char);`
 

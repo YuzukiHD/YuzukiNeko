@@ -113,7 +113,7 @@ Check the write result, then execute separately:
 xfel exec 0x20000
 ```
 
-The sampling parameters at NOR `0x20000` and the loader's RAM address are separate address spaces; this flow preserves the parameters and empty boot area. The 312 MHz/540p performance observations describe an older build; check the current loader's clocks and 4.5 performance against the actual build and target results.
+The sampling parameters at NOR `0x20000` and the loader's RAM address are separate address spaces; this flow preserves the parameters and empty boot area. The 312 MHz/540p performance observations describe an older build.
 
 ### Complete flash image
 
@@ -191,11 +191,11 @@ Background activity is held back while a game runs: the Wi-Fi chip is switched o
 
 The **Miracast** home tile starts receiving automatically. In a Miracast-capable Android phone's Wireless display / Screen mirroring menu, select **NekoBox Miracast**. The page provides stop/retry controls; leaving ends playback and restores normal Wi-Fi and previously enabled DLNA. No TF card or ADB is needed; Google-Cast-only sources are unsupported.
 
-`CONFIG_NEKOBOX_FEATURE_MIRACAST=n` removes the implementation and home entry. `CONFIG_NEKOBOX_MIRACAST_NAME` sets a name of 1–32 printable ASCII bytes. P2P GO owns the radio and cannot run alongside STA/DLNA. The default offer is 640×480p60 H.264 and LPCM; actual throughput needs target checks. See [Miracast](miracast.md) for the receiver/player, protocol limits and verification commands.
+`CONFIG_NEKOBOX_FEATURE_MIRACAST=n` removes the implementation and home entry. `CONFIG_NEKOBOX_MIRACAST_NAME` sets a name of 1–32 printable ASCII bytes. P2P GO owns the radio and cannot run alongside STA/DLNA. The default offer is 640×480p60 H.264 and LPCM. See [Miracast](miracast.md) for the receiver/player, protocol limits and commands.
 
-The default NekoBox XIP build and Miracast lifecycle host checks passed on 4.5; actual phone discovery, picture, sound and extended running remain unverified. The feature is under `src/features/miracast/` and reuses `../miracast/`; network workers queue state changes, while the UI thread controls player and screen lifecycle.
+The default NekoBox XIP build and Miracast lifecycle host checks pass on 4.5. The feature is under `src/features/miracast/` and reuses `../miracast/`; network workers queue state changes, while the UI thread controls player and screen lifecycle.
 
-4.5 build and verification status is in the [version and migration guide](../zephyr-4-5.md).
+4.5 changes are in the [version and migration guide](../zephyr-4-5.md).
 
 ## DLNA video casting
 

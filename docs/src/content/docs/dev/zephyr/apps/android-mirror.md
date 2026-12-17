@@ -29,7 +29,7 @@ This host test needs CMake, a host C compiler, Python’s `cryptography` package
 
 4.5 crypto and Kconfig changes are in the [version and migration guide](../zephyr-4-5.md).
 
-This receiver uses ADB/scrcpy and developer debugging. For the phone's Wireless display / Screen mirroring menu without ADB, use [Miracast](miracast.md). Phone interoperability on the new 4.5 firmware remains unverified.
+This receiver uses ADB/scrcpy and developer debugging. For the phone's Wireless display / Screen mirroring menu without ADB, use [Miracast](miracast.md).
 
 ## Preparation
 
@@ -817,7 +817,7 @@ The picture is not audio/video synchronised: decoded frames are submitted immedi
 | multiple phones | not supported; one phone at a time, with `MAX_STREAMS` of 4 |
 | video codec | only H.264 is requested (`video_codec=h264`), decoded by the video engine |
 | WiFi | STA only, no WPA3; if the router has client isolation enabled it cannot connect to the phone |
-| phone certificate | not verified, for the reason in "No certificate verification" below |
+| phone certificate | not checked, see "No certificate verification" below |
 | random numbers | from a pseudo-random source, and cannot be replaced with a hardware random number, for the reason in "Random numbers" below |
 | key storage | `adbkey` is stored on the card as plaintext PEM, and `wifi.cfg` is plaintext too |
 | version | the server and client versions must match; the message layout in `scrcpy.c` corresponds to scrcpy 3.x |

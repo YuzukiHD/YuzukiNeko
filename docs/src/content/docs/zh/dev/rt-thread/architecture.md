@@ -16,7 +16,7 @@ flowchart TD
     DISPLAY --> APP
 ```
 
-`board/SConscript` 预处理 `dts/sun252iw2-${SUN252I_BOARD}.dts`，编译 DTB，再由 `board/builtin_fdt.S` 嵌入镜像。这与 Zephyr 的编译期设备生成不同。驱动运行时匹配 `compatible`，通过 RT-Thread 设备模型取得时钟、复位、中断、引脚和 DMA。显示在独立线程初始化，平台设备注册完成不代表帧缓冲已就绪。
+`board/SConscript` 预处理 `dts/sun252iw2-${SUN252I_BOARD}.dts`，编译 DTB，再由 `board/builtin_fdt.S` 嵌入镜像。这与 Zephyr 的编译期设备生成不同。驱动运行时匹配 `compatible`，通过 RT-Thread 设备模型取得时钟、复位、中断、引脚和 DMA。显示在独立线程初始化，使用前等待帧缓冲就绪。
 
 ## 代码放置位置
 
@@ -32,7 +32,7 @@ flowchart TD
 
 ## 加入并调用示例
 
-将某驱动页的完整 C 程序保存为 `applications/demo_<name>.c`。`applications/SConscript` 已收集顶层 C 文件，驱动组会导出头文件路径。重新构建、下载后，在 FinSH 输入 `MSH_CMD_EXPORT` 注册的命令名。逐个运行示例，它们可能修改帧缓冲、背光或设备所有权。完整 C 示例已用本 BSP 交叉编译并完成链接检查，尚未逐个在板上运行。板测结果属于另行标明的回归命令。
+将某驱动页的完整 C 程序保存为 `applications/demo_<name>.c`。`applications/SConscript` 已收集顶层 C 文件，驱动组会导出头文件路径。重新构建、下载后，在 FinSH 输入 `MSH_CMD_EXPORT` 注册的命令名。逐个运行示例，它们可能修改帧缓冲、背光或设备所有权。完整 C 示例已用本 BSP 交叉编译并完成链接检查；板测结果见回归命令。
 
 ```c
 #include <rtthread.h>

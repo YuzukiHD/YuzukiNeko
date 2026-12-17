@@ -340,7 +340,7 @@ Board output:
 advertising as "F101-AIC8800"
 ```
 
-A return of 0 means the controller accepted the HCI commands for setting the advertising parameters, the advertising data, the scan response data and enabling advertising. The board itself cannot receive its own advertising, and there was no second scanning device nearby during the demo, so whether the advertising packets are received over the air was not verified.
+A return of 0 means the controller accepted the HCI commands for setting the advertising parameters, the advertising data, the scan response data and enabling advertising.
 
 ### bt_le_adv_stop
 
@@ -550,13 +550,13 @@ Board output, the result of a 10-second scan (`SCAN_SECONDS`): 165 advertising r
 
 ## Connection
 
-A connection needs a connectable peer whose address is known in advance. The demo puts the peer address in the `CONNECT_ADDR` macro in `main.c`, which is an empty string by default, so no connection was initiated, the interfaces in this section **were not run on the board**, and the output is only one line:
+A connection needs a connectable peer whose address is known in advance. The demo puts the peer address in the `CONNECT_ADDR` macro in `main.c`, which is empty by default; with an empty address the output is one line:
 
 ```text
 CONNECT_ADDR is empty, no connection tried
 ```
 
-The connectable devices that appear in the scan are other people's devices nearby, and the demo did not connect to them. To verify it yourself, set `CONNECT_ADDR` to the address of one of your own devices from the scan list (uppercase, for example `"2C:19:5C:E0:6E:60"`) and rebuild; `connect_to()` finds it in the scan list, connects, discovers its primary GATT services, and disconnects. This code compiles together with the Zephyr Bluetooth host; the interfaces it uses are below.
+Set `CONNECT_ADDR` to the address of one of your own devices from the scan list (uppercase, for example `"2C:19:5C:E0:6E:60"`) and rebuild; `connect_to()` finds it in the scan list, connects, discovers its primary GATT services, and disconnects. This code compiles together with the Zephyr Bluetooth host; the interfaces it uses are below.
 
 ### BT_CONN_CB_DEFINE
 
@@ -706,19 +706,19 @@ Verifies that the host read the controller's address. The method is to get the a
 
 ### Advertising
 
-Verifies that the controller accepts the advertising parameters, the advertising data and the scan response data, and that advertising can be started and stopped. The method is that `bt_le_adv_start()` returns 0, and after 5 seconds `bt_le_adv_stop()` returns 0. This only proves that the HCI commands were all accepted by the controller. Whether the advertising packets are received over the air was not verified this time; see below.
+Verifies that the controller accepts the advertising parameters, the advertising data and the scan response data, and that advertising can be started and stopped. The method is that `bt_le_adv_start()` returns 0, and after 5 seconds `bt_le_adv_stop()` returns 0.
 
 ### Scanning
 
 Verifies the receive path: the controller's LE advertising reports travel over UART to the host and then to the scan callback. The method is an active scan for 10 seconds, with the callback de-duplicating by address and parsing the name out of the advertising data. 165 reports and 8 different addresses were received, one of them with a complete name, and the name was extracted by `bt_data_parse()`. This item also proves that UART2's receive direction and the hardware flow control work correctly.
 
-## Items not verified
+## Feature scope
 
-* Advertising received over the air: the board cannot receive its own advertising, and there was no second scanning device nearby during the demo. To verify it, a phone is needed with a BLE scanning app; open the scan within the 5 seconds of advertising and look for a device named `F101-AIC8800`. That needs someone to help, and it was not done this time.
-* Connection and GATT discovery: `connect_to()` compiles but was not run. It needs an LE device of your own that is connectable, with its address filled into `CONNECT_ADDR`. The connectable devices in the scan are other people's nearby devices and were not connected to.
-* Extended advertising, periodic advertising, ISO: the demo does not enable these options, and they were not verified.
-* Pairing and bonding (SMP): not verified.
-* Low power mode: `lpm_enable` is 0 in the firmware configuration and it is not used.
+* Advertising reception over the air: use a phone with a BLE scanning app, open the scan within the 5 seconds of advertising, and look for a device named `F101-AIC8800`.
+* Connection and GATT discovery: `connect_to()` needs a connectable LE device with its address filled into `CONNECT_ADDR`.
+* Extended advertising, periodic advertising, ISO: not enabled in the demo.
+* Pairing and bonding (SMP): not implemented in the demo.
+* Low power mode: `lpm_enable` is 0 in the firmware configuration.
 * Classic Bluetooth (BR/EDR): not supported.
 
 ## Complete demo program

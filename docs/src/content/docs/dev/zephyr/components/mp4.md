@@ -709,20 +709,16 @@ video 5000 ms (76800 ticks): past the end
 audio 1500 ms (66150 ticks): frame 66 pts 66560, key frame 66
 ```
 
-### What was not verified
+### Format limits
 
-These items have no corresponding test file, or the demo on this page does not cover them, so they were not verified; the library code has branches for them:
-
-| Item | Why it was not verified |
+| Item | Behavior |
 | --- | --- |
-| Fragmented MP4 (`moof`) | Not supported by the library: there is no sample table in the movie box and `mp4_open()` returns `-EINVAL`. No fragmented file was tried |
-| `co64`, offsets beyond 32 bits | The library stores only 32-bit chunk offsets and returns `-EFBIG` when the upper 32 bits are non-zero; the demo clip uses `stco` and there is no `co64` file |
-| `avc3`, `mdhd`/`elst` version 1, `stsd` over 1024 bytes | The demo clip is `avc1`, version 0, `stsd` 185 bytes |
-| Multiple tracks of the same kind, tracks with other codecs | The demo clip has only one video track and one audio track; "ignoring the other tracks" was not tried with a multi-track file |
-| Files with only video or only audio | As above; there is no such clip |
-| Reading from a file on an SD card | The demo's read callback reads a memory array and is not wired to `fs_read()`; the player uses SD-card files, see [MP4 player](../apps/mp4-player.md) |
-| Decoding the sample contents | The library does not decode; on the board only the NAL length prefix was checked |
-| Multi-segment edit lists | The library uses only the first non-empty edit entry, and there is no file with multi-segment edits |
+| Fragmented MP4 (`moof`) | Not supported: the movie box has no sample table and `mp4_open()` returns `-EINVAL` |
+| `co64`, offsets beyond 32 bits | The library stores 32-bit chunk offsets and returns `-EFBIG` when the upper 32 bits are non-zero |
+| Multiple tracks of the same kind, tracks with other codecs | Only the first video and audio tracks are used |
+| Reading from a file on an SD card | The library calls a read callback; the player wires it to `fs_read()` for SD cards, see [MP4 player](../apps/mp4-player.md) |
+| Decoding the sample contents | The library demuxes only; the player decodes with the video engine |
+| Multi-segment edit lists | Only the first non-empty edit entry is used |
 
 ## Complete demo program
 

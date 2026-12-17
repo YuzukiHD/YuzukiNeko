@@ -1689,17 +1689,16 @@ Below, item by item: what was verified, how it was verified, and what was seen o
 | File read and write speed and data consistency | Writing 1 MiB (64 KiB at a time) and reading it back for a byte by byte comparison | Write 90 ms, read 59 ms, 0 pieces differ |
 | Object initialization | `fs_file_t_init`, `fs_dir_t_init` on an object filled with 0xff | The pointers and flags are all cleared |
 
-## Items not verified
+## Scope and limits
 
-| Item | Why it was not verified |
+| Item | Note |
 | --- | --- |
-| `fs_mkfs` | It formats the storage device and erases the whole card; `FILE_SYSTEM_MKFS` is not enabled either |
-| The path when there is no card in the slot | There is always a card on the board. In the code, when `sd_is_card_present` is 0, `main` prints `no card in the slot, nothing more to do` and exits; this one has not been run |
-| Card removal and insertion events | They need a manual action and are not in the automatic flow |
-| Other cards (SDSC, SDXC, SD 3.0 and above, exFAT) | Only this one SDHC SD 2.0 card is on hand |
-| `fs_register`, `fs_unregister` | Interfaces to register a new filesystem type; they belong to filesystem drivers and applications do not need them |
+| `fs_mkfs` | Formats the storage device and erases the whole card; `FILE_SYSTEM_MKFS` is not enabled |
+| No card in the slot | `sd_is_card_present` returns 0 and `main` prints `no card in the slot, nothing more to do` and exits |
+| Card removal and insertion events | Not part of the automatic flow |
+| `fs_register`, `fs_unregister` | Filesystem-driver interfaces; applications do not need them |
 | The interfaces of `sdio.h`, `mmc.h` | SDIO is used by the WiFi/Bluetooth chip, see [AIC8800 WIFI](aic8800-wifi.md); `yuzukineko` has no eMMC and `MMC_STACK` is not enabled |
-| 1.8 V UHS mode, SPI mode | The controller driver does not support them, and the related protocol stack code is not compiled in |
+| 1.8 V UHS mode, SPI mode | Not supported by the controller driver; the related protocol stack code is not compiled in |
 | Other filesystems such as LittleFS | Only FAT on the SD card is covered here |
 
 ## Full demonstration program
@@ -2473,7 +2472,7 @@ west build -b yuzukineko -d build/sd-api examples/sd_api
 
 <div class="asciinema-cast" data-src="assets/casts/zephyr/components-sd/build.cast" data-speed="6"></div>
 
-For how to download and run, see [Build and run](../zephyr-build-run.md). Insert the TF card into the card slot before running. When there is no card in the slot, after `sd_is_card_present` the program prints `no card in the slot, nothing more to do` and exits; this path was not run on the board, there was always a card on the board.
+For how to download and run, see [Build and run](../zephyr-build-run.md). Insert the TF card into the card slot before running. When there is no card in the slot, after `sd_is_card_present` the program prints `no card in the slot, nothing more to do` and exits.
 
 ## Full log on the board
 

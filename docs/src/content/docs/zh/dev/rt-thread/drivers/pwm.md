@@ -22,7 +22,7 @@ title: "PWM 与背光"
 };
 ```
 
-开启 `RT_USING_PWM`。周期和脉宽单位为纳秒。`rt_pwm_set` 拒绝通道 ≥4、零周期和脉宽大于周期。零脉宽关闭通道时钟。常规周期使用 24 MHz，经 2 的幂分频和 8 位预分频后进入 16 位计数器，因此存在量化。周期 ≤334 ns 使用 100 MHz 旁路，不代表可生成任意高速占空比波形。
+开启 `RT_USING_PWM`。周期和脉宽单位为纳秒。`rt_pwm_set` 拒绝通道 ≥4、零周期和脉宽大于周期。零脉宽关闭通道时钟。常规周期使用 24 MHz，经 2 的幂分频和 8 位预分频后进入 16 位计数器，因此存在量化。周期 ≤334 ns 使用 100 MHz 旁路，占空比仍受 16 位计数器量化限制。
 
 ## 接口与实际限制
 
@@ -69,4 +69,4 @@ flowchart LR
     PWM --> PAD["PD22 / panel backlight"]
 ```
 
-保存为 `applications/demo_pwm.c`，显示就绪后运行 `demo_backlight`。`test_pwm` 检查通道寄存器，`test_backlight` 运行面板路径。寄存器和内部显示检查不能证明实际亮度或 PWM 波形精度，这些需要现场观察与示波器。
+保存为 `applications/demo_pwm.c`，显示就绪后运行 `demo_backlight`。`test_pwm` 检查通道寄存器，`test_backlight` 运行面板路径。实际亮度和 PWM 波形精度用现场观察与示波器确认。

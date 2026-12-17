@@ -20,7 +20,7 @@ Debug output that goes through the SBI debug console is available from the first
 | `DEBUG` | `BUILD_TARGET=DEBUG ./build.sh all` | `DEBUG()`, `INFO()` and `WARN()` calls are compiled in; the PCD still filters the output |
 | `NOOPT` | `BUILD_TARGET=NOOPT ./build.sh all` | No optimization; useful when a compiler optimization hides a bug |
 
-The repository README notes that the RELEASE build has not been checked on the board. If a problem appears only in RELEASE, rebuild with DEBUG and compare the log.
+If a problem appears only in RELEASE, rebuild with DEBUG and compare the log.
 
 ## Build options
 

@@ -427,7 +427,7 @@ panel0: panel {
 
 ### LVDS panels
 
-An LVDS panel uses `panel-simple` with `bus-format = "rgb666-1x7x3-spwg"` (or `rgb888-1x7x4-spwg`, `rgb888-1x7x4-jeida`), the encoder node is `lvds0`, and it uses the D-PHY. `samples/drivers/display/boards/evb_lvds.overlay` is an overlay for a 1280×800 single-link LVDS panel; this overlay has not been tested on hardware.
+An LVDS panel uses `panel-simple` with `bus-format = "rgb666-1x7x3-spwg"` (or `rgb888-1x7x4-spwg`, `rgb888-1x7x4-jeida`), the encoder node is `lvds0`, and it uses the D-PHY. `samples/drivers/display/boards/evb_lvds.overlay` is an overlay for a 1280×800 single-link LVDS panel.
 
 ## Adapting a MIPI DSI panel
 
@@ -1423,7 +1423,7 @@ west build -b yuzukineko -d build/display-api display_api
 
 <div class="asciinema-cast" data-src="assets/casts/zephyr/drivers-display/build.cast" data-speed="6"></div>
 
-The same program can also be built for the `f101_evb`, which has an RGB panel: `west build -b f101_evb -d build/display-api-evb display_api`; the display code is exactly the same, only the devicetree differs. The RGB panel adaptation section of this page comes from `f101_evb.dts` and was not run on `yuzukineko` (`yuzukineko` has no RGB panel attached).
+The same program can also be built for the `f101_evb`, which has an RGB panel: `west build -b f101_evb -d build/display-api-evb display_api`; the display code is exactly the same, only the devicetree differs. The RGB panel adaptation section of this page comes from `f101_evb.dts`; `yuzukineko` has no RGB panel attached.
 
 For how to download and run it see [Build and run](../zephyr-build-run.md). The complete output on console UART1 (during the run the screen shows, in turn, colour bars, a white block, a black screen, brightness changes, a four-colour picture and a grey ramp):
 

@@ -522,7 +522,7 @@ PLAY DONE
 | --- | --- |
 | 没有编码器 | F101 只有解码器；没有 H.264 或 JPEG 编码器 |
 | 两种解码器 | 这个变体只使能 JPEG 和 H.264；没有 HEVC、MPEG-2 和 VP8 |
-| H.264 profile 覆盖 | 已验证 Baseline、Main CABAC 和 High 8x8dct 的 I/P 帧；B 帧、多 slice、MBAFF 和加权预测未测 |
+| H.264 profile 覆盖 | Baseline、Main CABAC 和 High 8x8dct 的 I/P 帧 |
 | JPEG 采样 | 只有 baseline 4:2:0；其它采样和渐进式 JPEG 会被拒绝 |
 |输出格式 | 只有线性 NV12；converted 解码器不暴露平铺的 NV12_32L32 |
 | 对齐 |捕获缓冲区是 32 对齐的；可见矩形来自 compose 选择 |

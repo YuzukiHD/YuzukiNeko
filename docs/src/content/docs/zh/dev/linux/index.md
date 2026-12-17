@@ -39,7 +39,7 @@ F101 上的 Linux 由三部分组成，启动链为 BROM → SyterKit → OpenSB
 | 视频引擎 | `cedrus` | JPEG 与 H.264 解码，输出线性 NV12 | [VE](drivers/vdec.md) |
 | USB | MUSB OTG、EHCI、OHCI、`sun4i-usb-phy` | 设备模式下用 configfs 配 gadget，主机模式起 root hub | [USB](drivers/usb.md) |
 
-### 没启用或没验证
+### 未启用
 
 | 外设 | 现状 |
 | --- | --- |

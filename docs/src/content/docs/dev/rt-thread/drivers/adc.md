@@ -47,4 +47,4 @@ flowchart LR
     RAW --> SCALE["Application calibration and voltage scaling"]
 ```
 
-Save as `applications/demo_adc.c`, invoke `demo_adc`. Serialize conversion calls because the hardware channel selector is shared and the driver does not expose an independent conversion queue. Convert to millivolts only with the actual reference and board divider: approximately `raw * Vref_mV / 4095`, then apply divider/calibration. `test_adc` checks channel access and raw bounds, not analog accuracy against a calibrated source.
+Save as `applications/demo_adc.c`, invoke `demo_adc`. Serialize conversion calls because the hardware channel selector is shared and the driver does not expose an independent conversion queue. Convert to millivolts only with the actual reference and board divider: approximately `raw * Vref_mV / 4095`, then apply divider/calibration. `test_adc` checks channel access and raw bounds.

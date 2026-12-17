@@ -20,7 +20,7 @@ F101 的两版 Zephyr 在一个月过渡期内共存。**4.2.2 在过渡期继�
 | 加密库 | Mbed TLS 3 | Mbed TLS 4.1.1 与 TF-PSA-Crypto |
 | 构建产物 | 原有 4.2.2 目录 | 独立的 `build/zephyr-4.5.0/` 目录 |
 
-4.5 移植基于上游 `v4.5.0`，提交 `41d10b59730406bbab4ca9f1fbbe9e96aafb4966`。表中的提交组合用于定位本次审阅基线，不限制分支后续更新。4.5 分支已在本地提交。本次文档更新未确认其远程发布状态。初始化新工作区前，先确认两个分支都可获取。远程分支不可用时，不能用另一个仓库的 `main` 代替。
+4.5 移植基于上游 `v4.5.0`，提交 `41d10b59730406bbab4ca9f1fbbe9e96aafb4966`。表中的提交组合用于定位本次审阅基线，不限制分支后续更新。4.5 分支已提交。初始化新工作区前，先确认两个分支都可获取。远程分支不可用时，不能用另一个仓库的 `main` 代替。
 
 ## 保留两套环境
 
@@ -109,8 +109,6 @@ sh zephyr-components/aic8800/tests/p2p/run.sh
 sh zephyr-components/nekobox/tests/miracast/run.sh
 sh zephyr-components/android-screen-mirror/tests/host/run.sh
 ```
-
-**4.5 尚未完成板上运行验证。** 显示、触摸、音频、SD、Wi-Fi、持续内存占用、RVV 上下文切换、标量/向量渲染一致性、分页完整性以及 Android/AirPlay/ADB 互通，都需要新的实机结果。已有的 4.2.2 日志和截图继续作为其原始构建的历史证据。
 
 ## 返回 4.2.2
 

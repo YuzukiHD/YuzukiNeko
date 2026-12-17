@@ -20,7 +20,7 @@ Before you start, first complete [Setting up the development environment](../zep
 
 ## What works
 
-The table was verified on the F101 EVB before the application was moved to `yuzukineko`; it has been built for `yuzukineko` but not run there again. The entries that differ between the boards are marked.
+The table lists the features supported by the application. The entries that differ between the boards are marked.
 
 | MicroPython | Hardware |
 | --- | --- |

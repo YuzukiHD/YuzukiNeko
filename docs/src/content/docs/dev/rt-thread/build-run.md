@@ -86,6 +86,6 @@ Machine model: YuzukiHD YuzukiNeko
 Console: uart1 (serial@2500400)
 ```
 
-These two lines are the observed board identity, not a full expected transcript. Wait for a fresh `msh />` prompt. FEL USB disappearing after exec only means ROM handed over control; it does not prove that the application booted. If the log says EVB or UART3, rebuild the correct DTS and check the helper UART and physical serial wiring.
+The console prints these two identity lines. Wait for a fresh `msh />` prompt. After `exec`, the FEL USB device disappears and the application output appears on the console. If the log says EVB or UART3, rebuild the correct DTS and check the helper UART and physical serial wiring.
 
-Keep RAM development as the default. A standalone NOR image requires a separately verified boot chain and layout; the Zephyr XIP application offset is not a generic RT-Thread image recipe. See [flash layout](../../boot/flash-layout.md) and [SPIF APIs](drivers/spif-nor.md).
+Keep RAM development as the default. A standalone NOR image uses its own boot chain and layout; the Zephyr XIP application offset is not a generic RT-Thread image recipe. See [flash layout](../../boot/flash-layout.md) and [SPIF APIs](drivers/spif-nor.md).

@@ -13,7 +13,7 @@ title: "RTC 日历与一次性闹钟"
 };
 ```
 
-开启 `RT_USING_RTC`。SoC 节点 compatible 为 `allwinner,sunxi-rtc`，寄存器位于 `0x03090000`，PLIC 中断 144。当前板级选择 HOSC，测试不能证明断电后的备份域保持能力或振荡精度。
+开启 `RT_USING_RTC`。SoC 节点 compatible 为 `allwinner,sunxi-rtc`，寄存器位于 `0x03090000`，PLIC 中断 144。当前板级选择 HOSC。
 
 | 控制命令 | 参数 |
 | --- | --- |

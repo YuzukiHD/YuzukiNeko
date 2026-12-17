@@ -2,7 +2,7 @@
 title: "GPIO 与引脚复用"
 ---
 
-原生 pin API 由 `drivers/pinctrl/pinctrl-sun252i.c` 提供。编号为 `bank * 32 + index`：PA0 为 0、PB0 为 32、PE5 为 133。驱动表示六个 bank，但编号存在不代表封装引出了该焊盘，应核对[板卡引脚](../../../hardware/pinout.md)与[复用表](../../../hardware/mux.md)。
+原生 pin API 由 `drivers/pinctrl/pinctrl-sun252i.c` 提供。编号为 `bank * 32 + index`：PA0 为 0、PB0 为 32、PE5 为 133。驱动表示六个 bank，并非每个编号都在封装上引出，请核对[板卡引脚](../../../hardware/pinout.md)与[复用表](../../../hardware/mux.md)。
 
 ## 配置与布线
 
@@ -75,4 +75,4 @@ flowchart LR
     SEM --> TASK["Thread consumes event"]
 ```
 
-用 `test_gpio` 检查电平、上下拉和两个边沿方向。电平中断重复触发通常表示外部源仍在有效电平。错误复用会断开外设，即使 GPIO 读回正常也不代表外设可用。测试后恢复原有设备的引脚所有权。
+用 `test_gpio` 检查电平、上下拉和两个边沿方向。电平中断重复触发通常表示外部源仍在有效电平。错误复用会断开外设，GPIO 读回正常时也要检查复用。测试后恢复原有设备的引脚所有权。

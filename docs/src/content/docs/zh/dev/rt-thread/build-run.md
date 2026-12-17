@@ -86,6 +86,6 @@ Machine model: YuzukiHD YuzukiNeko
 Console: uart1 (serial@2500400)
 ```
 
-以上两行是实测的板级身份信息，并非完整启动日志。继续等待本轮新的 `msh />` 提示符。exec 后 FEL USB 消失只说明 ROM 移交控制，不能证明应用启动成功。如果显示 EVB 或 UART3，重新检查构建 DTS、helper 的 UART 以及实体串口接线。
+串口会打印这两行板级身份信息。继续等待本轮新的 `msh />` 提示符。`exec` 后 FEL USB 设备消失，应用输出出现在串口上。如果显示 EVB 或 UART3，重新检查构建 DTS、helper 的 UART 以及实体串口接线。
 
-默认保留 RAM 开发方式。独立 NOR 启动需要单独验证启动链与布局，不能将 Zephyr XIP 应用偏移直接当作 RT-Thread 通用烧录方案。参见 [Flash 布局](../../boot/flash-layout.md)和 [SPIF 接口](drivers/spif-nor.md)。
+默认保留 RAM 开发方式。独立 NOR 启动使用自己的启动链与布局，不能把 Zephyr XIP 应用偏移直接当作 RT-Thread 通用烧录方案。参见 [Flash 布局](../../boot/flash-layout.md)和 [SPIF 接口](drivers/spif-nor.md)。

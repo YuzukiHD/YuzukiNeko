@@ -126,7 +126,7 @@ const pocketjs_rgb565_accelerator_t *accel = pocketjs_g2d_accelerator(g2d);
 
 `pocketjs_g2d_create()` can return `NULL`; `pocketjs_g2d_accelerator(NULL)` also returns `NULL`, allowing software rendering. Copy the adapter's fill/blend thresholds into the renderer configuration, as the player does, and pass `accel` to strip rendering.
 
-The adapter implements `fill_rgb565` and `blend_a8_rgb565`. Small operations stay on the CPU. Large opaque fills use G2D; coverage blends use RVV when configured, otherwise an ARGB staging buffer and G2D. Thresholds are pixel counts. These hooks do not make every transform or draw command a hardware operation, and the statistics retain some upstream `ppa_*` field names.
+The adapter implements `fill_rgb565` and `blend_a8_rgb565`. Small operations stay on the CPU. Large opaque fills use G2D; coverage blends use RVV when configured, otherwise an ARGB staging buffer and G2D. Thresholds are pixel counts. The hooks cover fills and coverage blends; the statistics keep some upstream `ppa_*` field names.
 
 The current adapter exposes no destroy API and the player keeps it for the firmware's lifetime. An application that repeatedly opens and closes this runtime needs an explicit adapter resource-lifecycle solution before adopting that pattern.
 

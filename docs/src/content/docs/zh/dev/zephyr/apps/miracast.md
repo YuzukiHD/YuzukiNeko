@@ -46,7 +46,7 @@ west build -b yuzukineko -d build/miracast-xip zephyr-components/miracast/sample
 | `CONFIG_SAMPLE_WFD_720P` | `n` | 额外提供 1280×720p30，需要更多解码内存和吞吐量 |
 | `CONFIG_SAMPLE_WFD_PEER` | 空 | 通过已有链路进行传输测试，跳过 P2P 建组 |
 
-默认提供必选的 640×480p60、constrained-baseline H.264 level 3.1 以及 LPCM 48 kHz、16 位立体声。协商时序不代表板子能按该帧率交付每一帧。
+默认提供必选的 640×480p60、constrained-baseline H.264 level 3.1 以及 LPCM 48 kHz、16 位立体声。实际帧率取决于解码和显示负载。
 
 ## 协议与应用接口
 

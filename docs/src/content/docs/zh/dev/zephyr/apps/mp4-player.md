@@ -243,7 +243,7 @@ int mp4_seek_time(const struct mp4_track *t, struct mp4_iter *it, int64_t time);
 
 要改面板的位置或大小，同时检查帧缓冲窗口 `CONFIG_DISPLAY_SUNXI_FB_WINDOW_WIDTH/HEIGHT`（现在是 400×400）是否还罩得住它，罩不住的部分不会显示。
 
-不想要叠加层：把 `overlay_start();` 这一行删掉，叠加层线程就不会启动。要彻底去掉，还要从 `CMakeLists.txt` 里删掉 `overlay.c`，并去掉 `prj.conf` 里的 LVGL 相关选项。这样改没有编译验证过。
+不想要叠加层：把 `overlay_start();` 这一行删掉，叠加层线程就不会启动。要彻底去掉，还要从 `CMakeLists.txt` 里删掉 `overlay.c`，并去掉 `prj.conf` 里的 LVGL 相关选项。
 
 ## 配置选项
 

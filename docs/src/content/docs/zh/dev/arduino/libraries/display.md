@@ -77,7 +77,7 @@ PD5 属于同一组引脚。SPI 时钟为 5 MHz，来自设备树。复位线低
 | `setWindow(x0, y0, x1, y1)` | 设置列、行窗口 |
 | `writeRGB565(x, y, w, h, pix, swapBytes)` | 设置窗口并发送 RGB565 像素 |
 
-总线没有回读。没有接屏幕时 `DBIProbe` 的调用也会完成，只能证明主机和总线是活的。
+总线没有回读；没有接屏幕时 `DBIProbe` 的调用也会完成。
 
 ## G2D
 

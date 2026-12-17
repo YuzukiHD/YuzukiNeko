@@ -113,7 +113,7 @@ xfel read 0x000239d0 0x1000 efex-param.bin
 python3 SyterKit/tools/efex-param.py dump efex-param.bin
 ```
 
-要检查的三个字段是 `status`、PSRAM 的 `size_mb` 和 `init_ok`。如果头部或校验和无效，目标会重置参数表、使用编译默认值、仍然记录结果，并把 `status` 设为 `BADP`。所以 `BADP` 不代表 PSRAM 失败，而是主机参数表被拒绝。
+要检查的三个字段是 `status`、PSRAM 的 `size_mb` 和 `init_ok`。如果头部或校验和无效，目标会重置参数表、使用编译默认值、仍然记录结果，并把 `status` 设为 `BADP`。`BADP` 表示主机参数表被拒绝，不是 PSRAM 失败。
 
 ### 单次运行修改 PSRAM 设置
 

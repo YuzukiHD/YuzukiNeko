@@ -47,4 +47,4 @@ flowchart LR
     RAW --> SCALE["Application calibration and voltage scaling"]
 ```
 
-保存为 `applications/demo_adc.c`，运行 `demo_adc`。硬件通道选择器共享，驱动没有独立转换队列，应串行执行转换。使用实际参考电压与板级分压换算毫伏：约为 `raw * Vref_mV / 4095`，再考虑分压及校准。`test_adc` 检查通道访问和原始值范围，不代表通过了校准电源的模拟精度验证。
+保存为 `applications/demo_adc.c`，运行 `demo_adc`。硬件通道选择器共享，驱动没有独立转换队列，应串行执行转换。使用实际参考电压与板级分压换算毫伏：约为 `raw * Vref_mV / 4095`，再考虑分压及校准。`test_adc` 检查通道访问和原始值范围。

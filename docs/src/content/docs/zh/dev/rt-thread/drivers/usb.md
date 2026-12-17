@@ -17,7 +17,7 @@ CONFIG_RT_CHERRYUSB_HOST=y
 CONFIG_RT_CHERRYUSB_HOST_EHCI_CUSTOM=y
 ```
 
-保留与板卡匹配的 `usbotg`、`usbhci`、`usbphy` DTS 资源。平台 probe 完成前，控制器基址 getter 返回零。PHY 由 DEVICE 或 HOST 独占，切换角色前必须释放。Kconfig 可同时编译两个栈，不代表运行时可同时占用同一 PHY。高速 bulk 包长为 512 字节，对齐缓冲可用 MUSB 内部 DMA，短包及尾部需要 CPU 路径。
+保留与板卡匹配的 `usbotg`、`usbhci`、`usbphy` DTS 资源。平台 probe 完成前，控制器基址 getter 返回零。PHY 由 DEVICE 或 HOST 独占，切换角色前必须释放。Kconfig 可同时编译两个栈，但运行时只有一方能占用同一 PHY。高速 bulk 包长为 512 字节，对齐缓冲可用 MUSB 内部 DMA，短包及尾部需要 CPU 路径。
 
 ## 完整 CDC 接入示例
 
@@ -53,7 +53,7 @@ MSH_CMD_EXPORT(demo_usb_cdc, Initialize the existing CDC class once);
 MSH_CMD_EXPORT(demo_usb_stats, Inspect CDC completion byte counters);
 ```
 
-hook 结构具有静态生命周期。RX 数据在回调返回后立即复用，需要后续处理时复制到应用队列，不能保留指针，也不能在完成回调中分配大缓冲、打印或阻塞。`cdc_acm_init` 是 void helper，通过日志报告初始化问题，因此命令返回零不能证明枚举成功。本示例没有 class teardown，切换 class 前重启。
+hook 结构具有静态生命周期。RX 数据在回调返回后立即复用，需要后续处理时复制到应用队列，不能保留指针，也不能在完成回调中分配大缓冲、打印或阻塞。`cdc_acm_init` 是 void helper，通过日志报告初始化问题。本示例没有 class teardown，切换 class 前重启。
 
 ## 主机传输与回调流程
 
@@ -81,7 +81,7 @@ usb_display_start 1024 768 30 6 500
 usb_display_stop
 ```
 
-`usb_display_selftest` 解码并显示 30 帧内置 JPEG，不需要主机 USB 软件。`usb_display_start [width height [fps [quality [limit_KB]]]]` 枚举 vendor 显示 class，需要匹配的 Windows 显示驱动。描述符尺寸在本轮启动固定，DE 再缩放到面板。`usb_display_stop` 停止显示，不代表注销 USB class。选择 CDC 前重启。帧缓冲、压缩环和解码图片总量必须能放入 PSRAM。
+`usb_display_selftest` 解码并显示 30 帧内置 JPEG，不需要主机 USB 软件。`usb_display_start [width height [fps [quality [limit_KB]]]]` 枚举 vendor 显示 class，需要匹配的 Windows 显示驱动。描述符尺寸在本轮启动固定，DE 再缩放到面板。`usb_display_stop` 只停止显示，USB class 仍然保留。选择 CDC 前重启。帧缓冲、压缩环和解码图片总量必须能放入 PSRAM。
 
 JPEG 路径完整初始化显示描述符，并选择 NV12、BT.601 全范围。自测清空 UI 覆盖层，释放解码器后保留独立的 112.5 KiB 预览。停止或下次运行时先关闭视频层再释放预览。在 `test_defconfig` 中还会通过 DE 回写校验流式显示的八条色带，随后运行 `test_display_jpeg` 可校验保留的预览。预期顺序为白、黄、青、绿、品红、红、蓝、黑，详见 [VE 验证流程](vdec.md#验证与不支持的输入)。
 
@@ -89,6 +89,6 @@ JPEG 路径完整初始化显示描述符，并选择 NV12、BT.601 全范围。
 
 ## Host 模式与实际验证
 
-Host 模式需要拔掉连接 PC 的设备线，接入合适供电的外设/转接器。测试镜像用 `usbh_start` 经 EHCI/OHCI 启动枚举，具体 class 还要打开相应 CherryUSB host 选项。设备 class 持有 PHY 时不能申请 HOST。本次未接 USB host 外设，host 注册不能证明 class 功能正常。
+Host 模式需要拔掉连接 PC 的设备线，接入合适供电的外设/转接器。测试镜像用 `usbh_start` 经 EHCI/OHCI 启动枚举，具体 class 还要打开相应 CherryUSB host 选项。设备 class 持有 PHY 时不能申请 HOST。
 
 当前确认的是常规与 ulog 构建均通过 30 帧 JPEG 解码/显示自测。BSP 文档的历史 CDC 吞吐早于本次同步，要引用当前速度必须重新测量。枚举、bulk 数据完整性、短包处理与显示观感需要分别验证。

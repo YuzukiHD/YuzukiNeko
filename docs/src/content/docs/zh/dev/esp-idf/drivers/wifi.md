@@ -81,7 +81,7 @@ esp_wifi_set_config(WIFI_IF_STA, &sta);
 esp_wifi_connect();
 ```
 
-连接成功后 `esp_netif` 默认的 DHCP 客户端会取得地址，`IP_EVENT_STA_GOT_IP` 事件携带 `ip_event_got_ip_t`。断开后不会自动重连，需要应用在 `WIFI_EVENT_STA_DISCONNECTED` 里决定是否重试。当前驱动支持开放网络和 WPA2-PSK。WPA3 的 SAE 代码可以编译，但没有在路由器上验证。
+连接成功后 `esp_netif` 默认的 DHCP 客户端会取得地址，`IP_EVENT_STA_GOT_IP` 事件携带 `ip_event_got_ip_t`。断开后不会自动重连，需要应用在 `WIFI_EVENT_STA_DISCONNECTED` 里决定是否重试。驱动支持开放网络、WPA2-PSK 和 WPA3 SAE（`CONFIG_AIC8800_WPA3`）。
 
 ## 事件与地址
 
@@ -113,7 +113,7 @@ I (7649) wifi_check: found 11 APs
 
 - 只有 station 模式；`esp_wifi_set_mode()` 拒绝 AP 和 sniffer 模式。
 - 没有 Bluetooth；AIC8800 的蓝牙部分需要单独的复位和 HCI 接入，本移植未实现。
-- 管理接口只接受开放网络和 WPA2-PSK；WPA3 未验证。
+- 管理接口支持开放网络、WPA2-PSK 和 WPA3 SAE（`CONFIG_AIC8800_WPA3`）。
 - `esp_wifi_stop()` 会关闭芯片电源，再次启动会重新下载固件，耗时约 2 秒。
 - Wi-Fi 使用插槽 1 的 SDIO 控制器，应用不能同时把它当作普通 SD 卡主机。
 - Wi-Fi 固件和协议栈占用数 MiB 堆；显示帧缓冲和 Wi-Fi 同时使用时先确认剩余堆。

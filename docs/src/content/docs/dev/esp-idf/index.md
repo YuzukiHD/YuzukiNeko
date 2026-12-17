@@ -41,7 +41,7 @@ Start with [environment and source](setup.md), then [building, loading and runni
 
 The three RTOS ports cover the same SoC under different software models. Zephyr uses devicetree, Kconfig and `DEVICE_DT_GET`; RT-Thread uses a runtime device model and an embedded DTB; ESP-IDF uses compile-time `sdkconfig`, component dependencies and the standard ESP-IDF driver API, with pins coming from each driver's configuration structure. Kconfig names, device names and initialization order are not interchangeable between them.
 
-Verified functionality covers only the scope listed on these pages and does not imply one-to-one parity with the Zephyr driver manuals. The display, audio, SD card and storage code all cross-compile and link, but not every peripheral has been executed on the board; the runtime verification scope is in [verification and known limits](testing.md).
+This chapter covers the ESP-IDF port's own driver set, which differs from the Zephyr driver manuals. Build and runtime coverage are listed in [verification and known limits](testing.md).
 
 ## Scope and limits
 

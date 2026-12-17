@@ -126,7 +126,7 @@ const pocketjs_rgb565_accelerator_t *accel = pocketjs_g2d_accelerator(g2d);
 
 `pocketjs_g2d_create()` 可能返回 `NULL`，`pocketjs_g2d_accelerator(NULL)` 同样返回 `NULL`，此时可走软件渲染。按照播放器实现，把适配器的 fill／blend 阈值复制到 renderer 配置，并在条带绘制时传入 `accel`。
 
-适配器实现 `fill_rgb565` 和 `blend_a8_rgb565`。小操作由 CPU 处理。大面积不透明填充使用 G2D，覆盖率混合在启用时使用 RVV，否则通过 ARGB 暂存缓冲交给 G2D。阈值单位为像素数。这些钩子不代表所有变换和绘制命令都由硬件执行，统计结构仍保留部分上游 `ppa_*` 字段名。
+适配器实现 `fill_rgb565` 和 `blend_a8_rgb565`。小操作由 CPU 处理。大面积不透明填充使用 G2D，覆盖率混合在启用时使用 RVV，否则通过 ARGB 暂存缓冲交给 G2D。阈值单位为像素数。这些钩子处理填充和覆盖率混合，统计结构保留部分上游 `ppa_*` 字段名。
 
 当前适配器没有公开 destroy API，播放器让它保持到固件结束。需要反复打开、关闭运行时的应用，应先明确适配器资源的释放与复用方案。
 

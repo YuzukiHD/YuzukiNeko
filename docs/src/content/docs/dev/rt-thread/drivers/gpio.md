@@ -2,7 +2,7 @@
 title: "GPIO and pinctrl"
 ---
 
-The native pin API is provided by `drivers/pinctrl/pinctrl-sun252i.c`. Pin numbers are `bank * 32 + index`: PA0 is 0, PB0 is 32 and PE5 is 133. Six banks are represented; a numeric slot does not prove a pad is bonded out. Check the [board pinout](../../../hardware/pinout.md) and [multiplexing table](../../../hardware/mux.md).
+The native pin API is provided by `drivers/pinctrl/pinctrl-sun252i.c`. Pin numbers are `bank * 32 + index`: PA0 is 0, PB0 is 32 and PE5 is 133. Six banks are represented; not every numbered slot is bonded out. Check the [board pinout](../../../hardware/pinout.md) and [multiplexing table](../../../hardware/mux.md).
 
 ## Configuration and wiring
 
@@ -75,4 +75,4 @@ flowchart LR
     SEM --> TASK["Thread consumes event"]
 ```
 
-Use `test_gpio` for levels, pulls and both edge directions. A repeating level IRQ usually means the external source remains asserted. A wrong pinmux can disconnect a peripheral even when GPIO readback looks correct. Restore the original device ownership after a test.
+Use `test_gpio` for levels, pulls and both edge directions. A repeating level IRQ usually means the external source remains asserted. A wrong pinmux disconnects the peripheral; check the mux even when GPIO readback looks correct. Restore the original device ownership after a test.

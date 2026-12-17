@@ -37,9 +37,9 @@ DesignWare APB UART 是一套 16550A 兼容的寄存器，外加几个扩展寄�
 | `0x3d0` | DW CPR | 组件参数寄存器：FIFO 大小、扩展特性 |
 | `0x3e0` | DW UCV | 组件版本，三个字节的 ASCII |
 
-`0x08` 处的 FIFO 控制寄存器负责使能 FIFO 并选择接收触发深度，中断识别寄存器告诉处理函数这次中断的原因。FIFO 深度不是 16550 标准固定的：探测时 `drivers/tty/serial/8250/8250_dwlib.c` 里的 `dw8250_setup_port()` 读 CPR，若 FIFO 模式字段非零，就用 `DW_UART_CPR_FIFO_SIZE()` 算出深度并把端口标记为 `PORT_16550A`。CPR 读回零时驱动退回平台给的值，平台值也是零时端口保持通用 8250 的默认值。F101 这个端口实际的 FIFO 大小没有测量过。内核会在启动时打印检测到的类型。
+`0x08` 处的 FIFO 控制寄存器负责使能 FIFO 并选择接收触发深度，中断识别寄存器告诉处理函数这次中断的原因。FIFO 深度不是 16550 标准固定的：探测时 `drivers/tty/serial/8250/8250_dwlib.c` 里的 `dw8250_setup_port()` 读 CPR，若 FIFO 模式字段非零，就用 `DW_UART_CPR_FIFO_SIZE()` 算出深度并把端口标记为 `PORT_16550A`。CPR 读回零时驱动退回平台给的值，平台值也是零时端口保持通用 8250 的默认值。内核会在启动时打印检测到的类型。
 
-波特率用标准 16 倍分频：输入时钟除以 16 与目标波特率之积。输入是 `baudclk`，在这颗 SoC 上是 CCU 里 `apb-uart` 时钟（寄存器 `0x0528`，一个分频加一个 mux，复位时父时钟为 `dcxo24M`）的按端口门控。用复位后的分频，端口拿到 24 MHz，于是 115200 波特要求 24 MHz / (16 × 115200) = 13.02，整数分频 13 得到 115384.6 波特，比标称高 0.16 %，远在 UART 链路能容忍的范围内。DesignWare 核还可以用 DLF 补上小数分频。探测时 `dw8250_setup_port()` 先往 DLF 写全 1 再读回，若寄存器存在就改用 `dw8250_get_divisor()` / `dw8250_set_divisor()`，把余数分到 DLF 和 DLL/DLM 里。F101 的核有没有 DLF，树里没有任何记录，所以小数分频这条路只能算可能存在，未经验证。
+波特率用标准 16 倍分频：输入时钟除以 16 与目标波特率之积。输入是 `baudclk`，在这颗 SoC 上是 CCU 里 `apb-uart` 时钟（寄存器 `0x0528`，一个分频加一个 mux，复位时父时钟为 `dcxo24M`）的按端口门控。用复位后的分频，端口拿到 24 MHz，于是 115200 波特要求 24 MHz / (16 × 115200) = 13.02，整数分频 13 得到 115384.6 波特，比标称高 0.16 %，远在 UART 链路能容忍的范围内。DesignWare 核还可以用 DLF 补上小数分频。探测时 `dw8250_setup_port()` 先往 DLF 写全 1 再读回，若寄存器存在就改用 `dw8250_get_divisor()` / `dw8250_set_divisor()`，把余数分到 DLF 和 DLL/DLM 里。DLF 寄存器有响应时，驱动会启用小数分频路径。
 
 寄存器文件是 32 位宽的，因此 F101 的端口配置成 `UPIO_MEM32` 而不是默认的 8 位 `UPIO_MEM`。`serial_port.c` 把 `reg-io-width = <4>` 映射为 `UPIO_MEM32`，把 `reg-shift = <2>` 映射为 `port->regshift`，端口的 `serial_in`/`serial_out` 就变成 `8250_dw.c` 里的 32 位访问器。
 

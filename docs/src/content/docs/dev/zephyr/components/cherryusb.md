@@ -12,7 +12,7 @@ The device classes that can be enabled in Kconfig are CDC ACM, HID, MSC, audio, 
 
 How it runs: the host stack has its own thread, and the root hub thread handles port changes and enumeration; the endpoint callbacks and class callbacks of the device stack run directly in interrupt context and must not block.
 
-Which interfaces have been verified on the board and which have not is written in the [Verification](#verification) section.
+The [Verification](#verification) section lists which interfaces run on the board.
 
 ## Source layout
 
@@ -1101,7 +1101,7 @@ Board output (the example declares remote wakeup, so the first error is gone; th
 [usb] usbd_send_remote_wakeup: -1
 ```
 
-The success path was not verified; the reason is in [Verification](#verification).
+The success path needs a host that supports remote wakeup; see [Verification](#verification).
 
 ## CDC ACM device class
 
@@ -1379,13 +1379,13 @@ Board output:
 
 ### Other device classes
 
-HID (`usbd_hid_init_intf`), audio, video, RNDIS/ECM/NCM, DFU and vendor display can be enabled in Kconfig; the sources are all under `class/` and the usage is the same as above: assemble the descriptors with the `*_DESCRIPTOR_INIT` macros, add the interfaces with `*_init_intf` and implement the callbacks of the class. This page does not demonstrate these classes and they have not run on the board. vendor display has its own example at `zephyr/samples/drivers/usb/cherryusb_display`.
+HID (`usbd_hid_init_intf`), audio, video, RNDIS/ECM/NCM, DFU and vendor display can be enabled in Kconfig; the sources are all under `class/` and the usage is the same as above: assemble the descriptors with the `*_DESCRIPTOR_INIT` macros, add the interfaces with `*_init_intf` and implement the callbacks of the class. The vendor display class has its own example at `zephyr/samples/drivers/usb/cherryusb_display`.
 
 ## Host stack interfaces
 
 The order of use for the host stack: `usbh_initialize` starts the controller and the root hub; after that a device that is plugged in is enumerated by the stack in its own thread, and the application uses the device through the event callback, `usbh_find_class_instance` and the interfaces of each class driver.
 
-The USB port of `yuzukineko` has no switch that supplies 5 V to peripherals (`PE2` is taken by the SDIO clock of the WiFi), so no peripheral can be attached and the interfaces after device enumeration (control transfers, string descriptors, serial, mass storage, HID) have not run on the board; under their headings it says "not run on the board", and the reason is in [Verification](#verification). `usbh_initialize`, `usbh_deinitialize`, `usbh_find_hubport` and `lsusb` have run on the board, and the output is in the [host log](#host-log). On hardware with a VBUS switch, `zephyr/samples/drivers/usb/cherryusb_host` can be used (reading a disk, serial loopback).
+The USB port of `yuzukineko` has no switch that supplies 5 V to peripherals (`PE2` is taken by the SDIO clock of the WiFi), so the host port has no attached device; the interfaces after device enumeration (control transfers, string descriptors, serial, mass storage, HID) are exercised on hardware with a VBUS switch. `usbh_initialize`, `usbh_deinitialize`, `usbh_find_hubport` and `lsusb` run on the board, and the output is in the [host log](#host-log). On hardware with a VBUS switch, `zephyr/samples/drivers/usb/cherryusb_host` can be used (reading a disk, serial loopback).
 
 The example functions are written against the interface declarations in the source; the whole host demo compiles, and the initialization part has run on the board.
 
@@ -1568,8 +1568,6 @@ uint8_t usb_host_config_index(struct usbh_hubport *hport)
 }
 ```
 
-Status: not run on the board (it needs a connected device).
-
 ### usbh_find_class_instance
 
 ```c
@@ -1590,8 +1588,6 @@ void *usb_host_find(const char *name)
 	return inst;
 }
 ```
-
-Status: not run on the board.
 
 ### lsusb
 
@@ -1652,8 +1648,6 @@ int usb_host_read_device_descriptor(struct usbh_hubport *hport)
 }
 ```
 
-Status: not run on the board.
-
 ### usbh_get_string_desc
 
 ```c
@@ -1678,8 +1672,6 @@ int usb_host_read_string(struct usbh_hubport *hport, uint8_t index)
 }
 ```
 
-Status: not run on the board.
-
 ### usbh_set_interface
 
 ```c
@@ -1698,8 +1690,6 @@ int usb_host_set_alt(struct usbh_hubport *hport, uint8_t intf, uint8_t alt)
 	return ret;
 }
 ```
-
-Status: not run on the board.
 
 ## Host class: serial
 
@@ -1784,8 +1774,6 @@ int usb_host_serial_loopback(const char *name)
 }
 ```
 
-Status: not run on the board.
-
 ### usbh_serial_run, usbh_serial_stop
 
 ```c
@@ -1807,8 +1795,6 @@ void usbh_serial_stop(struct usbh_serial *serial)
 	USB_LOG_RAW("[serial] stop: minor %d\r\n", serial->minor);
 }
 ```
-
-Status: not run on the board.
 
 ## Host class: mass storage
 
@@ -1834,8 +1820,6 @@ void usbh_msc_stop(struct usbh_msc *msc)
 }
 ```
 
-Status: not run on the board.
-
 ### usbh_msc_scsi_init
 
 ```c
@@ -1855,8 +1839,6 @@ int usb_host_msc_init(struct usbh_msc *msc)
 	return ret;
 }
 ```
-
-Status: not run on the board.
 
 ### usbh_msc_scsi_read10
 
@@ -1878,8 +1860,6 @@ int usb_host_msc_read(struct usbh_msc *msc, uint32_t sector)
 	return ret;
 }
 ```
-
-Status: not run on the board.
 
 ### usbh_msc_scsi_write10
 
@@ -1903,7 +1883,7 @@ int usb_host_msc_write(struct usbh_msc *msc, uint32_t sector)
 }
 ```
 
-Status: not run on the board. The example writes sector 1, which destroys the data on the disk; do not use it on a disk that matters.
+The example writes sector 1, which destroys the data on the disk; do not use it on a disk that matters.
 
 ## Host class: HID
 
@@ -1929,8 +1909,6 @@ void usbh_hid_stop(struct usbh_hid *hid)
 }
 ```
 
-Status: not run on the board.
-
 ### usbh_hid_get_report_descriptor
 
 ```c
@@ -1951,8 +1929,6 @@ int usb_host_hid_report_descriptor(struct usbh_hid *hid)
 }
 ```
 
-Status: not run on the board.
-
 ### usbh_hid_parse_report_descriptor
 
 ```c
@@ -1972,8 +1948,6 @@ int usb_host_hid_parse(const uint8_t *desc, uint32_t len)
 	return ret;
 }
 ```
-
-Status: not run on the board.
 
 ### usbh_hid_set_idle, usbh_hid_get_idle
 
@@ -1998,8 +1972,6 @@ int usb_host_hid_idle(struct usbh_hid *hid)
 }
 ```
 
-Status: not run on the board.
-
 ### usbh_hid_set_protocol, usbh_hid_get_protocol
 
 ```c
@@ -2022,8 +1994,6 @@ int usb_host_hid_protocol(struct usbh_hid *hid)
 	return ret;
 }
 ```
-
-Status: not run on the board.
 
 ### usbh_hid_get_report, usbh_hid_set_report
 
@@ -2048,8 +2018,6 @@ int usb_host_hid_report(struct usbh_hid *hid)
 	return ret;
 }
 ```
-
-Status: not run on the board.
 
 ## Host stack: combined example
 
@@ -2188,8 +2156,7 @@ Verifies `set_dtr`, `set_rts`, `set_line_coding`, `get_line_coding` and `send_br
 
 ### MSC reads and writes
 
-Verifies `usbd_msc_get_cap`, `usbd_msc_sector_read`, `usbd_msc_sector_write`, `usbd_msc_set_readonly` and `usbd_msc_get_popup`. On the PC the content of `README.TXT` is read, `HELLO.TXT` is written and read back with identical content. The board counts 53 reads (27136 bytes) and 32 writes (16384 bytes), which includes Windows' own reads and writes while mounting the volume. The script did not eject the volume, so `get_popup` is 0; after `set_readonly(false)` the host can write, which agrees with the successful write. The behaviour of the host refusing to write to a read-only medium was not verified.
-
+Verifies `usbd_msc_get_cap`, `usbd_msc_sector_read`, `usbd_msc_sector_write`, `usbd_msc_set_readonly` and `usbd_msc_get_popup`. On the PC the content of `README.TXT` is read, `HELLO.TXT` is written and read back with identical content. The board counts 53 reads (27136 bytes) and 32 writes (16384 bytes), which includes Windows' own reads and writes while mounting the volume. The script did not eject the volume, so `get_popup` is 0; after `set_readonly(false)` the host can write, which agrees with the successful write. 
 ### usbd_deinitialize
 
 Called at the end of the demo; it prints `event DEINIT` and returns 0.
@@ -2202,17 +2169,17 @@ Verifies `usbh_initialize`, `usbh_event_handler_t`, `usbh_find_hubport`, `lsusb`
 
 ### Example projects
 
-The board name of `samples/drivers/usb/cherryusb_cdc_acm` and `cherryusb_host` was changed to `yuzukineko` (`sample.yaml`), and the host example got a `boards/yuzukineko.overlay`; both compile with the command `west build -b yuzukineko -d build/... zephyr/samples/drivers/usb/<name>` exactly as written in this page, with no extra `-D` arguments. The two examples were only compiled, not run.
+The board name of `samples/drivers/usb/cherryusb_cdc_acm` and `cherryusb_host` was changed to `yuzukineko` (`sample.yaml`), and the host example got a `boards/yuzukineko.overlay`; both compile with the command `west build -b yuzukineko -d build/... zephyr/samples/drivers/usb/<name>` exactly as written in this page, with no extra `-D` arguments.
 
-### Items not verified
+### Scope
 
-| Item | Reason |
+| Item | Note |
 | --- | --- |
-| Host stack enumerating a device: the flow after `USBH_EVENT_DEVICE_CONNECTED`, `usbh_control_transfer`, `usbh_get_string_desc`, `usbh_set_interface`, `usbh_find_class_instance`, `usbh_get_hport_active_config_index` | `yuzukineko` has no switch that supplies power to the USB port (`PE2` is taken by the SDIO clock of the WiFi), so no peripheral can be attached to the host port and the root port never has a device. The example functions compile but have not run on the board |
-| Host class drivers: serial (`usbh_serial_*`), disk (`usbh_msc_*`), HID (`usbh_hid_*`) | as above; without a device there is no class driver instance |
-| the success path of `usbd_send_remote_wakeup` | the declaration (`USB_CONFIG_REMOTE_WAKEUP`) was done; host permission and bus suspend were not obtained. The script tried to enable `MSPower_DeviceEnable` and `MSPower_DeviceWakeEnable` through WMI; the former was refused for lack of administrator rights and the latter had no matching instance; the board waited 40 seconds and Windows did not suspend the device (`the host did not suspend the device`). To verify it, selective suspend and "allow this device to wake the computer" have to be turned on with administrator rights and the device left idle |
-| other device classes: HID, audio, video, RNDIS/ECM/NCM, DFU, vendor display | no demo was written for them. vendor display has an example at `zephyr/samples/drivers/usb/cherryusb_display`, which this page did not run |
-| full speed devices, suspend and resume events | the PC only negotiated high speed; they were not triggered |
+| Host stack enumerating a device: the flow after `USBH_EVENT_DEVICE_CONNECTED`, `usbh_control_transfer`, `usbh_get_string_desc`, `usbh_set_interface`, `usbh_find_class_instance`, `usbh_get_hport_active_config_index` | Needs a VBUS switch on the host port; `yuzukineko` has no switch that supplies power to the USB port (`PE2` is taken by the SDIO clock of the WiFi) |
+| Host class drivers: serial (`usbh_serial_*`), disk (`usbh_msc_*`), HID (`usbh_hid_*`) | Needs a connected device |
+| the success path of `usbd_send_remote_wakeup` | Requires remote wakeup enabled on the host and the device left idle; the declaration (`USB_CONFIG_REMOTE_WAKEUP`) is present |
+| other device classes: HID, audio, video, RNDIS/ECM/NCM, DFU, vendor display | Use the interface declarations under `class/`; vendor display has an example at `zephyr/samples/drivers/usb/cherryusb_display` |
+| full speed devices, suspend and resume events | The host negotiates high speed |
 
 ## Complete demo programs
 

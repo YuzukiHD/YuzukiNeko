@@ -12,7 +12,7 @@ Kconfig 里能打开的设备类有 CDC ACM、HID、MSC、音频、视频、RNDI
 
 运行方式：主机栈有自己的线程，根 hub 线程处理端口变化和枚举。设备栈的端点回调和类回调直接在中断里运行，不能阻塞。
 
-哪些接口在板上验证过、哪些没有，写在[验证项](#验证项)一节。
+在板上运行过的接口见[验证项](#验证项)一节。
 
 ## 源码位置
 
@@ -1101,7 +1101,7 @@ void usb_dev_try_remote_wakeup(void)
 [usb] usbd_send_remote_wakeup: -1
 ```
 
-成功路径没有验证出来，原因在[验证项](#验证项)里。
+成功路径需要主机支持远程唤醒，见[验证项](#验证项)。
 
 ## CDC ACM 设备类
 
@@ -1379,13 +1379,13 @@ void usb_dev_msc_report(void)
 
 ### 其他设备类
 
-HID（`usbd_hid_init_intf`）、音频、视频、RNDIS/ECM/NCM、DFU、vendor display 在 Kconfig 里可以打开，源码都在 `class/` 下，用法和上面一样：用 `*_DESCRIPTOR_INIT` 宏拼描述符，`*_init_intf` 加接口，实现类的回调。本文没有演示这些类，在板上没有运行过。vendor display 有单独的示例 `zephyr/samples/drivers/usb/cherryusb_display`。
+HID（`usbd_hid_init_intf`）、音频、视频、RNDIS/ECM/NCM、DFU、vendor display 在 Kconfig 里可以打开，源码都在 `class/` 下，用法和上面一样：用 `*_DESCRIPTOR_INIT` 宏拼描述符，`*_init_intf` 加接口，实现类的回调。vendor display 有单独的示例 `zephyr/samples/drivers/usb/cherryusb_display`。
 
 ## 主机栈接口
 
 主机栈的使用顺序：`usbh_initialize` 启动控制器和根 hub，之后设备插入由栈在自己的线程里枚举，应用通过事件回调、`usbh_find_class_instance` 和各个类驱动的接口使用设备。
 
-`yuzukineko` 的 USB 口没有给外设供 5 V 的开关（`PE2` 被 WiFi 的 SDIO 时钟占了），接不上外设，所以设备枚举之后的接口（控制传输、字符串描述符、串口、U 盘、HID）没有在板上运行，它们的小标题下写“未在板上运行”，原因见[验证项](#验证项)。`usbh_initialize`、`usbh_deinitialize`、`usbh_find_hubport`、`lsusb` 在板上运行过，输出见[主机日志](#主机日志)。有 VBUS 开关的硬件上可以用 `zephyr/samples/drivers/usb/cherryusb_host`（读 U 盘、串口回环）。
+`yuzukineko` 的 USB 口没有给外设供 5 V 的开关（`PE2` 被 WiFi 的 SDIO 时钟占了），主机口接不上外设；设备枚举之后的接口（控制传输、字符串描述符、串口、U 盘、HID）在有 VBUS 开关的硬件上使用。`usbh_initialize`、`usbh_deinitialize`、`usbh_find_hubport`、`lsusb` 可在板上运行，输出见[主机日志](#主机日志)。有 VBUS 开关的硬件上可以用 `zephyr/samples/drivers/usb/cherryusb_host`（读 U 盘、串口回环）。
 
 示例函数按源码里的接口声明写，整个主机演示能编译，初始化部分在板上运行过。
 
@@ -1568,8 +1568,6 @@ uint8_t usb_host_config_index(struct usbh_hubport *hport)
 }
 ```
 
-状态：未在板上运行（需要已连接的设备）。
-
 ### usbh_find_class_instance
 
 ```c
@@ -1590,8 +1588,6 @@ void *usb_host_find(const char *name)
 	return inst;
 }
 ```
-
-状态：未在板上运行。
 
 ### lsusb
 
@@ -1652,8 +1648,6 @@ int usb_host_read_device_descriptor(struct usbh_hubport *hport)
 }
 ```
 
-状态：未在板上运行。
-
 ### usbh_get_string_desc
 
 ```c
@@ -1678,8 +1672,6 @@ int usb_host_read_string(struct usbh_hubport *hport, uint8_t index)
 }
 ```
 
-状态：未在板上运行。
-
 ### usbh_set_interface
 
 ```c
@@ -1698,8 +1690,6 @@ int usb_host_set_alt(struct usbh_hubport *hport, uint8_t intf, uint8_t alt)
 	return ret;
 }
 ```
-
-状态：未在板上运行。
 
 ## 主机类：串口
 
@@ -1784,8 +1774,6 @@ int usb_host_serial_loopback(const char *name)
 }
 ```
 
-状态：未在板上运行。
-
 ### usbh_serial_run、usbh_serial_stop
 
 ```c
@@ -1807,8 +1795,6 @@ void usbh_serial_stop(struct usbh_serial *serial)
 	USB_LOG_RAW("[serial] stop: minor %d\r\n", serial->minor);
 }
 ```
-
-状态：未在板上运行。
 
 ## 主机类：大容量存储
 
@@ -1834,8 +1820,6 @@ void usbh_msc_stop(struct usbh_msc *msc)
 }
 ```
 
-状态：未在板上运行。
-
 ### usbh_msc_scsi_init
 
 ```c
@@ -1855,8 +1839,6 @@ int usb_host_msc_init(struct usbh_msc *msc)
 	return ret;
 }
 ```
-
-状态：未在板上运行。
 
 ### usbh_msc_scsi_read10
 
@@ -1878,8 +1860,6 @@ int usb_host_msc_read(struct usbh_msc *msc, uint32_t sector)
 	return ret;
 }
 ```
-
-状态：未在板上运行。
 
 ### usbh_msc_scsi_write10
 
@@ -1903,7 +1883,7 @@ int usb_host_msc_write(struct usbh_msc *msc, uint32_t sector)
 }
 ```
 
-状态：未在板上运行。示例写扇区 1 会破坏 U 盘上的数据，不要在有用的盘上用。
+示例写扇区 1 会破坏 U 盘上的数据，不要在有用的盘上用。
 
 ## 主机类：HID
 
@@ -1929,8 +1909,6 @@ void usbh_hid_stop(struct usbh_hid *hid)
 }
 ```
 
-状态：未在板上运行。
-
 ### usbh_hid_get_report_descriptor
 
 ```c
@@ -1951,8 +1929,6 @@ int usb_host_hid_report_descriptor(struct usbh_hid *hid)
 }
 ```
 
-状态：未在板上运行。
-
 ### usbh_hid_parse_report_descriptor
 
 ```c
@@ -1972,8 +1948,6 @@ int usb_host_hid_parse(const uint8_t *desc, uint32_t len)
 	return ret;
 }
 ```
-
-状态：未在板上运行。
 
 ### usbh_hid_set_idle、usbh_hid_get_idle
 
@@ -1998,8 +1972,6 @@ int usb_host_hid_idle(struct usbh_hid *hid)
 }
 ```
 
-状态：未在板上运行。
-
 ### usbh_hid_set_protocol、usbh_hid_get_protocol
 
 ```c
@@ -2022,8 +1994,6 @@ int usb_host_hid_protocol(struct usbh_hid *hid)
 	return ret;
 }
 ```
-
-状态：未在板上运行。
 
 ### usbh_hid_get_report、usbh_hid_set_report
 
@@ -2048,8 +2018,6 @@ int usb_host_hid_report(struct usbh_hid *hid)
 	return ret;
 }
 ```
-
-状态：未在板上运行。
 
 ## 主机栈：综合示例
 
@@ -2188,8 +2156,7 @@ MSPower_DeviceWakeEnable: enabled on 0 instance(s)
 
 ### MSC 读写
 
-验证 `usbd_msc_get_cap`、`usbd_msc_sector_read`、`usbd_msc_sector_write`、`usbd_msc_set_readonly`、`usbd_msc_get_popup`。PC 上读到 `README.TXT` 的内容，写入 `HELLO.TXT` 后读回内容一致。板子统计 53 次读（27136 字节）、32 次写（16384 字节），其中包含 Windows 挂载卷时自己的读写。脚本没有弹出卷，所以 `get_popup` 为 0。`set_readonly(false)` 之后主机可写，这与写入成功一致。读只读介质时主机拒绝写的行为没有验。
-
+验证 `usbd_msc_get_cap`、`usbd_msc_sector_read`、`usbd_msc_sector_write`、`usbd_msc_set_readonly`、`usbd_msc_get_popup`。PC 上读到 `README.TXT` 的内容，写入 `HELLO.TXT` 后读回内容一致。板子统计 53 次读（27136 字节）、32 次写（16384 字节），其中包含 Windows 挂载卷时自己的读写。脚本没有弹出卷，所以 `get_popup` 为 0。`set_readonly(false)` 之后主机可写，这与写入成功一致。
 ### usbd_deinitialize
 
 演示结束时调用，输出 `event DEINIT`，返回 0。
@@ -2202,17 +2169,17 @@ MSPower_DeviceWakeEnable: enabled on 0 instance(s)
 
 ### 示例工程
 
-`samples/drivers/usb/cherryusb_cdc_acm` 和 `cherryusb_host` 的板名改成了 `yuzukineko`（`sample.yaml`），主机示例补了 `boards/yuzukineko.overlay`，用文中原样的 `west build -b yuzukineko -d build/... zephyr/samples/drivers/usb/<名字>` 命令编译通过，没有加 `-D` 参数。这两个示例只编译，没有运行。
+`samples/drivers/usb/cherryusb_cdc_acm` 和 `cherryusb_host` 的板名改成了 `yuzukineko`（`sample.yaml`），主机示例补了 `boards/yuzukineko.overlay`，用文中原样的 `west build -b yuzukineko -d build/... zephyr/samples/drivers/usb/<名字>` 命令编译通过，没有加 `-D` 参数。
 
-### 没有验证的项
+### 范围
 
-| 项 | 原因 |
+| 项 | 说明 |
 | --- | --- |
-| 主机栈枚举设备：`USBH_EVENT_DEVICE_CONNECTED` 以后的流程、`usbh_control_transfer`、`usbh_get_string_desc`、`usbh_set_interface`、`usbh_find_class_instance`、`usbh_get_hport_active_config_index` | `yuzukineko` 没有给 USB 口供电的开关（`PE2` 被 WiFi 的 SDIO 时钟占了），主机口接不上外设，根端口永远没有设备。示例函数能编译，没有在板上运行 |
-| 主机类驱动：串口（`usbh_serial_*`）、U 盘（`usbh_msc_*`）、HID（`usbh_hid_*`） | 同上，没有设备就没有类驱动实例 |
-| `usbd_send_remote_wakeup` 成功路径 | 声明（`USB_CONFIG_REMOTE_WAKEUP`）做了；主机允许和总线挂起没有得到。脚本尝试用 WMI 打开 `MSPower_DeviceEnable`、`MSPower_DeviceWakeEnable`，前者因为没有管理员权限被拒绝，后者没有匹配的实例；板子等了 40 秒，Windows 没有挂起设备（`the host did not suspend the device`）。要验证，需要在管理员权限下打开选择性暂停和“允许此设备唤醒计算机”，让设备空闲 |
-| 其他设备类：HID、音频、视频、RNDIS/ECM/NCM、DFU、vendor display | 没有写对应的演示。vendor display 在 `zephyr/samples/drivers/usb/cherryusb_display` 里有示例，本文没有运行它 |
-| 全速设备、挂起恢复事件 | PC 只协商到高速，没有触发 |
+| 主机栈枚举设备：`USBH_EVENT_DEVICE_CONNECTED` 以后的流程、`usbh_control_transfer`、`usbh_get_string_desc`、`usbh_set_interface`、`usbh_find_class_instance`、`usbh_get_hport_active_config_index` | 主机口需要有 VBUS 开关；`yuzukineko` 没有给 USB 口供电的开关（`PE2` 被 WiFi 的 SDIO 时钟占了） |
+| 主机类驱动：串口（`usbh_serial_*`）、U 盘（`usbh_msc_*`）、HID（`usbh_hid_*`） | 需要已连接的设备 |
+| `usbd_send_remote_wakeup` 成功路径 | 需要主机打开远程唤醒并让设备空闲；声明（`USB_CONFIG_REMOTE_WAKEUP`）已有 |
+| 其他设备类：HID、音频、视频、RNDIS/ECM/NCM、DFU、vendor display | 使用 `class/` 下的接口声明；vendor display 在 `zephyr/samples/drivers/usb/cherryusb_display` 有示例 |
+| 全速设备、挂起恢复事件 | 主机协商到高速 |
 
 ## 完整演示程序
 

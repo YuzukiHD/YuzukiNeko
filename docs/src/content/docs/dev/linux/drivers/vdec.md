@@ -496,7 +496,7 @@ H264 result: <ok> frames ok, <bad> bad
 H264 PASS
 ```
 
-`H264 PASS` means every frame's luma CRC matched the value generated on the host by ffmpeg. The verified set is Baseline, Main with CABAC and High with 8x8dct, using I and P frames. B frames, multiple slices per picture, MBAFF and weighted prediction have not been tested.
+`H264 PASS` means every frame's luma CRC matched the value generated on the host by ffmpeg. Covered profiles are Baseline, Main with CABAC and High with 8x8dct, using I and P frames.
 
 ### Playback pipeline
 

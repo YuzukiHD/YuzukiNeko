@@ -2253,7 +2253,7 @@ The two semaphores are given by a handler of the net management events (`NET_EVE
 
 Things that were found when the client ran directly, without a proxy:
 
-- <strong>All connections are HTTPS</strong>, for the interface servers and for the CDN, with Zephyr's TLS sockets (mbedTLS). The certificates are not verified by default (`BILI_TLS_VERIFY` turns it on). Each connection takes memory: the mbedTLS heap is 256 KiB (`MBEDTLS_HEAP_SIZE`, the peak with four connections was 144 KiB) and `NET_SOCKETS_TLS_MAX_CONTEXTS` is 4 (with the default 1 the second `socket()` failed with `ENOMEM`).
+- <strong>All connections are HTTPS</strong>, for the interface servers and for the CDN, with Zephyr's TLS sockets (mbedTLS). TLS certificate verification is off by default (`BILI_TLS_VERIFY` turns it on). Each connection takes memory: the mbedTLS heap is 256 KiB (`MBEDTLS_HEAP_SIZE`, the peak with four connections was 144 KiB) and `NET_SOCKETS_TLS_MAX_CONTEXTS` is 4 (with the default 1 the second `socket()` failed with `ENOMEM`).
 - <strong>The source address bug</strong>: the network stack chose the source address of a connection by the number of leading bits that the destination shares with the subnet of an address of the interface. The loopback address 127.0.0.1 (subnet 127.0.0.0) won for every destination whose first byte is below 128, which is every Bilibili server. The SYN then went to the loopback interface and the stack answered itself with a reset: `connect()` failed with `ECONNREFUSED` after 0 to 1 ms and no frame left the board, which looked like the server refusing the board (and made a proxy look necessary). `net_if_ipv4_get_best_match()` now skips a loopback address when the destination is not a loopback one:
 
   ```mermaid
@@ -2299,6 +2299,6 @@ The video decoder takes its pictures from a budget (`VDEC_SUNXI_MAX_MEMORY_KB`, 
 
 - 360P only (one MP4 file); 720P and up are not used.
 - A very large video (the 87 MB file of a popular list) does not play: the decoder runs out of memory.
-- The certificates are not verified unless you turn it on.
+- Certificate verification is off unless you turn it on.
 - The danmaku are plain text in one colour per comment; only scrolling, top and bottom comments are shown.
 - No commenting, liking, coining or posting; no password or SMS login.

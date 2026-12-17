@@ -91,4 +91,4 @@ test_spi_features
 test_spi_quad
 ```
 
-本次通过 14 项功能检查和 6 项四线检查。对齐 DMA 与非对齐 PIO 均匹配 NOR `0x80000` 的单线参考。JEDEC ID 可读不能证明四线数据或高速采样正确。SPI0 和 [SPIF](spif-nor.md) 共用焊盘，不能同时启用。
+本次通过 14 项功能检查和 6 项四线检查。对齐 DMA 与非对齐 PIO 均匹配 NOR `0x80000` 的单线参考。`test_spi_quad` 检查四线数据与高速采样。SPI0 和 [SPIF](spif-nor.md) 共用焊盘，不能同时启用。

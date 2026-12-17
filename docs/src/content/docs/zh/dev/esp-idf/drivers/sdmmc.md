@@ -35,7 +35,7 @@ ESP_ERROR_CHECK(sdmmc_read_sectors(&card, buf, 0, 1));
 
 默认最大频率是 20 MHz。`sdmmc_host_set_card_clk()` 可以在初始化后调整，但先确认卡和走线支持目标频率。`SDMMC_SLOT_CONFIG_DEFAULT()` 不配置卡检测。需要卡检测时把 `slot.cd` 设为 `GPIO_NUM_PF(6)`，并注意 V1.4 及更早的 10 kΩ 下拉可能无法把电平拉到逻辑低，PF6 应配置最低驱动强度。
 
-FATFS 组件没有在本次实板会话中验证。使用 `esp_vfs_fat_sdmmc_mount()` 之前先做一次裸扇区读写，确认卡初始化和供电正常，再排查文件系统层。
+`esp_vfs_fat_sdmmc_mount()` 建立在块设备之上；挂载失败时先用裸扇区读写确认卡初始化和供电，再排查文件系统层。
 
 ## Wi-Fi 的 SDIO 通道
 
@@ -69,4 +69,3 @@ aic8800_config_t cfg = {
 - 只有 1 位和 4 位总线，没有 8 位模式。
 - 卡检测默认关闭；PF6 在 V1.4 及更早的板子上需要最低驱动强度。
 - 同一控制器只能由一个驱动拥有：插槽 0 给文件系统，插槽 1 给 AIC8800。
-- 没有在实板上验证 FATFS 挂载、热插拔和高速模式，首次使用先做裸扇区测试。

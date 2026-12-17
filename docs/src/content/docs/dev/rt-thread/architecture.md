@@ -16,7 +16,7 @@ flowchart TD
     DISPLAY --> APP
 ```
 
-`board/SConscript` preprocesses `dts/sun252iw2-${SUN252I_BOARD}.dts`, compiles the DTB and embeds it through `board/builtin_fdt.S`. This is not Zephyr compile-time device generation. Drivers match `compatible` at runtime and obtain clocks, resets, interrupts, pins and DMA from the RT-Thread device model. The display initializes in its own thread; a registered platform device does not immediately guarantee a non-NULL framebuffer.
+`board/SConscript` preprocesses `dts/sun252iw2-${SUN252I_BOARD}.dts`, compiles the DTB and embeds it through `board/builtin_fdt.S`. This is not Zephyr compile-time device generation. Drivers match `compatible` at runtime and obtain clocks, resets, interrupts, pins and DMA from the RT-Thread device model. The display initializes in its own thread; wait for the framebuffer to become available before use.
 
 ## Where code belongs
 
@@ -32,7 +32,7 @@ flowchart TD
 
 ## Add and invoke an example
 
-Save one complete C listing from a driver page as `applications/demo_<name>.c`. `applications/SConscript` already collects top-level C files and the driver groups export their include paths. Build and boot again, then invoke the name registered by `MSH_CMD_EXPORT`. Run examples individually; they may change framebuffer contents, backlight or device ownership. The complete C listings were cross-compiled and linked against this BSP. They were not all executed on the board; board results belong to the separately identified regression commands.
+Save one complete C listing from a driver page as `applications/demo_<name>.c`. `applications/SConscript` already collects top-level C files and the driver groups export their include paths. Build and boot again, then invoke the name registered by `MSH_CMD_EXPORT`. Run examples individually; they may change framebuffer contents, backlight or device ownership. The complete C listings cross-compile and link against this BSP; board results come from the regression commands.
 
 ```c
 #include <rtthread.h>

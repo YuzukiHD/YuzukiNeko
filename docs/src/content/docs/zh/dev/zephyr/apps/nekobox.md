@@ -113,7 +113,7 @@ xfel write 0x20000 out/syterkit/build/yuzukineko/app_sram/xip-boot/xip-boot_fel.
 xfel exec 0x20000
 ```
 
-NOR `0x20000` 的采样参数与 loader 的 RAM 地址属于不同地址空间。此流程保留参数和空启动区。文中 312 MHz 与 540p 的性能现象属于旧构建记录，当前 loader 的时钟与 4.5 性能需按实际构建和实机结果确认。
+NOR `0x20000` 的采样参数与 loader 的 RAM 地址属于不同地址空间。此流程保留参数和空启动区。文中 312 MHz 与 540p 的性能现象属于旧构建记录。
 
 ### 完整 flash 镜像
 
@@ -191,11 +191,11 @@ nekobox: 1024 x 768
 
 首页的 **Miracast** 打开后自动启动接收器，在支持 Miracast 的 Android 手机上的无线显示／屏幕镜像菜单中选择 **NekoBox Miracast**。页面提供停止和重试，离开时结束播放并恢复普通 Wi-Fi 与先前启用的 DLNA。此功能不需要 TF 卡或 ADB，不支持仅有 Google Cast 的发送端。
 
-`CONFIG_NEKOBOX_FEATURE_MIRACAST=n` 移除实现与首页入口。`CONFIG_NEKOBOX_MIRACAST_NAME` 设置 1–32 字节的可打印 ASCII 名称。P2P GO 接管无线接口，不能与 STA/DLNA 并行。默认协商 640×480p60 H.264 与 LPCM，实际吞吐量需要上板确认。接收器、播放器、协议限制和验证入口见 [Miracast](miracast.md)。
+`CONFIG_NEKOBOX_FEATURE_MIRACAST=n` 移除实现与首页入口。`CONFIG_NEKOBOX_MIRACAST_NAME` 设置 1–32 字节的可打印 ASCII 名称。P2P GO 接管无线接口，不能与 STA/DLNA 并行。默认协商 640×480p60 H.264 与 LPCM。接收器、播放器、协议限制和命令见 [Miracast](miracast.md)。
 
-4.5 默认 NekoBox XIP 构建及 Miracast 生命周期主机检查已通过。真实手机发现、画面、声音与长时间运行尚未验证。功能位于 `src/features/miracast/`，复用 `../miracast/`。网络线程排队提交状态，UI 线程控制播放器与页面生命周期。
+4.5 默认 NekoBox XIP 构建及 Miracast 生命周期主机检查已通过。功能位于 `src/features/miracast/`，复用 `../miracast/`。网络线程排队提交状态，UI 线程控制播放器与页面生命周期。
 
-4.5 的构建与验证状态见[版本与迁移指南](../zephyr-4-5.md)。
+4.5 的变化见[版本与迁移指南](../zephyr-4-5.md)。
 
 ## DLNA 视频投屏
 

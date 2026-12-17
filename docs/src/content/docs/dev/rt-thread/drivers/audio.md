@@ -97,4 +97,4 @@ test_i2s
 test_owa
 ```
 
-Save as `applications/demo_audio.c`. The regression checked codec DMA progression at 48/44.1 kHz and I2S internal movement. Audible output was not observed; microphone samples were zero. OWA RX received no DMA request and is explicitly SKIP, even when TX timing passes. Diagnose a silent speaker through analog routing/amplifier power after checking DAC count; diagnose missing RX through request routing and FIFO state separately.
+Save as `applications/demo_audio.c`. The regression checked codec DMA progression at 48/44.1 kHz and I2S internal movement; microphone samples were zero. OWA RX receives no DMA request and is explicitly SKIP, even when TX timing passes. Diagnose a silent speaker through analog routing/amplifier power after checking DAC count; diagnose missing RX through request routing and FIFO state separately.

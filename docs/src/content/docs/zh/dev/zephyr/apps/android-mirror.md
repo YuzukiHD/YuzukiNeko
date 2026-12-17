@@ -29,7 +29,7 @@ sh zephyr-components/android-screen-mirror/tests/host/run.sh
 
 4.5 的加密与 Kconfig 变化见[版本与迁移指南](../zephyr-4-5.md)。
 
-本接收器使用 ADB/scrcpy，需要开发者调试。希望使用手机的无线显示／屏幕镜像菜单且无需 ADB 时，请使用 [Miracast](miracast.md)。新的 4.5 固件尚未完成手机互通验证。
+本接收器使用 ADB/scrcpy，需要开发者调试。希望使用手机的无线显示／屏幕镜像菜单且无需 ADB 时，请使用 [Miracast](miracast.md)。
 
 ## 准备
 
@@ -817,7 +817,7 @@ int scrcpy_send_touch(struct scrcpy *s, const struct scrcpy_touch *t, unsigned i
 | 多台手机 | 不支持，一次连一台；`MAX_STREAMS` 为 4 |
 | 视频编码 | 只请求 H.264（`video_codec=h264`），由视频引擎解码 |
 | WiFi | 只有 STA，不支持 WPA3；路由器开了客户端隔离就连不上手机 |
-| 手机证书 | 不校验，原因见下面的“证书不校验” |
+| 手机证书 | 不校验，见下面的“证书不校验” |
 | 随机数 | 来自伪随机源，不能换成硬件随机数，原因见下面的“随机数” |
 | 密钥存放 | `adbkey` 以明文 PEM 存在卡上，`wifi.cfg` 也是明文 |
 | 版本 | 服务端和客户端版本必须一致，`scrcpy.c` 的消息布局对应 scrcpy 3.x |

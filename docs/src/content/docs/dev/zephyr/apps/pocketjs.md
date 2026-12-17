@@ -4,9 +4,9 @@ title: "PocketJS - JavaScript UI applications"
 
 The PocketJS player runs a packaged TypeScript/TSX UI on F101 using QuickJS-ng and a Rust UI core/renderer. Its default application is a small Solid interface; the same host can run upstream examples and a local rendering benchmark. The [component guide](../components/pocketjs.md) covers module integration, APIs, acceleration and ownership.
 
-## Versions and verification
+## Versions
 
-Use the matching 4.2.2 or 4.5 kernel/component branches from the [version guide](../zephyr-4-5.md), with separate environments and build directories. The player built on 4.5. Earlier board observations reported about 59 ticks/s for cards and 50 for motions, with hero/gallery also exercised. These are historical tick rates, not fresh 4.5 display or frame-rate measurements. The current sample wires touch and UART input; their behavior on 4.5 still needs target validation.
+Use the matching 4.2.2 or 4.5 kernel/component branches from the [version guide](../zephyr-4-5.md), with separate environments and build directories. The player builds on 4.5. Earlier board observations reported about 59 ticks/s for cards and 50 for motions, with hero/gallery also exercised. The current sample wires touch and UART input.
 
 ## Prepare the workspace
 
@@ -123,7 +123,7 @@ UART console keys work without a touch panel:
 | `Q` / `E` | Left / right trigger |
 | Enter / Tab or lowercase `b` | Start / Select |
 
-Letters accept either case except the lowercase `b` shortcut. A serial terminal sends no key-release event, so the sample holds each button for a 110 ms pulse. The input log reports button bits and finger counts as they change. Applications must handle the corresponding input; input logging alone does not prove correct on-screen interaction.
+Letters accept either case except the lowercase `b` shortcut. A serial terminal sends no key-release event, so the sample holds each button for a 110 ms pulse. The input log reports button bits and finger counts as they change. Applications must handle the corresponding input.
 
 ## Display, memory and clock settings
 
@@ -141,7 +141,7 @@ At raster density 1, the four buffers use 614,400 bytes for the default app or 1
 | `CONFIG_POCKETJS_TURN_STATS` | `y` | Script/tick/draw and script instruction statistics |
 | `CONFIG_SAMPLE_POCKETJS_PROFILE` | Off | Optional main-thread program-counter sampling |
 
-The sample raises CPU frequency in 72 MHz steps with a small checksum workload. This is not a full PSRAM stability test. Set `CONFIG_SAMPLE_POCKETJS_CPU_MHZ=0` when measuring at the loader's clock; record clock, app, viewport and acceleration settings with performance results. See [the component configuration](../components/pocketjs.md) for G2D/RVV options.
+The sample raises CPU frequency in 72 MHz steps with a small checksum workload. Set `CONFIG_SAMPLE_POCKETJS_CPU_MHZ=0` when measuring at the loader's clock; record clock, app, viewport and acceleration settings with performance results. See [the component configuration](../components/pocketjs.md) for G2D/RVV options.
 
 ## Benchmark and statistics
 
@@ -153,7 +153,7 @@ idle fill round alpha text rotate image mixed spin calls objs scroll stretch zoo
 
 Each scene lasts 360 ticks, with motion determined by the tick count. The automatic sequence ends at `still`. Press `D` for the next scene or `A` for the previous one; this stops automatic selection. Press `J` to toggle automatic selection. Set `LOOK` in `bench/app.tsx` to a scene name to hold that workload. Scene changes emit `BENCH` markers.
 
-Every approximately five seconds, the player reports tick and picture counts, average/maximum busy time, turn/render/cache-flush time, G2D/software operation counts and damage pixels. With turn statistics enabled it also reports script/tick/draw time and script cycles/instructions/IPC. `ticks` count UI turns; `pictures` count submitted updates with damage. The video thread may skip superseded pictures, so neither counter is a direct displayed-FPS measurement. A 60 Hz contract is a scheduling target, not a performance guarantee.
+Every approximately five seconds, the player reports tick and picture counts, average/maximum busy time, turn/render/cache-flush time, G2D/software operation counts and damage pixels. With turn statistics enabled it also reports script/tick/draw time and script cycles/instructions/IPC. `ticks` count UI turns; `pictures` count submitted updates with damage. The video thread may skip superseded pictures. A 60 Hz contract is a scheduling target.
 
 ## Troubleshooting
 

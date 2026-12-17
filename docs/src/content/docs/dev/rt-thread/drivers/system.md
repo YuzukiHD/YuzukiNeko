@@ -19,7 +19,7 @@ Peripheral drivers share the native RT-Thread clock, reset, pinctrl, interrupt a
 
 ## Clock/reset lifecycle
 
-A platform driver gets clocks by index/name from its DTS node, checks `rt_is_err_or_null`, deasserts reset, sets the required module rate and prepares/enables the clock. Unwind each acquired resource on probe failure. PLL parents can be shared: a requested rate does not authorize arbitrary changes to another running client. Pin groups and DMA request numbers belong in DTS. Use `rt_thread_mdelay` for thread-level waits; reserve `rt_hw_us_delay` for short hardware timing because it busy-waits.
+A platform driver gets clocks by index/name from its DTS node, checks `rt_is_err_or_null`, deasserts reset, sets the required module rate and prepares/enables the clock. Unwind each acquired resource on probe failure. PLL parents can be shared; changing a shared rate affects other running clients. Pin groups and DMA request numbers belong in DTS. Use `rt_thread_mdelay` for thread-level waits; reserve `rt_hw_us_delay` for short hardware timing because it busy-waits.
 
 ## Native DMA lifecycle
 
@@ -121,8 +121,8 @@ MSH_CMD_EXPORT(demo_system_info, Inspect chip identity and MBUS without changing
 
 SID contains 512 fuse bits; `sun252i_sid_read(offset, buf, len)` requires 4-byte-aligned offset and length and returns bytes. Only read interfaces are provided. MBUS exposes named traffic counters plus `mbus_set/get_priority(master, ...)` and `mbus_set/get_limit(master, ...)`. Limits are quantized and zero disables a limit. Raw counter snapshots are not automatically MB/s; preserve a known sampling interval and account for wrap and background traffic. Changing priority can starve another real-time client, so prefer observation before tuning.
 
-## DBI and validation boundaries
+## DBI
 
-DBI uses a separate bus path: check `sun252i_dbi_ready`, reset the attached panel with `sun252i_dbi_reset(delay_ms)`, issue panel commands through `sun252i_dbi_command_write(cmd, data, len)` and transfer pixels with `sun252i_dbi_write_display(framebuf, size)`. Match the external panel command protocol and pixel packing before sending data; do not apply DSI panel sequences to DBI. No DBI panel was attached in this regression.
+DBI uses a separate bus path: check `sun252i_dbi_ready`, reset the attached panel with `sun252i_dbi_reset(delay_ms)`, issue panel commands through `sun252i_dbi_command_write(cmd, data, len)` and transfer pixels with `sun252i_dbi_write_display(framebuf, size)`. Match the external panel command protocol and pixel packing before sending data; do not apply DSI panel sequences to DBI.
 
-Save the complete C listings as separate files under `applications/`, invoke `demo_dma` and `demo_system_info`. Existing checks include `test_dma`, `test_dma_hi`, `test_wdt`, `test_sid`, `test_mbus`, `test_cache` and `test_cpu`. CPU/memory clock changes need a matching memory stability test over the intended address range; a passing register readback or short copy is not proof of full PSRAM stability.
+Save the complete C listings as separate files under `applications/`, invoke `demo_dma` and `demo_system_info`. Existing checks include `test_dma`, `test_dma_hi`, `test_wdt`, `test_sid`, `test_mbus`, `test_cache` and `test_cpu`. CPU/memory clock changes need a matching memory stability test over the intended address range.

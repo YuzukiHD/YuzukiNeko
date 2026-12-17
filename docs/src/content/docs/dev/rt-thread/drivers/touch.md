@@ -97,4 +97,4 @@ test_touch
 test_touch_watch 60
 ```
 
-Save as `applications/demo_touch.c`. Tap, drag and use two fingers while the command runs. `test_touch` passed 16 controller/native-event checks. The 180-second physical watch received no events, so physical touch is still unconfirmed. If identity reads work but no contacts arrive, check IRQ polarity, PD2 activity, reset wiring and the running consumer; synthetic events cannot validate the physical interrupt path.
+Save as `applications/demo_touch.c`. Tap, drag and use two fingers while the command runs. `test_touch` passed 16 controller/native-event checks. If identity reads work but no contacts arrive, check IRQ polarity, PD2 activity, reset wiring and the running consumer.

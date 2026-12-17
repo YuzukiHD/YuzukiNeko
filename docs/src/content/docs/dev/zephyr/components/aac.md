@@ -894,19 +894,15 @@ The input is `clip_a`, decoded 3 times in a loop (64 frames each, about 1.49 sec
 
 All 192 blocks were written, with no write errors and no underruns; 4487 milliseconds against an audio length of 4458 milliseconds means the data is consumed at 44.1 kHz.
 
-What was not verified is the sound itself: whether headphones on the board's headphone jack can be heard and sound right needs a person to listen, and that was not done here.
+## Codec limits
 
-### Items not verified
-
-| Item | Reason |
+| Item | Behavior |
 | --- | --- |
-| Sound from the headphone jack | Needs a person to listen |
-| `PVMP4SetAudioConfig()` given a sample rate not among the 13 standard values | In the sources the return value is overwritten by a later call and the function does not report an error; no test was written |
-| `desiredChannels` set to 1 for a stereo stream | The sources have no downmix code, so it was not run |
-| ADIF format and AAC Main, LTP, SSR streams | No samples in these formats, only AAC-LC was used |
-| HE-AAC (SBR, PS) streams | This build does not define `AAC_PLUS` and does not decode them; no HE-AAC stream was tested |
-| Several decoder instances decoding at the same time | The state is all in caller-supplied memory; no test was written |
-| Stack usage of decoding one frame | The demo's stack is 16384 bytes; the minimum was not measured |
+| `PVMP4SetAudioConfig()` with a sample rate outside the 13 standard values | The return value is overwritten by a later call and the function does not report an error |
+| `desiredChannels` set to 1 for a stereo stream | No downmix code |
+| ADIF format and AAC Main, LTP, SSR streams | AAC-LC only |
+| HE-AAC (SBR, PS) streams | This build does not define `AAC_PLUS` |
+| Stack usage of decoding one frame | The demo uses a 16384-byte stack |
 
 ## Full demo program
 

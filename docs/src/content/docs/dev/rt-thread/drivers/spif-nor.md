@@ -80,7 +80,7 @@ flowchart TD
     LIMIT -->|No| FAIL
 ```
 
-Tuning compares data and identity against the low-speed reference. An erased all-FF sector cannot validate sampling. The DTR read opcode follows address width (`0xed` for the tested three-byte mode, four-byte mode uses its matching opcode). The observed point was mode 0 delay 27, not a portable default.
+Tuning compares data and identity against the low-speed reference. An erased all-FF sector cannot validate sampling. The DTR read opcode follows address width (`0xed` for the tested three-byte mode, four-byte mode uses its matching opcode). The observed point was mode 0 delay 27; retune for other boards and images.
 
 ## XIP ownership and verification
 

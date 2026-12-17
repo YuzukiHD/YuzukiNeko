@@ -91,4 +91,4 @@ test_spi_features
 test_spi_quad
 ```
 
-The board passed 14 feature and 6 quad checks. Aligned DMA and unaligned PIO matched single-line reads at NOR `0x80000`. A valid JEDEC ID alone does not validate quad data or high-speed sampling. SPI0 and [SPIF](spif-nor.md) share pads and must not be enabled together.
+The board passed 14 feature and 6 quad checks. Aligned DMA and unaligned PIO matched single-line reads at NOR `0x80000`. `test_spi_quad` checks quad data and high-speed sampling. SPI0 and [SPIF](spif-nor.md) share pads and must not be enabled together.

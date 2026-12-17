@@ -28,10 +28,10 @@ The boot chain, the serial console and the graphics output have run on the F101 
 ## Known issues
 
 - Tearing: the frame buffer is drawn in place while it is scanned out. A double-buffered version was tried and reverted because it was slower in use. The next step in the repository is to time `Blt` on the board before trying again.
-- The UEFI Shell is not a default boot option. Whether it can be selected from the Boot Manager list has not been checked.
+- The UEFI Shell is not a default boot option.
 - Every module logs `ProtectUefiImage failed to create image properties record`. Linking with 4 KB section alignment made DxeCore fail to load, so that alignment was not kept.
 - The package step does not generate `out/f101-edk2/symbols/`; a debugger needs the module ELF from `Build/F101/<target>_GCC/RISCV64/`.
-- The repository README notes that the RELEASE build has not been checked on the board. `BUILD_TARGET` defaults to RELEASE; use `BUILD_TARGET=DEBUG` when a problem needs the DEBUG log.
+- `BUILD_TARGET` defaults to RELEASE; use `BUILD_TARGET=DEBUG` when a problem needs the DEBUG log.
 
 ## Debug options
 

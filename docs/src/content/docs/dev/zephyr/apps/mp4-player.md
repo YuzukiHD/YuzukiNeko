@@ -243,7 +243,7 @@ Constants in `overlay.c` you can adjust:
 
 If you change the panel's position or size, also check that the framebuffer window `CONFIG_DISPLAY_SUNXI_FB_WINDOW_WIDTH/HEIGHT` (now 400×400) still covers it; the part that is not covered is not displayed.
 
-To drop the overlay: delete the `overlay_start();` line and the overlay thread will not start. To remove it entirely, also delete `overlay.c` from `CMakeLists.txt` and drop the LVGL options from `prj.conf`. This change has not been verified by building.
+To drop the overlay: delete the `overlay_start();` line and the overlay thread will not start. To remove it entirely, also delete `overlay.c` from `CMakeLists.txt` and drop the LVGL options from `prj.conf`.
 
 ## Configuration options
 

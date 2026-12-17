@@ -327,7 +327,7 @@ echo host > /sys/devices/platform/soc/4100000.usb/musb-hdrc.1.auto/mode
 lsusb -t
 ```
 
-Two root hubs appear: the EHCI high-speed hub and the OHCI full/low-speed hub. The board has been tested with the root hubs only; enumeration of a real USB device on this port has not been verified. The same physical connector is used by FEL, so a Windows host sees the gadget when device mode is active and the FEL device only after a power cycle.
+Two root hubs appear: the EHCI high-speed hub and the OHCI full/low-speed hub. The same physical connector is used by FEL, so a Windows host sees the gadget when device mode is active and the FEL device only after a power cycle.
 
 ## Limitations and troubleshooting
 

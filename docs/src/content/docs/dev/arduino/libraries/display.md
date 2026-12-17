@@ -77,7 +77,7 @@ PD5 is part of the same pin group. The SPI clock is 5 MHz and comes from the dev
 | `setWindow(x0, y0, x1, y1)` | Sets the column and row window |
 | `writeRGB565(x, y, w, h, pix, swapBytes)` | Sets the window and streams RGB565 pixels |
 
-There is no readback. Without a panel, `DBIProbe` still completes its calls, which only proves that the host and the bus are alive.
+There is no readback; `DBIProbe` completes its calls even without a panel attached.
 
 ## G2D
 

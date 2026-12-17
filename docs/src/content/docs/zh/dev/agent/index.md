@@ -82,11 +82,11 @@ wc -c < build/hello/zephyr/zephyr.bin
 | V1.3 或 V1.4，F101S3 | 16 MiB APS128M | `out/syterkit-efex-s3/init_psram_efex.bin` |
 | V1.5，F101S4 | 32 MiB W958 | `out/syterkit-efex-s4/init_psram_efex.bin` |
 
-表里的路径是参考工作区的位置。helper 建在别处时，用你实际的文件。板卡版本看丝印，或者直接问。两张 `dram_para` 表在时钟、类型、ZQ、容量和 W958 的 RDQ window 上都不一样。helper 用错，要么初始化失败，要么只认出 16 MiB。参数表、源码改法和 `efex-param.py` 的打补丁步骤在 [PSRAM 初始化与 RAM 启动](../../boot/psram-init.md)。
+表里的路径是参考工作区的位置。helper 建在别处时，用你实际的文件。板卡版本看丝印，或者直接问。两张 `dram_para` 表在类型、ZQ、容量和 W958 的 RDQ window 上都不一样。helper 用错，要么初始化失败，要么只认出 16 MiB。参数表、源码改法和 `efex-param.py` 的打补丁步骤在 [PSRAM 初始化与 RAM 启动](../../boot/psram-init.md)。
 
 `xfel ddr f101-s3` 不能替代 helper。它只带一张固定的 S3 表，初始化不了 32 MiB 的颗粒。
 
-ESP-IDF 镜像还要把 `CONFIG_ESP_F101_PSRAM_MB` 设成同样的容量（S3 为 16，S4 为 32），它决定链接脚本的 RAM 长度和堆的上界。只看 ELF 入口点看不出这个设置。
+ESP-IDF 镜像还要把 `CONFIG_ESP_F101_PSRAM_MB` 设成同样的容量（S3 为 16，S4 为 32），它决定链接脚本的 RAM 长度和堆的上界。
 
 helper 的控制台默认是 UART1 的 PB00/PB01，115200 8N1。应用控制台跟着板卡走：`yuzukineko` 是 UART1，`f101_evb` 是 UART3 的 PE08/PE09。
 
@@ -144,7 +144,7 @@ xfel exec 0x40000000
 
 `xfel write` 写的是内存，不是 NOR，不需要擦除。回读比对的是 USB 传输之后板子里实际的内容。哈希不一致就停下来，重新跑 helper 和写入。不要执行一个不完整的镜像。
 
-`exec` 从 `0x40000000` 开始执行。这时 FEL 的 USB 设备会消失，这是正常现象，不能证明应用已经跑起来。只有串口能证明。`exec` 之后不要再用 `xfel version`、`xfel read` 或 `xfel read32`。
+`exec` 从 `0x40000000` 开始执行。这时 FEL 的 USB 设备会消失，应用输出在串口上。`exec` 之后不要再用 `xfel version`、`xfel read` 或 `xfel read32`。
 
 ## 读串口
 

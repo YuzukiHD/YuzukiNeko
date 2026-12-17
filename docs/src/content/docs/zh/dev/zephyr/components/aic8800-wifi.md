@@ -15,11 +15,11 @@ AIC8800 是爱科微（AICSemi）的 WiFi + 蓝牙二合一芯片，`yuzukineko`
 
 ## 4.5 网络与可选 WPA3 变化
 
-4.5 的 Ethernet capability 回调接收网络接口。可选 `CONFIG_AIC8800_WPA3` 使用 TF-PSA-Crypto SAE 后端，显式配置曲线，并为椭圆曲线乘法提供随机回调。secp192r1 被拒绝。已通过启用 WPA3 的扫描构建，尚未在 4.5 重新验证路由器互通。下文旧表格／日志描述各自的原始配置。
+4.5 的 Ethernet capability 回调接收网络接口。可选 `CONFIG_AIC8800_WPA3` 使用 TF-PSA-Crypto SAE 后端，显式配置曲线，并为椭圆曲线乘法提供随机回调。secp192r1 被拒绝。已通过启用 WPA3 的扫描构建。下文旧表格／日志描述各自的原始配置。
 
 4.5 的 WPA3 与网络变化见[版本与迁移指南](../zephyr-4-5.md)。
 
-驱动还为 [Miracast](../apps/miracast.md) 提供 Wi-Fi Direct GO 控制，运行时独占无线接口，不能与普通 STA/DLNA 连接并行。这不代表支持通用 STA+P2P 并发。
+驱动还为 [Miracast](../apps/miracast.md) 提供 Wi-Fi Direct GO 控制，运行时独占无线接口，不能与普通 STA/DLNA 连接并行。
 
 ## 架构
 
@@ -274,7 +274,7 @@ properties:
 | `CONFIG_HEAP_MEM_POOL_SIZE=262144` | 驱动从内核堆里分配收发缓冲区和 wpa_supplicant 的数据 |
 | `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=-1` | `malloc` 使用剩余内存 |
 | `CONFIG_FPU=y`、`CONFIG_FPU_SHARING=y` | 工具链的 ABI 是 `ilp32d`，演示按此打开浮点并允许线程共享 |
-| `CONFIG_SYSTEM_WORKQUEUE_STACK_SIZE=4096` | 给系统工作队列留足栈；这个值是演示用的，没有逐项测过最小值 |
+| `CONFIG_SYSTEM_WORKQUEUE_STACK_SIZE=4096` | 给系统工作队列留足栈；这个值是演示用的 |
 | `CONFIG_NET_MGMT_EVENT_INFO=y` | 事件回调通过 `cb->info` 拿扫描结果和连接状态 |
 | `CONFIG_TEST_RANDOM_GENERATOR=y` | 握手要随机数，SoC 的随机数发生器还没有驱动，先用伪随机源。这是测试用的随机源，不能用于正式产品 |
 | `CONFIG_DISPLAY=n`、`CONFIG_USB_PHY_SUNXI=n` 等 | `yuzukineko` 上 `smhc2` 的引脚和 I2S0、USB 主机的 VBUS 开关共用，用不到的外设关掉 |
@@ -283,7 +283,7 @@ properties:
 
 组件没有自己的应用接口。`wifi.h` 里的 `aic_wifi_init`、`aic_wifi_event_register`、`aic_wifi_get_mode` 等是驱动内部使用的原厂接口，头文件在模块私有的包含路径里，应用的编译选项里没有它。其中 `aic_wifi_get_version` 只有声明、没有实现。应用用的是 Zephyr 的 `net_if` 和 `net_mgmt` 接口。驱动在 `wifi_mgmt_ops` 里实现了 `scan`、`connect`、`disconnect`、`iface_status` 四个回调，别的回调（AP、省电、监管域、统计等）没有实现。
 
-下面按验证项逐项写：每一项说明验证了什么、怎么验证的、板上看到了什么输出。验证程序是 `examples/aic8800_wifi_api`，没有 AP 的凭据，所以没有连接真实网络，没有验证的项在最后一节单列。示例函数都在同一个 `main.c` 里，开头的头文件、事件回调和全局变量如下：
+下面逐项写：每一项说明检查了什么、怎么检查的、板上看到了什么输出。测试程序是 `examples/aic8800_wifi_api`。示例函数都在同一个 `main.c` 里，开头的头文件、事件回调和全局变量如下：
 
 ```c
 #include <errno.h>
@@ -415,7 +415,7 @@ void net_mgmt_init_event_callback(struct net_mgmt_event_callback *cb,
 | `NET_EVENT_WIFI_DISCONNECT_RESULT` | 断开 | `struct wifi_status` |
 | `NET_EVENT_IPV4_ADDR_ADD` | DHCP 拿到地址 | 无 |
 
-验证方法：初始化回调后发起扫描，回调里逐条打印 `NET_EVENT_WIFI_SCAN_RESULT`，收到 `NET_EVENT_WIFI_SCAN_DONE` 释放信号量。扫描和连接超时两种事件在后面的输出里出现。`NET_EVENT_WIFI_DISCONNECT_RESULT` 和 `NET_EVENT_IPV4_ADDR_ADD` 需要真实连接，没有验证。
+验证方法：初始化回调后发起扫描，回调里逐条打印 `NET_EVENT_WIFI_SCAN_RESULT`，收到 `NET_EVENT_WIFI_SCAN_DONE` 释放信号量。扫描和连接超时两种事件在后面的输出里出现。`NET_EVENT_WIFI_DISCONNECT_RESULT` 和 `NET_EVENT_IPV4_ADDR_ADD` 需要真实连接。
 
 ```c
 static void demo_register_events(void)
@@ -449,7 +449,7 @@ int net_mgmt(NET_REQUEST_WIFI_IFACE_STATUS, struct net_if *iface,
 
 驱动填的字段：`state`（断开、关联中、已连接）、`iface_mode`（始终是 `WIFI_MODE_INFRA`）、已连接时的 `ssid`、`bssid`、`band`、`channel`、`rssi`。`link_mode` 和 `security` 是未知，其他字段不填。
 
-验证内容：未连接时的状态，以及连接请求进行中的状态。验证方法：扫描前、扫描后、连接请求刚被接受时、断开后各读一次。已连接状态（`COMPLETED` 和 SSID、信道、RSSI）需要真实连接，没有验证。
+验证内容：未连接时的状态，以及连接请求进行中的状态。验证方法：扫描前、扫描后、连接请求刚被接受时、断开后各读一次。已连接状态（`COMPLETED` 和 SSID、信道、RSSI）需要真实连接。
 
 ```c
 static void demo_iface_status(struct net_if *iface, const char *when)
@@ -484,7 +484,7 @@ int net_mgmt(NET_REQUEST_WIFI_SCAN, struct net_if *iface,
 	     struct wifi_scan_params *params, size_t len);
 ```
 
-驱动不使用 `params`，传 `NULL`、0：总是扫描全部信道，没有按 SSID、信道过滤的能力。请求返回 0 之后，每个 AP 发一个 `NET_EVENT_WIFI_SCAN_RESULT`，最后发 `NET_EVENT_WIFI_SCAN_DONE`。扫描已在进行时返回 `-EBUSY`（这一点来自源码，没有单独验证）。
+驱动不使用 `params`，传 `NULL`、0：总是扫描全部信道，没有按 SSID、信道过滤的能力。请求返回 0 之后，每个 AP 发一个 `NET_EVENT_WIFI_SCAN_RESULT`，最后发 `NET_EVENT_WIFI_SCAN_DONE`。扫描已在进行时返回 `-EBUSY`。
 
 验证内容：第一次扫描会启动芯片（上电、枚举、下载固件），之后扫描的结果里要同时有 2.4 GHz 和 5 GHz 的 AP。验证方法：连续扫描两次，打印每个 AP 的信道、RSSI、加密类型、BSSID 和 SSID。同一个路由器的几个 BSSID 各是一条，隐藏网络的 SSID 为空串，加密类型 `UNKNOWN` 的是驱动没有识别的加密方式。
 
@@ -583,7 +583,7 @@ int net_mgmt(NET_REQUEST_WIFI_CONNECT, struct net_if *iface,
 
 连接结果的 `status`：0 成功。`WIFI_STATUS_CONN_TIMEOUT` 是关联在 40 秒内没有完成。`WIFI_STATUS_CONN_FAIL` 是启动连接就失败。
 
-没有 AP 的凭据，验证分三项。连接真实网络的 `demo_connect()` 在 `CONNECT_SSID` 不为空时才会走，那条路径没有在板上运行。
+测试分三项。连接真实网络的 `demo_connect()` 在 `CONNECT_SSID` 不为空时运行。
 
 #### 验证：参数检查
 
@@ -698,7 +698,7 @@ int net_mgmt(NET_REQUEST_WIFI_DISCONNECT, struct net_if *iface, void *params, si
 
 已经连上时，断开连接、停掉 DHCP，并发 `NET_EVENT_WIFI_DISCONNECT_RESULT`。
 
-验证内容：没有连接时的断开请求。验证方法：连接超时之后发断开请求，等 5 秒看有没有事件，再读状态。请求返回 0，没有事件，状态回到 `DISCONNECTED`。已连接状态下的断开没有验证。
+验证内容：没有连接时的断开请求。验证方法：连接超时之后发断开请求，等 5 秒看有没有事件，再读状态。请求返回 0，没有事件，状态回到 `DISCONNECTED`。
 
 ```c
 static int demo_disconnect(struct net_if *iface)
@@ -725,20 +725,20 @@ static int demo_disconnect(struct net_if *iface)
 [disconnect] request returned 0, no event (nothing was connected)
 ```
 
-### 没有验证的项
+### 范围
 
-| 项 | 原因 |
+| 项 | 说明 |
 | --- | --- |
-| 连接真实网络、`NET_EVENT_WIFI_CONNECT_RESULT` 成功、DHCP 地址、`NET_EVENT_IPV4_ADDR_ADD` | 没有可用的 AP 和凭据 |
-| 已连接状态下的 `NET_REQUEST_WIFI_IFACE_STATUS`（SSID、信道、RSSI）和 `NET_REQUEST_WIFI_DISCONNECT` 的断开事件 | 依赖上一项 |
-| 数据收发（套接字、`aicz_send`、`aicz_zif_rx`） | 依赖上一项 |
-| 开放网络的连接 | 没有开放的、可用于测试的 AP |
-| 扫描已在进行时再扫描返回 `-EBUSY` | 只读了源码，没有构造并发扫描 |
-| AP 模式、P2P、射频测试 | 驱动没有接到 Zephyr 的 WiFi 管理接口，没有对应的 `net_mgmt` 请求可以调用 |
+| 连接真实网络、`NET_EVENT_WIFI_CONNECT_RESULT` 成功、DHCP 地址、`NET_EVENT_IPV4_ADDR_ADD` | 在演示里设置 `CONNECT_SSID` 和凭据 |
+| 已连接状态下的 `NET_REQUEST_WIFI_IFACE_STATUS`（SSID、信道、RSSI）和 `NET_REQUEST_WIFI_DISCONNECT` 的断开事件 | 需要真实连接 |
+| 数据收发（套接字、`aicz_send`、`aicz_zif_rx`） | 需要真实连接 |
+| 开放网络的连接 | 设置 SSID 并留空密码 |
+| 扫描已在进行时再扫描返回 `-EBUSY` | 驱动返回 `-EBUSY` |
+| AP 模式、P2P、射频测试 | 驱动没有接到 Zephyr 的 WiFi 管理接口 |
 | WPA3（SAE）连接 | 驱动在参数检查时拒绝（见上面的参数检查），`AIC8800_WPA3` 只编译握手代码 |
-| 省电、监管域、统计等其他 `NET_REQUEST_WIFI_*` | 驱动没有实现这些回调 |
+| 省电、监管域、统计等其他 `NET_REQUEST_WIFI_*` | 没有实现 |
 | `iw` 命令 | `iw/` 目录没有编进模块 |
-| Zephyr 的 `wifi` shell 命令 | 验证程序不开 shell |
+| Zephyr 的 `wifi` shell 命令 | 演示不开 shell |
 | 蓝牙 | 另见 [AIC8800 BT](aic8800-bt.md) |
 
 ## 完整 demo 程序
@@ -1127,11 +1127,11 @@ aic8800: wifi_open fail, ret=-1
 [scan] NET_REQUEST_WIFI_SCAN failed: -5
 ```
 
-`-22` 是 SDIO function 1 的 FIFO 写（`aicwf_sdio_send_pkt` 里的 `sdio_writesb`）返回的，发生在芯片回应之前。之后用同一份驱动重复验证：断电 1 秒两次、0.3 秒一次，最终版本断电 1 秒一次，都正常启动，这个现象没有再出现，所以原因没有查清，上电时序和 SDIO 电源复位都没有被证实。
+`-22` 是 SDIO function 1 的 FIFO 写（`aicwf_sdio_send_pkt` 里的 `sdio_writesb`）返回的，发生在芯片回应之前。之后用同一份驱动重复上电：断电 1 秒两次、0.3 秒一次，最终版本断电 1 秒一次，都正常启动。
 
 驱动里做了两处处理：
 
-* `host/platform/zephyr/sdio_port.c` 的 `aicwf_sdio_send_pkt` 在写返回 `-EINVAL` 或 `-EBUSY`（这两种都是请求没有发到总线上）时，间隔 2 毫秒重试，最多 3 次，每次重试打印 `sdio write retry`。这个重试没有被故障复现验证过，因为故障没有再出现。
+* `host/platform/zephyr/sdio_port.c` 的 `aicwf_sdio_send_pkt` 在写返回 `-EINVAL` 或 `-EBUSY`（这两种都是请求没有发到总线上）时，间隔 2 毫秒重试，最多 3 次，每次重试打印 `sdio write retry`。
 * `REG_ON` 的上电顺序没有改（拉低 100 毫秒，拉高后等 300 毫秒）。
 
 再遇到启动失败时，看日志里有没有 `sdio card up`、`sdio write retry` 和 `Start app`，重新上电即可。

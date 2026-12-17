@@ -46,7 +46,7 @@ Wait for `Miracast: discoverable`, then select **YuzukiNeko Miracast** on the ph
 | `CONFIG_SAMPLE_WFD_720P` | `n` | Also offer 1280×720p30; requires additional decoder memory and throughput |
 | `CONFIG_SAMPLE_WFD_PEER` | empty | For transport testing over an existing link; skips P2P setup |
 
-The mandatory offer is 640×480p60, constrained-baseline H.264 level 3.1 and LPCM 48 kHz, 16-bit stereo. The negotiated timing does not guarantee that the board delivers every frame at that rate.
+The mandatory offer is 640×480p60, constrained-baseline H.264 level 3.1 and LPCM 48 kHz, 16-bit stereo. Delivered frame rate depends on decode and display load.
 
 ## Protocol and application interface
 

@@ -211,7 +211,7 @@ UART1 也是 `printk` 的输出口，所以演示里改波特率要小心：改�
 [config] 115200 baud, parity 0, stop bits 1, data bits 3, flow 2 = 0; read back 115200, 0, 1, 3, 2
 ```
 
-第 4 行是奇校验，返回 `-ENOTSUP`，读回的还是上一次成功的偶校验。第 6 行是 1.5 位停止位，驱动只接受 1 位和 2 位，同样返回 `-ENOTSUP`，配置保持不变。最后两行流控读回 1、2，只说明设置被记下了：`uart_ns16550.c` 只在选了 `UART_NS16550_VARIANT_NS16750` 或 `UART_NS16550_VARIANT_NS16950` 时才会置 MCR 的自动流控位（AFCE），F101 用的是默认的 NS16550 变体，所以 `hw-flow-control` 和 `UART_CFG_FLOW_CTRL_RTS_CTS` 现在不会打开硬件流控。这一点来自驱动源码，没有在板上用示波器或对端设备验证。
+第 4 行是奇校验，返回 `-ENOTSUP`，读回的还是上一次成功的偶校验。第 6 行是 1.5 位停止位，驱动只接受 1 位和 2 位，同样返回 `-ENOTSUP`，配置保持不变。最后两行流控读回 1、2，表示设置已被记录：`uart_ns16550.c` 只在选了 `UART_NS16550_VARIANT_NS16750` 或 `UART_NS16550_VARIANT_NS16950` 时才会置 MCR 的自动流控位（AFCE），F101 用的是默认的 NS16550 变体，所以 `hw-flow-control` 和 `UART_CFG_FLOW_CTRL_RTS_CTS` 现在不会打开硬件流控。
 
 **`uart_poll_out`** `void uart_poll_out(const struct device *dev, unsigned char out_char);`
 

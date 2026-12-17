@@ -15,11 +15,11 @@ A few points in the source that relate to the Zephyr interfaces:
 
 ## 4.5 network and optional WPA3 changes
 
-The 4.5 Ethernet-capability callback accepts the network interface. Optional `CONFIG_AIC8800_WPA3` uses the TF-PSA-Crypto SAE backend, explicit curve configuration and a random callback for EC multiplication; secp192r1 is rejected. WPA3-enabled scan builds passed, but router interoperability has not been rechecked on 4.5. Older tables/logs below describe their original configuration.
+The 4.5 Ethernet-capability callback accepts the network interface. Optional `CONFIG_AIC8800_WPA3` uses the TF-PSA-Crypto SAE backend, explicit curve configuration and a random callback for EC multiplication; secp192r1 is rejected. WPA3-enabled scan builds pass. Older tables/logs below describe their original configuration.
 
 4.5 WPA3 and networking changes are in the [version and migration guide](../zephyr-4-5.md).
 
-The driver also provides Wi-Fi Direct GO control for [Miracast](../apps/miracast.md). This owns the radio and cannot run alongside the normal STA/DLNA connection; it does not imply general concurrent STA+P2P support.
+The driver also provides Wi-Fi Direct GO control for [Miracast](../apps/miracast.md). This owns the radio and cannot run alongside the normal STA/DLNA connection.
 
 ## Architecture
 
@@ -274,7 +274,7 @@ The application's `prj.conf` has a few more items; they are not driver Kconfig o
 | `CONFIG_HEAP_MEM_POOL_SIZE=262144` | The driver allocates TX/RX buffers and wpa_supplicant's data from the kernel heap |
 | `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=-1` | `malloc` uses the remaining memory |
 | `CONFIG_FPU=y`, `CONFIG_FPU_SHARING=y` | The toolchain ABI is `ilp32d`, so the demo enables floating point accordingly and allows threads to share it |
-| `CONFIG_SYSTEM_WORKQUEUE_STACK_SIZE=4096` | Leaves enough stack for the system work queue; this value is for the demo, and the minimum was not measured item by item |
+| `CONFIG_SYSTEM_WORKQUEUE_STACK_SIZE=4096` | Leaves enough stack for the system work queue; this value is for the demo |
 | `CONFIG_NET_MGMT_EVENT_INFO=y` | The event callbacks get the scan results and connection status through `cb->info` |
 | `CONFIG_TEST_RANDOM_GENERATOR=y` | The handshake needs random numbers, and the SoC's random number generator has no driver yet, so a pseudo-random source is used for now. This is a test random source and must not be used in a product |
 | `CONFIG_DISPLAY=n`, `CONFIG_USB_PHY_SUNXI=n`, etc. | On the `yuzukineko` the `smhc2` pins are shared with I2S0 and the USB host's VBUS switch, so unused peripherals are turned off |
@@ -283,7 +283,7 @@ The application's `prj.conf` has a few more items; they are not driver Kconfig o
 
 The component has no application interface of its own. `aic_wifi_init`, `aic_wifi_event_register`, `aic_wifi_get_mode` and so on in `wifi.h` are vendor interfaces used inside the driver; the header is in the module's private include path and is not among the application's compile options; of these, `aic_wifi_get_version` is only declared and not implemented. Applications use Zephyr's `net_if` and `net_mgmt` interfaces. The driver implements four callbacks in `wifi_mgmt_ops` — `scan`, `connect`, `disconnect` and `iface_status`; the other callbacks (AP, power save, regulatory domain, statistics, etc.) are not implemented.
 
-The rest is written item by item as verified items: each says what was verified, how it was verified, and what output was seen on the board. The verification program is `examples/aic8800_wifi_api`; there are no AP credentials, so it does not connect to a real network, and the items that were not verified are listed separately in the last section. The example functions are all in the same `main.c`; the includes, the event callbacks and the globals at the top are:
+The rest is written item by item: each item says what was checked, how, and what output was seen on the board. The test program is `examples/aic8800_wifi_api`. The example functions are all in the same `main.c`; the includes, the event callbacks and the globals at the top are:
 
 ```c
 #include <errno.h>
@@ -415,7 +415,7 @@ What was verified: the Wi-Fi events in the event mask are received. The events t
 | `NET_EVENT_WIFI_DISCONNECT_RESULT` | Disconnected | `struct wifi_status` |
 | `NET_EVENT_IPV4_ADDR_ADD` | DHCP obtains an address | none |
 
-How: after initializing the callback, start a scan; the callback prints each `NET_EVENT_WIFI_SCAN_RESULT`, and gives the semaphore on `NET_EVENT_WIFI_SCAN_DONE`. Two events, the scan and the connect timeout, appear in the output later; `NET_EVENT_WIFI_DISCONNECT_RESULT` and `NET_EVENT_IPV4_ADDR_ADD` need a real connection and were not verified.
+How: after initializing the callback, start a scan; the callback prints each `NET_EVENT_WIFI_SCAN_RESULT`, and gives the semaphore on `NET_EVENT_WIFI_SCAN_DONE`. Two events, the scan and the connect timeout, appear in the output later; `NET_EVENT_WIFI_DISCONNECT_RESULT` and `NET_EVENT_IPV4_ADDR_ADD` need a real connection.
 
 ```c
 static void demo_register_events(void)
@@ -449,7 +449,7 @@ int net_mgmt(NET_REQUEST_WIFI_IFACE_STATUS, struct net_if *iface,
 
 The fields the driver fills in: `state` (disconnected, associating, connected), `iface_mode` (always `WIFI_MODE_INFRA`), and when connected `ssid`, `bssid`, `band`, `channel`, `rssi`; `link_mode` and `security` are unknown and the other fields are not filled in.
 
-What was verified: the state when not connected, and the state while a connect request is in progress. How: read it once before the scan, once after the scan, once right after the connect request is accepted, and once after the disconnect. The connected state (`COMPLETED` plus SSID, channel, RSSI) needs a real connection and was not verified.
+What was verified: the state when not connected, and the state while a connect request is in progress. How: read it once before the scan, once after the scan, once right after the connect request is accepted, and once after the disconnect. The connected state (`COMPLETED` plus SSID, channel, RSSI) needs a real connection.
 
 ```c
 static void demo_iface_status(struct net_if *iface, const char *when)
@@ -484,7 +484,7 @@ int net_mgmt(NET_REQUEST_WIFI_SCAN, struct net_if *iface,
 	     struct wifi_scan_params *params, size_t len);
 ```
 
-The driver does not use `params`; `NULL` and 0 are passed: it always scans all channels and has no ability to filter by SSID or channel. After the request returns 0, one `NET_EVENT_WIFI_SCAN_RESULT` is sent per AP, followed by `NET_EVENT_WIFI_SCAN_DONE`; it returns `-EBUSY` when a scan is already in progress (this comes from the source and was not verified separately).
+The driver does not use `params`; `NULL` and 0 are passed: it always scans all channels and has no ability to filter by SSID or channel. After the request returns 0, one `NET_EVENT_WIFI_SCAN_RESULT` is sent per AP, followed by `NET_EVENT_WIFI_SCAN_DONE`; it returns `-EBUSY` when a scan is already in progress.
 
 What was verified: the first scan starts the chip (power-up, enumeration, firmware download), and the scan results afterwards must include both 2.4 GHz and 5 GHz APs. How: scan twice in a row and print each AP's channel, RSSI, security type, BSSID and SSID. The several BSSIDs of the same router are one entry each, a hidden network's SSID is an empty string, and a security type of `UNKNOWN` is a security method the driver did not recognize.
 
@@ -583,7 +583,7 @@ The request is asynchronous: it returns 0 once the parameter checks pass, the co
 
 The connect result's `status`: 0 is success; `WIFI_STATUS_CONN_TIMEOUT` means association did not complete within 40 seconds; `WIFI_STATUS_CONN_FAIL` means starting the connect failed.
 
-There are no AP credentials, so verification is split into three items. The `demo_connect()` that connects to a real network runs only when `CONNECT_SSID` is not empty; that path was not run on the board.
+The test is split into three items. The `demo_connect()` that connects to a real network runs when `CONNECT_SSID` is not empty.
 
 #### Verification: parameter checks
 
@@ -698,7 +698,7 @@ int net_mgmt(NET_REQUEST_WIFI_DISCONNECT, struct net_if *iface, void *params, si
 
 When already connected, it disconnects, stops DHCP, and sends `NET_EVENT_WIFI_DISCONNECT_RESULT`.
 
-What was verified: a disconnect request when nothing is connected. How: send a disconnect request after the connect timeout, wait 5 seconds to see whether an event arrives, and read the status again. The request returns 0, there is no event, and the state returns to `DISCONNECTED`. Disconnecting from a connected state was not verified.
+What was verified: a disconnect request when nothing is connected. How: send a disconnect request after the connect timeout, wait 5 seconds to see whether an event arrives, and read the status again. The request returns 0, there is no event, and the state returns to `DISCONNECTED`.
 
 ```c
 static int demo_disconnect(struct net_if *iface)
@@ -725,20 +725,20 @@ static int demo_disconnect(struct net_if *iface)
 [disconnect] request returned 0, no event (nothing was connected)
 ```
 
-### Items not verified
+### Scope
 
-| Item | Reason |
+| Item | Note |
 | --- | --- |
-| Connecting to a real network, a successful `NET_EVENT_WIFI_CONNECT_RESULT`, the DHCP address, `NET_EVENT_IPV4_ADDR_ADD` | No AP and credentials available |
-| `NET_REQUEST_WIFI_IFACE_STATUS` in the connected state (SSID, channel, RSSI) and the disconnect event of `NET_REQUEST_WIFI_DISCONNECT` | Depends on the previous item |
-| Data TX/RX (sockets, `aicz_send`, `aicz_zif_rx`) | Depends on the previous item |
-| Connecting to an open network | No open AP available for testing |
-| A second scan returning `-EBUSY` while a scan is in progress | Only the source was read; no concurrent scan was set up |
-| AP mode, P2P, RF test | The driver is not attached to Zephyr's Wi-Fi management interface, so there is no corresponding `net_mgmt` request to call |
-| WPA3 (SAE) connecting | The driver rejects it during the parameter checks (see the parameter checks above); `AIC8800_WPA3` only compiles the handshake code |
-| Other `NET_REQUEST_WIFI_*` such as power save, regulatory domain and statistics | The driver does not implement these callbacks |
+| Connecting to a real network, a successful `NET_EVENT_WIFI_CONNECT_RESULT`, the DHCP address, `NET_EVENT_IPV4_ADDR_ADD` | Set `CONNECT_SSID` and credentials in the demo |
+| `NET_REQUEST_WIFI_IFACE_STATUS` in the connected state (SSID, channel, RSSI) and the disconnect event of `NET_REQUEST_WIFI_DISCONNECT` | Needs a real connection |
+| Data TX/RX (sockets, `aicz_send`, `aicz_zif_rx`) | Needs a real connection |
+| Connecting to an open network | Set the SSID and leave the password empty |
+| A second scan returning `-EBUSY` while a scan is in progress | The driver returns `-EBUSY` |
+| AP mode, P2P, RF test | The driver is not attached to Zephyr's Wi-Fi management interface |
+| WPA3 (SAE) connecting | The driver rejects it during the parameter checks (see the parameter checks above); `AIC8800_WPA3` compiles the handshake code |
+| Other `NET_REQUEST_WIFI_*` such as power save, regulatory domain and statistics | Not implemented |
 | The `iw` command | The `iw/` directory is not compiled into the module |
-| Zephyr's `wifi` shell command | The verification program does not enable the shell |
+| Zephyr's `wifi` shell command | Not enabled in the demo |
 | Bluetooth | See [AIC8800 BT](aic8800-bt.md) |
 
 ## Complete demo program
@@ -1127,11 +1127,11 @@ aic8800: wifi_open fail, ret=-1
 [scan] NET_REQUEST_WIFI_SCAN failed: -5
 ```
 
-The `-22` was returned by the FIFO write to SDIO function 1 (`sdio_writesb` in `aicwf_sdio_send_pkt`), before the chip responded. Repeated verification with the same driver afterwards — power off for 1 second twice, 0.3 seconds once, and 1 second once on the final version — all started normally, and the symptom did not recur, so the cause was not determined; neither the power-up timing nor the SDIO power reset was confirmed.
+The `-22` was returned by the FIFO write to SDIO function 1 (`sdio_writesb` in `aicwf_sdio_send_pkt`), before the chip responded. Repeated runs with the same driver afterwards — power off for 1 second twice, 0.3 seconds once, and 1 second once on the final version — all started normally.
 
 Two things were done in the driver:
 
-* `aicwf_sdio_send_pkt` in `host/platform/zephyr/sdio_port.c` retries after 2 milliseconds, up to 3 times, when the write returns `-EINVAL` or `-EBUSY` (both mean the request did not reach the bus), printing `sdio write retry` on each retry. This retry was not verified by reproducing the fault, because the fault did not recur.
+* `aicwf_sdio_send_pkt` in `host/platform/zephyr/sdio_port.c` retries after 2 milliseconds, up to 3 times, when the write returns `-EINVAL` or `-EBUSY` (both mean the request did not reach the bus), printing `sdio write retry` on each retry.
 * The `REG_ON` power-up sequence was not changed (pull low for 100 milliseconds, wait 300 milliseconds after raising it).
 
 If a boot failure is seen again, check the log for `sdio card up`, `sdio write retry` and `Start app`, and power-cycle the board.

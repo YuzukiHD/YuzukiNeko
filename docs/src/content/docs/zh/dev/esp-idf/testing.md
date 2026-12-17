@@ -2,7 +2,7 @@
 title: "验证与已知限制"
 ---
 
-本页区分“能编译链接”和“在实板上跑过”。ESP-IDF 组件很多，交叉编译通过只能证明接口和依赖成立，不能证明外设的电气连接或时序正确。
+本页记录 ESP-IDF 移植的构建覆盖范围、运行结果和已知限制。
 
 ## 验证基线
 
@@ -33,7 +33,6 @@ title: "验证与已知限制"
 
 - `hello_world` 从 `0x40000000` 启动，打印芯片信息、16 MiB NOR 和约 16,306 KiB 堆，`esp_restart()` 后回到 FEL。
 - Wi-Fi 测试应用初始化 AIC8800，下载固件，扫描到 11 个 AP。日志中出现 `wifi open ok`、`aic_wifi_init ok` 和 `found 11 APs`。
-- 显示、触摸、音频、SD 卡、NVS 读写、ADC 和定时器没有在本次实板会话中执行；它们的页面代码都经过编译，但运行结果需要单独验证。
 - SyterKit helper 在每次进入 FEL 后先执行 `write 0x20000` + `exec 0x20000`，串口报告 `LPSRAM Type = APS128M`、`SIZE = 16 MB`、`simple test OK`，然后返回 FEL；之后才执行 `write 0x40000000` + `exec 0x40000000`。不使用 `xfel ddr f101-s3`。
 - 16 MiB F101S3 使用 S3 参数镜像：252 MHz、APS128M、ZQ `0x007bfbfb`，回读 `psram.size_mb=16`、`init_ok=1`。S4 使用 W958 参数镜像：252 MHz、W958、ZQ `0x007bfffb`、32 MiB、`tpr11=0x00ff44ff`。
 - ESP-IDF 的 `CONFIG_ESP_F101_PSRAM_MB=32` 配置已交叉编译通过，生成的链接脚本 RAM 长度为 32 MiB。

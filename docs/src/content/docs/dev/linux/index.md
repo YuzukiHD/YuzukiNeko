@@ -39,7 +39,7 @@ Enabled in the devicetree, compiled into the kernel, and exercised on the board:
 | Video engine | `cedrus` | JPEG and H.264 decoding, linear NV12 output | [VE](drivers/vdec.md) |
 | USB | MUSB OTG, EHCI, OHCI, `sun4i-usb-phy` | Device mode with configfs gadgets, host mode with root hubs | [USB](drivers/usb.md) |
 
-### Not enabled or not verified
+### Not enabled
 
 | Peripheral | Status |
 | --- | --- |

@@ -40,6 +40,6 @@ title: "RT-Thread 开发"
 
 ## 与 Zephyr 和 Linux 的关系
 
-硬件规格及文档深度参考 [Zephyr 驱动手册](../zephyr/index.md)，[Linux 开发](../linux/index.md)则通过 Linux 子系统说明同类外设。本移植使用 RT-Thread 的设备、输入、音频、SPI 和 RTC 接口。Zephyr 的 `DEVICE_DT_GET`、overlay 和 Kconfig 名称不能直接用于本 BSP。驱动同步参考点为 Zephyr `88344a2dcbfb1bab9a36ceff506d07d079f05832`，不代表已移植 Zephyr 的全部应用。
+硬件规格及文档深度参考 [Zephyr 驱动手册](../zephyr/index.md)，[Linux 开发](../linux/index.md)则通过 Linux 子系统说明同类外设。本移植使用 RT-Thread 的设备、输入、音频、SPI 和 RTC 接口。Zephyr 的 `DEVICE_DT_GET`、overlay 和 Kconfig 名称不能直接用于本 BSP。驱动同步参考点为 Zephyr `88344a2dcbfb1bab9a36ceff506d07d079f05832`。
 
-CPU 能力和本次驱动更新不代表已具备 RVV 上下文、Sv32 按需分页、网络或 NekoBox。启用这些能力前应检查所选 RT-Thread 配置及实际源码。
+RVV 上下文、Sv32 按需分页、网络和 NekoBox 取决于所选的 RT-Thread 配置及源码。

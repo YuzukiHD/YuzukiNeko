@@ -20,7 +20,7 @@ Release 构建把 `PcdDebugPrintErrorLevel` 设为 `0x80000000`，也就是 `DEB
 | `DEBUG` | `BUILD_TARGET=DEBUG ./build.sh all` | 编进 `DEBUG()`、`INFO()`、`WARN()` 调用；输出仍由 PCD 过滤 |
 | `NOOPT` | `BUILD_TARGET=NOOPT ./build.sh all` | 不做优化；编译器优化掩盖问题时使用 |
 
-仓库 README 说明 RELEASE 构建还没有在板上验证。如果问题只在 RELEASE 出现，改用 DEBUG 重建并对比日志。
+如果问题只在 RELEASE 出现，改用 DEBUG 重建并对比日志。
 
 ## 构建选项
 

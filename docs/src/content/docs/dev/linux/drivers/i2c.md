@@ -172,7 +172,7 @@ The I²C core serialises every transfer on one adapter with the adapter lock, so
 
 The handler loops while the control register reports IFLG set. On the Allwinner variant it clears the flag by writing the cached control value with IFLG set, which is what `irq_clear_inverted` means; the plain mv64xxx clears it the other way round. It also drops the spinlock only after the whole loop, so a burst of state-machine steps is handled without re-entering the handler.
 
-If the controller raises an interrupt but the status register has not caught up, the atomic path adds the 100 ns delay mentioned above. In interrupt mode this is not needed, and the code comment says the problem has not been observed there.
+If the controller raises an interrupt but the status register has not caught up, the atomic path adds the 100 ns delay mentioned above. Interrupt mode does not need the delay.
 
 ### Error paths
 

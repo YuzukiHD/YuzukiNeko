@@ -40,6 +40,6 @@ Start with [environment and source](setup.md), then [build and RAM boot](build-r
 
 ## Relationship to Zephyr and Linux
 
-The hardware capabilities and documentation depth follow the [Zephyr driver manuals](../zephyr/index.md); [Linux development](../linux/index.md) explains the same peripherals through Linux subsystems. This port uses RT-Thread device, input, audio, SPI and RTC interfaces. Zephyr `DEVICE_DT_GET`, overlays and Kconfig names are not interchangeable with this BSP. The synchronization reference was Zephyr `88344a2dcbfb1bab9a36ceff506d07d079f05832`; it does not establish parity with every Zephyr application.
+The hardware capabilities and documentation depth follow the [Zephyr driver manuals](../zephyr/index.md); [Linux development](../linux/index.md) explains the same peripherals through Linux subsystems. This port uses RT-Thread device, input, audio, SPI and RTC interfaces. Zephyr `DEVICE_DT_GET`, overlays and Kconfig names are not interchangeable with this BSP. The synchronization reference was Zephyr `88344a2dcbfb1bab9a36ceff506d07d079f05832`.
 
-RVV context support, Sv32 demand paging, networking and NekoBox are not implied by the CPU capabilities or this driver update. Consult the selected RT-Thread configuration and source before enabling such features.
+RVV context support, Sv32 demand paging, networking and NekoBox depend on the selected RT-Thread configuration and source.

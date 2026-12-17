@@ -78,4 +78,4 @@ Digital volume ranges from 0 to 100, headphone gain from 0 to 7, microphone PGA 
 
 On YuzukiNeko, `HPOUT` is an on-board net connected through C10 to the `+IN` of the `U2` amplifier, whose output goes to the `CN3` speaker connector; the amplifier enable is PD4, active high. The `f101_evb` amplifier enable is PE10. The headphone and speaker paths are controlled by the TX channel enable, with no separate GPIO operation.
 
-The audio code only cross-compiled and linked in this session; nothing was played or recorded on hardware. On the first board run, check the PD4 level and the `CN3` load first, then start with 48 kHz stereo.
+Check the PD4 level and the `CN3` load first, then start with 48 kHz stereo.

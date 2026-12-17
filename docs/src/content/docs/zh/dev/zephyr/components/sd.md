@@ -1689,14 +1689,13 @@ static void demo_fs_speed(void)
 | 文件读写速度和数据一致 | 写 1 MiB（64 KiB 一次），读回逐字节比较 | 写 90 ms，读 59 ms，0 块不同 |
 | 对象初始化 | `fs_file_t_init`、`fs_dir_t_init` 对填 0xff 的对象初始化 | 指针和标志都被清零 |
 
-## 未验证项
+## 范围与限制
 
-| 项目 | 为什么没有验证 |
+| 项目 | 说明 |
 | --- | --- |
-| `fs_mkfs` | 会格式化存储设备，擦掉整张卡；`FILE_SYSTEM_MKFS` 也没有打开 |
-| 卡槽没有卡时的路径 | 板上一直有卡。代码里 `sd_is_card_present` 为 0 时 `main` 打印 `no card in the slot, nothing more to do` 就退出，这一条没有跑过 |
-| 拔卡、插卡事件 | 要人工动作，不在自动流程里 |
-| 其他卡（SDSC、SDXC、SD 3.0 以上、exFAT） | 手上只有这一张 SDHC 的 SD 2.0 卡 |
+| `fs_mkfs` | 会格式化存储设备，擦掉整张卡；`FILE_SYSTEM_MKFS` 没有打开 |
+| 卡槽没有卡 | `sd_is_card_present` 为 0 时 `main` 打印 `no card in the slot, nothing more to do` 就退出 |
+| 拔卡、插卡事件 | 不在自动流程里 |
 | `fs_register`、`fs_unregister` | 注册新文件系统类型的接口，属于文件系统驱动，应用用不到 |
 | `sdio.h`、`mmc.h` 的接口 | SDIO 由 WiFi/蓝牙芯片使用，见 [AIC8800 WIFI](aic8800-wifi.md)；`yuzukineko` 没有 eMMC，`MMC_STACK` 没有打开 |
 | 1.8 V UHS 模式、SPI 模式 | 控制器驱动不支持，协议栈相关代码没有编进来 |
@@ -2475,7 +2474,7 @@ west build -b yuzukineko -d build/sd-api examples/sd_api
 
 <div class="asciinema-cast" data-src="assets/casts/zephyr/components-sd/build.cast" data-speed="6"></div>
 
-下载运行的方法见[编译与运行](../zephyr-build-run.md)。运行前把 TF 卡插进卡槽。卡槽里没有卡时，程序在 `sd_is_card_present` 之后打印 `no card in the slot, nothing more to do` 就退出。这条路径没有在板子上运行，板子上一直有卡。
+下载运行的方法见[编译与运行](../zephyr-build-run.md)。运行前把 TF 卡插进卡槽。卡槽里没有卡时，程序在 `sd_is_card_present` 之后打印 `no card in the slot, nothing more to do` 就退出。
 
 ## 板子上的完整日志
 

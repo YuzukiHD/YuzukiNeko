@@ -13,7 +13,7 @@ The native `rtc` device is implemented by `drivers/rtc/rtc-sun252i.c`. It handle
 };
 ```
 
-Enable `RT_USING_RTC`. The SoC node uses compatible `allwinner,sunxi-rtc`, registers at `0x03090000`, PLIC interrupt 144. The current board selects HOSC; the test does not establish backup-domain retention or oscillator accuracy after power removal.
+Enable `RT_USING_RTC`. The SoC node uses compatible `allwinner,sunxi-rtc`, registers at `0x03090000`, PLIC interrupt 144. The current board selects HOSC.
 
 | Control command | Argument |
 | --- | --- |

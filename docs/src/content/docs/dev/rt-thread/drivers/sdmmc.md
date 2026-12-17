@@ -91,4 +91,4 @@ flowchart TD
     HOST --> CARD["TF card"]
 ```
 
-Save the two C listings in separate application files. The board read 2 MiB in 89 ms with DMA and 772 ms with PIO; those values depend on card and build. Unaligned destinations were checked through the bounce path. A `55aa` signature describes the card image, not the electrical bus. For routine regression run `test_sd` without `write`; the optional write test changes a raw sector and is inappropriate on a live mounted filesystem.
+Save the two C listings in separate application files. The board read 2 MiB in 89 ms with DMA and 772 ms with PIO; those values depend on card and build. Unaligned destinations were checked through the bounce path. The `55aa` signature reflects the card contents. For routine regression run `test_sd` without `write`; the optional write test changes a raw sector and is inappropriate on a live mounted filesystem.

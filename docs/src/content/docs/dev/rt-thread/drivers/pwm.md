@@ -22,7 +22,7 @@ The general PWM driver is `drivers/pwm/pwm-sun252i.c`, native device `pwm0`, cha
 };
 ```
 
-Enable `RT_USING_PWM`. Period and pulse are nanoseconds; `rt_pwm_set` rejects channel ≥4, period zero and pulse greater than period. A zero pulse gates the channel off. Normal periods use 24 MHz, a power-of-two divider and an 8-bit prescaler feeding a 16-bit counter; quantization is expected. Periods ≤334 ns select a 100 MHz bypass path, not an arbitrary high-frequency duty waveform.
+Enable `RT_USING_PWM`. Period and pulse are nanoseconds; `rt_pwm_set` rejects channel ≥4, period zero and pulse greater than period. A zero pulse gates the channel off. Normal periods use 24 MHz, a power-of-two divider and an 8-bit prescaler feeding a 16-bit counter; quantization is expected. Periods ≤334 ns select a 100 MHz bypass path; the duty cycle is still quantized by the 16-bit counter.
 
 ## Interfaces and actual limitations
 
@@ -69,4 +69,4 @@ flowchart LR
     PWM --> PAD["PD22 / panel backlight"]
 ```
 
-Save as `applications/demo_pwm.c`, invoke `demo_backlight` after the display is ready. `test_pwm` checks channel registers and `test_backlight` exercises the panel route. Register values and internal display checks do not prove visible brightness or PWM waveform accuracy; use an observer and oscilloscope for those claims.
+Save as `applications/demo_pwm.c`, invoke `demo_backlight` after the display is ready. `test_pwm` checks channel registers and `test_backlight` exercises the panel route. Check visible brightness and PWM waveform accuracy with an observer and an oscilloscope.

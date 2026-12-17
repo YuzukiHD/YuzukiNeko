@@ -113,7 +113,7 @@ xfel read 0x000239d0 0x1000 efex-param.bin
 python3 SyterKit/tools/efex-param.py dump efex-param.bin
 ```
 
-The three fields to check are `status`, the PSRAM `size_mb` and `init_ok`. If the header or the checksum is invalid, the target resets the table, uses the compiled defaults, still records its results, and sets `status` to `BADP`. `BADP` therefore does not mean the PSRAM failed; it means the host table was rejected.
+The three fields to check are `status`, the PSRAM `size_mb` and `init_ok`. If the header or the checksum is invalid, the target resets the table, uses the compiled defaults, still records its results, and sets `status` to `BADP`. `BADP` indicates the host table was rejected, not a PSRAM failure.
 
 ### Changing the PSRAM settings per run
 

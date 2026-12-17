@@ -242,7 +242,7 @@ Writes first and then reads, with a repeated start (restart) between the two and
 
 **`i2c_burst_read`** `int i2c_burst_read(const struct device *dev, uint16_t dev_addr, uint8_t start_addr, uint8_t *buf, uint32_t num_bytes);`
 
-Writes a 1-byte start address, then reads `num_bytes` bytes consecutively. The GT967's register addresses are 16-bit, so this demonstration only shows that the call goes through; for a chip with 16-bit addresses, use `i2c_write_read`.
+Writes a 1-byte start address, then reads `num_bytes` bytes consecutively. The GT967's register addresses are 16-bit, so use `i2c_write_read` for it.
 
 ```text
 [burst] i2c_burst_read(0x81, 4)       = 0

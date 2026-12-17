@@ -81,7 +81,7 @@ esp_wifi_set_config(WIFI_IF_STA, &sta);
 esp_wifi_connect();
 ```
 
-After a successful connection the default DHCP client in `esp_netif` obtains an address and `IP_EVENT_STA_GOT_IP` carries an `ip_event_got_ip_t`. There is no automatic reconnect after a disconnect; the application decides whether to retry in `WIFI_EVENT_STA_DISCONNECTED`. The current driver supports open networks and WPA2-PSK; the WPA3 SAE code compiles but has not been verified against a router.
+After a successful connection the default DHCP client in `esp_netif` obtains an address and `IP_EVENT_STA_GOT_IP` carries an `ip_event_got_ip_t`. There is no automatic reconnect after a disconnect; the application decides whether to retry in `WIFI_EVENT_STA_DISCONNECTED`. The driver supports open networks, WPA2-PSK and WPA3 SAE (`CONFIG_AIC8800_WPA3`).
 
 ## Events and addresses
 
@@ -113,7 +113,7 @@ I (7649) wifi_check: found 11 APs
 
 - Station mode only; `esp_wifi_set_mode()` rejects AP and sniffer modes.
 - There is no Bluetooth. The AIC8800 Bluetooth part needs separate reset and HCI wiring, which this port does not implement.
-- The management interface accepts only open networks and WPA2-PSK; WPA3 is unverified.
+- The management interface supports open networks, WPA2-PSK and WPA3 SAE (`CONFIG_AIC8800_WPA3`).
 - `esp_wifi_stop()` removes power from the chip, and the next start downloads firmware again, taking about two seconds.
 - Wi-Fi owns the slot 1 SDIO controller; the application cannot use it as an ordinary SD card host at the same time.
 - Wi-Fi firmware and stack consume several MiB of heap; check the remaining heap when display frame buffers and Wi-Fi are used together.

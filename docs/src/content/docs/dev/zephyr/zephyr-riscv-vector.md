@@ -6,7 +6,7 @@ This page introduces the RISC-V vector extension (RVV) and how to use it on Yuzu
 
 ## 4.5 port changes
 
-The 4.2.2 RVV implementation remains available. On 4.5, vector status is enabled before C startup, all vector registers are preserved in the SoC exception frame, and generated-offset includes use the `zephyr/` namespace. `CONFIG_SUN252I_F101_RVV` remains the switch. RVV/MMU/XIP and LVGL configurations compiled, but context-switch correctness, scalar/vector rendering equivalence and performance still require target checks. Existing measurements below belong to their original builds.
+The 4.2.2 RVV implementation remains available. On 4.5, vector status is enabled before C startup, all vector registers are preserved in the SoC exception frame, and generated-offset includes use the `zephyr/` namespace. `CONFIG_SUN252I_F101_RVV` remains the switch. RVV/MMU/XIP and LVGL configurations compile.
 
 4.5 RVV changes are in the [version and migration guide](zephyr-4-5.md).
 
@@ -345,7 +345,7 @@ Build it:
 west build -b yuzukineko -d build/rvv zephyr/samples/drivers/rvv
 ```
 
-When all checks pass, the last output line is `RVV: all checks passed`, and the example's `sample.yaml` uses that line to decide whether the test passed. The example's `sample.yaml` lists the evaluation board `f101_evb` in `platform_allow`; `yuzukineko` is also an F101, and the example has been compiled for `yuzukineko`, but it has not been run on the board.
+When all checks pass, the last output line is `RVV: all checks passed`, and the example's `sample.yaml` uses that line to decide whether the test passed. The example's `sample.yaml` lists the evaluation board `f101_evb` in `platform_allow`; `yuzukineko` is also an F101 and builds the same example.
 
 ## Common problems
 

@@ -5,7 +5,7 @@ title: "配置开发环境"
 这一页在 Linux 主机上准备好编译 YuzukiNeko 的 Zephyr 程序所需的一切：系统依赖、Python 虚拟环境、west、玄铁（XuanTie）工具链，以及下载用的 xfel。做完之后，下一篇 [获取 Zephyr 代码](zephyr-get-source.md) 才有地方放代码。
 
 :::caution
-本文以 <strong>Ubuntu 24.04（x86_64）</strong> 为准。其他发行版请把 `apt` 包换成对应名字。Windows 建议用 WSL2，macOS 未验证。
+本文以 <strong>Ubuntu 24.04（x86_64）</strong> 为准。其他发行版请把 `apt` 包换成对应名字。Windows 建议用 WSL2。
 :::
 
 ## 工作区目录

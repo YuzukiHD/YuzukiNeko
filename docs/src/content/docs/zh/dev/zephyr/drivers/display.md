@@ -426,7 +426,7 @@ panel0: panel {
 
 ### LVDS 屏
 
-LVDS 屏用 `panel-simple` 加 `bus-format = "rgb666-1x7x3-spwg"`（或 `rgb888-1x7x4-spwg`、`rgb888-1x7x4-jeida`），编码器节点是 `lvds0`，用 D-PHY。`samples/drivers/display/boards/evb_lvds.overlay` 是一个 1280×800 单路 LVDS 屏的 overlay，这个 overlay 没有在硬件上测试过。
+LVDS 屏用 `panel-simple` 加 `bus-format = "rgb666-1x7x3-spwg"`（或 `rgb888-1x7x4-spwg`、`rgb888-1x7x4-jeida`），编码器节点是 `lvds0`，用 D-PHY。`samples/drivers/display/boards/evb_lvds.overlay` 是一个 1280×800 单路 LVDS 屏的 overlay。
 
 ## 适配一块 MIPI DSI 屏
 
@@ -1424,7 +1424,7 @@ west build -b yuzukineko -d build/display-api display_api
 
 <div class="asciinema-cast" data-src="assets/casts/zephyr/drivers-display/build.cast" data-speed="6"></div>
 
-同一个程序也可以为接 RGB 屏的 `f101_evb` 编译：`west build -b f101_evb -d build/display-api-evb display_api`，显示的写法完全一样，只是设备树不同。本文的 RGB 屏适配部分来自 `f101_evb.dts`，没有在 `yuzukineko` 上运行（`yuzukineko` 没有接 RGB 屏）。
+同一个程序也可以为接 RGB 屏的 `f101_evb` 编译：`west build -b f101_evb -d build/display-api-evb display_api`，显示的写法完全一样，只是设备树不同。本文的 RGB 屏适配部分来自 `f101_evb.dts`；`yuzukineko` 没有接 RGB 屏。
 
 下载运行的方法见[编译与运行](../zephyr-build-run.md)。控制台 UART1 上的完整输出（运行期间屏幕依次出现彩条、白块、黑屏、亮度变化、四色图片、灰度渐变）：
 

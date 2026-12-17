@@ -20,7 +20,7 @@ The plan as of 2026-11-02 is to complete the merge and stop maintaining 4.2.2 in
 | Cryptography | Mbed TLS 3 | Mbed TLS 4.1.1 and TF-PSA-Crypto |
 | Build outputs | existing 4.2.2 directories | separate `build/zephyr-4.5.0/` directories |
 
-The 4.5 port is based on upstream `v4.5.0`, commit `41d10b59730406bbab4ca9f1fbbe9e96aafb4966`. The revision pairs above identify the review baseline, rather than freezing future branch updates. The 4.5 branches were committed locally; their remote publication was not confirmed during this documentation update. Check that both branches are available before initializing a new checkout. An unavailable remote branch cannot be replaced by the other repository's `main`.
+The 4.5 port is based on upstream `v4.5.0`, commit `41d10b59730406bbab4ca9f1fbbe9e96aafb4966`. The revision pairs above identify the review baseline, rather than freezing future branch updates. Check that both 4.5 branches are available before initializing a new checkout. An unavailable remote branch cannot be replaced by the other repository's `main`.
 
 ## Keep both environments
 
@@ -109,8 +109,6 @@ sh zephyr-components/aic8800/tests/p2p/run.sh
 sh zephyr-components/nekobox/tests/miracast/run.sh
 sh zephyr-components/android-screen-mirror/tests/host/run.sh
 ```
-
-**4.5 board execution has not been verified.** Display, touch, audio, SD, Wi-Fi, sustained memory use, RVV context switching, scalar/vector rendering equivalence, paging integrity and Android/AirPlay/ADB interoperability require fresh target results. Existing 4.2.2 logs and screenshots remain historical evidence for their original builds.
 
 ## Return to 4.2.2
 

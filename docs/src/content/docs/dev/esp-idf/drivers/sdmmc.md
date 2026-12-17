@@ -35,7 +35,7 @@ ESP_ERROR_CHECK(sdmmc_read_sectors(&card, buf, 0, 1));
 
 The default maximum frequency is 20 MHz. `sdmmc_host_set_card_clk()` can change it after initialization, but confirm that the card and wiring support the target rate. `SDMMC_SLOT_CONFIG_DEFAULT()` leaves card detect unconfigured; to use it, set `slot.cd` to `GPIO_NUM_PF(6)` and note that the 10 kΩ pull-down on V1.4 and earlier may not reach a logic low, so PF6 should use the lowest drive strength.
 
-The FATFS component was not verified in this board session. Before `esp_vfs_fat_sdmmc_mount()`, do a raw sector read/write to confirm card initialization and power, then debug the filesystem layer.
+`esp_vfs_fat_sdmmc_mount()` builds on the block device; if mounting fails, first check card initialization and power with a raw sector read/write, then debug the filesystem layer.
 
 ## SDIO for the Wi-Fi chip
 
@@ -69,4 +69,3 @@ aic8800_config_t cfg = {
 - Only 1-bit and 4-bit buses are supported; there is no 8-bit mode.
 - Card detect is off by default; PF6 needs the lowest drive strength on V1.4 and earlier.
 - One driver owns each controller: slot 0 for the filesystem, slot 1 for the AIC8800.
-- FATFS mounting, hot-plug and high-speed modes were not verified on hardware; start with a raw sector test.

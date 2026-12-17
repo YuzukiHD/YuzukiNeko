@@ -5,7 +5,7 @@ title: "Set up the development environment"
 This page prepares everything needed on a Linux host to build YuzukiNeko Zephyr programs: system dependencies, a Python virtual environment, west, the XuanTie toolchain, and xfel for downloading. Once it is done, the next page, [Get the Zephyr source](zephyr-get-source.md), has somewhere to put the code.
 
 :::caution
-This page is based on <strong>Ubuntu 24.04 (x86_64)</strong>. On other distributions, replace the `apt` packages with the corresponding names; on Windows, WSL2 is recommended; macOS is unverified.
+This page is based on <strong>Ubuntu 24.04 (x86_64)</strong>. On other distributions, replace the `apt` packages with the corresponding names; on Windows, WSL2 is recommended.
 :::
 
 ## Workspace directory

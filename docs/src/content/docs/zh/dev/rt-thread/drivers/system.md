@@ -19,7 +19,7 @@ title: "时钟、DMA、看门狗与系统驱动"
 
 ## 时钟/复位生命周期
 
-平台驱动按 DTS 的索引/名称取得时钟，检查 `rt_is_err_or_null`，解除复位、设置模块频率并 prepare/enable 时钟。probe 失败时逐项回收已申请资源。PLL 父时钟可能共享，请求频率不代表可以任意改变其他运行客户端。引脚组与 DMA 请求号放在 DTS。线程等待使用 `rt_thread_mdelay`，`rt_hw_us_delay` 仅用于短硬件时序，因为它会忙等。
+平台驱动按 DTS 的索引/名称取得时钟，检查 `rt_is_err_or_null`，解除复位、设置模块频率并 prepare/enable 时钟。probe 失败时逐项回收已申请资源。PLL 父时钟可能共享，改频会影响其他运行客户端。引脚组与 DMA 请求号放在 DTS。线程等待使用 `rt_thread_mdelay`，`rt_hw_us_delay` 仅用于短硬件时序，因为它会忙等。
 
 ## 原生 DMA 生命周期
 
@@ -121,8 +121,8 @@ MSH_CMD_EXPORT(demo_system_info, Inspect chip identity and MBUS without changing
 
 SID 包含 512 位熔丝。`sun252i_sid_read(offset, buf, len)` 要求偏移和长度均为 4 字节整数倍，返回字节数，只提供读取接口。MBUS 提供具名流量计数及 `mbus_set/get_priority(master, ...)`、`mbus_set/get_limit(master, ...)`。带宽限制会量化，零表示关闭限制。原始计数快照不直接等于 MB/s，应使用明确采样区间并考虑回绕和后台流量。修改优先级可能饿死其他实时客户端，应先观察再调参。
 
-## DBI 与验证范围
+## DBI
 
-DBI 使用独立总线路径：用 `sun252i_dbi_ready` 判断就绪，`sun252i_dbi_reset(delay_ms)` 复位外接面板，通过 `sun252i_dbi_command_write(cmd, data, len)` 发送面板命令，再用 `sun252i_dbi_write_display(framebuf, size)` 发送像素。先匹配外接屏的命令协议和像素打包，不能将 DSI 屏序列直接用于 DBI。本次回归没有外接 DBI 屏。
+DBI 使用独立总线路径：用 `sun252i_dbi_ready` 判断就绪，`sun252i_dbi_reset(delay_ms)` 复位外接面板，通过 `sun252i_dbi_command_write(cmd, data, len)` 发送面板命令，再用 `sun252i_dbi_write_display(framebuf, size)` 发送像素。先匹配外接屏的命令协议和像素打包，不能将 DSI 屏序列直接用于 DBI。
 
-将两个完整 C 程序分别保存到 `applications/`，调用 `demo_dma` 与 `demo_system_info`。现有检查包括 `test_dma`、`test_dma_hi`、`test_wdt`、`test_sid`、`test_mbus`、`test_cache`、`test_cpu`。CPU/内存时钟变化后，需要对目标地址范围运行匹配的内存稳定性测试，寄存器读回或短复制不能证明完整 PSRAM 稳定。
+将两个完整 C 程序分别保存到 `applications/`，调用 `demo_dma` 与 `demo_system_info`。现有检查包括 `test_dma`、`test_dma_hi`、`test_wdt`、`test_sid`、`test_mbus`、`test_cache`、`test_cpu`。CPU/内存时钟变化后，需要对目标地址范围运行匹配的内存稳定性测试。
