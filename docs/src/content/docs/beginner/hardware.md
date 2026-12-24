@@ -26,7 +26,7 @@ The bare parts include 49 pads that require reflow or a rework station, not a no
 | `FEL` button | Between the NOR chip and the microSD socket | Small round button labelled `FEL` | Hold during power-up to enter FEL download mode |
 | F101 SoC | Centre of the board | QFN68 package, 7 mm × 7 mm | CPU, memory controller and peripheral controllers |
 | NOR Flash | Beside the SoC | Black package labelled `NOR` | 16 MiB SPI NOR holding the bootloader and system |
-| PSRAM | Same package as the SoC (SiP) | Not visible on the board surface | 16 MiB run-time memory; some V1.5 boards have 32 MiB |
+| PSRAM | Same package as the SoC (SiP) | Not visible on the board surface | 16 MiB run-time memory; some V1.5/V1.6 boards have 32 MiB |
 | microSD socket | Other end of the board | Metal socket labelled `CARD` | microSD card interface, optional |
 | 2×20 headers | Both sides | 20 pins per side | Bring out GPIO, 3.3 V, 5 V and GND |
 | GPIO | Signal pins on the headers | Silkscreen `PDx`, `PBx`, `PEx` | 3.3 V logic input or output |
@@ -54,13 +54,14 @@ The base board adds Wi-Fi/Bluetooth, an audio amplifier, a CAN transceiver, a di
 
 ## Revision identification
 
-Look for the `V1.3`, `V1.4` or `V1.5` silkscreen near the edge of the board. Revision differences mainly affect header silkscreen and microSD detection; USB power and FEL flashing are not affected.
+Look for the `V1.3`, `V1.4`, `V1.5` or `V1.6` silkscreen near the edge of the board. Revision differences mainly affect header silkscreen and microSD detection; USB power and FEL flashing are not affected.
 
 | Revision | Main difference | Impact on wiring and flashing |
 | --- | --- | --- |
 | V1.3 | From `PD10` onwards, silkscreen is 2 lower than the actual GPIO; `R11` is 10 kΩ | Convert pin names before using the headers; microSD detection may be unstable; USB flashing is unaffected |
 | V1.4 | PD silkscreen corrected; `R11` remains 10 kΩ | microSD detection may be unstable |
 | V1.5 | PD silkscreen corrected; `R11` changed to 1 kΩ; dedicated PSRAM LDO added | microSD detection improved; some versions have 32 MiB PSRAM |
+| V1.6 | VCC-PSRAM C7 increased from 2.2 µF to 10 µF; C8/C9/C10/C13 increased to 4.7 µF | Stable 252 MHz 32 MiB PSRAM |
 
 See [Errata and revision differences](../hardware/errata.md) when converting pin names.
 

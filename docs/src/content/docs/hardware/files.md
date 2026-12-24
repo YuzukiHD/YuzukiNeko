@@ -8,7 +8,7 @@ The hardware design files for the YuzukiNeko module live under `01_Hardware/` in
 This page explains the directory layout. To download a file, use [Hardware downloads](download.md).
 :::
 
-The directory is layered by revision: one each for `V1.3/`, `V1.4/` and `V1.5/`, and each revision directory holds the same set of entries.
+The directory is layered by revision: one each for `V1.3/`, `V1.4/`, `V1.5/` and `V1.6/`, and each revision directory holds the same set of entries.
 
 | Directory | Content | Format |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ The directory is layered by revision: one each for `V1.3/`, `V1.4/` and `V1.5/`,
 | `04_3D/` | PCB 3D model | ZIP |
 | `05_BOM/` | Bill of materials (V1.3 and V1.4 also have an interactive BOM web page) | XLSX / HTML |
 | `06_PickAndPlace/` | Pick-and-place coordinates | XLSX |
-| `07_Project/` | Complete project (V1.4, V1.5; not present for V1.3) | `.epro2` |
+| `07_Project/` | Complete project (V1.4 and later; not present for V1.3) | `.epro2` |
 
 File names carry the export date; for the directory itself, see [`01_Hardware/README.md`](https://github.com/YuzukiHD/YuzukiNeko/blob/main/01_Hardware/README.md).
 

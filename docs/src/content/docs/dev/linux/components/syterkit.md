@@ -89,7 +89,7 @@ The application initializes UART1 at 115200, initializes the clock tree, then ca
 
 ### The parameter area
 
-The area is linked into the image at a fixed SRAM address, which for this build is `0x000239d0` (the descriptor at image offset `0x30` stores it). All fields are little-endian:
+The area is linked into the image at a fixed SRAM address, which for this build is `0x00025110` (the descriptor at image offset `0x30` stores it). All fields are little-endian:
 
 ```text
 0x000  u32 magic      "SKPA" (0x41504b53)
@@ -109,7 +109,7 @@ Keys are packed as `group[29:24] | id[23:8] | index[7:0]`, with bit 31 meaning "
 Read the area back and decode it with the host helper:
 
 ```sh
-xfel read 0x000239d0 0x1000 efex-param.bin
+xfel read 0x00025110 0x1000 efex-param.bin
 python3 SyterKit/tools/efex-param.py dump efex-param.bin
 ```
 
@@ -195,21 +195,21 @@ The 16 MiB PSRAM window used by the bootloader is smaller than the 32 MiB part. 
 
 ### The part and the clock
 
-The board carries a 32 MiB W958 PSRAM. The driver identifies the part from the chip ID (`0x4700` or `0x7000` are treated as 32 MiB W958 parts, type 8 in the vendor table). The clock is 252 MHz.
+The board carries a 32 MiB W958 PSRAM. The driver identifies the part from the chip ID (`0x4700` or `0x7000` are treated as 32 MiB W958 parts, type 8 in the vendor table). The clock is 252 MHz. The bare vendor table is not stable at 252 MHz on this board; with the UI delay training result in `dram_tpr4` (`0x9c099c09`) and `dram_tpr10 = 0x851d0000`, full-capacity memtester passes at 252 MHz. V1.6 raises C7 on VCC-PSRAM from 2.2 uF to 10 uF and C8/C9/C10/C13 to 4.7 uF for additional decoupling margin (C25 stays 1 uF).
 
 The PSRAM initialization parameters are a vendor table copied word for word from the part's `dram_para` table. On this board they live in `boards/yuzukineko/board.dts`:
 
 ```text
 allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 			      0 0 0 0
-			      0 0 0 0 0 0 0 0 0 0 0 0x00ff44ff 0 0>;
+			      0 0 0 0 0x9c099c09 0 0 0 0 0 0x851d0000 0x00ff44ff 0 0>;
 ```
 
 The same values are compiled into the eFEX initializer in `soc/sun252iw2/app_efex/init_psram/main.c`, so the FEL path does not depend on a devicetree.
 
 ### The parameter table
 
-`lpsram_para_t` in `drivers/psram/psram-sun252iw2.c` names the 24 words that the table carries. The board values:
+`lpsram_para_t` in `include/drivers/psram/lpsram.h` names the 24 words that the table carries. The sun252iw2 driver passes the block to the prebuilt library in `soc/sun252iw2/lib/libpsram.a`. The board values:
 
 | Word | Field | Value | Meaning |
 | ---: | --- | --- | --- |
@@ -227,18 +227,18 @@ The same values are compiled into the eFEX initializer in `soc/sun252iw2/app_efe
 | 11 | `dram_tpr1` | `0` | Vendor timing parameter |
 | 12 | `dram_tpr2` | `0` | Vendor timing parameter |
 | 13 | `dram_tpr3` | `0` | Bits 7:0 are the SoC voltage trim |
-| 14 | `dram_tpr4` | `0` | Per-DX UI delay adjustments |
+| 14 | `dram_tpr4` | `0x9c099c09` | Per-DX UI delay adjustments (UI delay training result) |
 | 15 | `dram_tpr5` | `0` | ZQ reference; 0 becomes `0x48484848` |
 | 16 | `dram_tpr6` | `0` | ZQ parameter; 0 becomes 72 |
 | 17 | `dram_tpr7` | `0` | Vendor timing parameter |
 | 18 | `dram_tpr8` | `0` | Vendor timing parameter |
 | 19 | `dram_tpr9` | `0` | Vendor timing parameter |
-| 20 | `dram_tpr10` | `0` | Mode flags: bit 19 train request, bit 31 trained |
+| 20 | `dram_tpr10` | `0x851d0000` | Mode flags: bit 24 UI delay train, bit 26 skip eye scan, bit 31 trained |
 | 21 | `dram_tpr11` | `0x00ff44ff` | RDQ window nibbles |
 | 22 | `dram_tpr12` | `0` | WDQ window nibbles |
 | 23 | `dram_tpr13` | `0` | Control flags |
 
-The devicetree parser accepts 1 to 32 words and zero-fills the rest, so a board file can list only the words it needs. The driver's per-type sanitising code (`lpsram_para_merge_config()`) clamps the W958 clock to at most 252 MHz, clamps `dram_para1` width to 32, and fills `dram_zq` with `0x7b7bfb` when it is zero; the board's explicit values take precedence.
+The devicetree parser accepts 1 to 32 words and zero-fills the rest, so a board file can list only the words it needs. The library's per-type sanitising code (`lpsram_para_merge_config()`) clamps the W958 clock to at most 252 MHz, clamps `dram_para1` width to 32, and fills `dram_zq` with `0x7b7bfb` when it is zero; the board's explicit values take precedence. A full-capacity memtester run is available as a second eFEX application; see [PSRAM initialization and RAM boot](../../../boot/psram-init.md#full-capacity-memtester).
 
 ## Defconfigs and outputs
 
@@ -263,7 +263,7 @@ Image suffixes have meaning:
 | `_card.bin` | eGON image padded to 512 bytes for the SD card boot path |
 | `_efex.bin` | Returning eFEX payload with the 4 KiB parameter area |
 
-The sizes of the Linux boot artifacts in the in-tree build are 18,896 bytes for `init_psram_efex.bin`, 20,256 bytes for `usb-boot_fel.bin` and 49,152 bytes for `spinor-boot_spi.bin`.
+In the current eFEX build `init_psram_efex.bin` is 24,848 bytes and `memtester_efex.bin` is 32,288 bytes; the Linux boot artifacts in the earlier in-tree build are 20,256 bytes for `usb-boot_fel.bin` and 49,152 bytes for `spinor-boot_spi.bin`.
 
 ## SRAM budget
 
@@ -273,8 +273,10 @@ Both boot applications and the eFEX initializer are linked at `0x00020000` with 
 | --- | --- | --- |
 | SPL load and link base | `0x00020000` | start |
 | SPL maximum (`SPL_FEL_MAX_SIZE`) | `0x00020000`–`0x00030000` | 64 KiB |
-| eFEX parameter area (this build) | `0x000239d0`–`0x000249d0` | 4 KiB |
-| `init_psram_efex.bin` | `0x00020000`–`0x000249d0` | 18,896 bytes |
+| eFEX parameter area (`init_psram_efex.bin`) | `0x00025110`–`0x00026110` | 4 KiB |
+| `init_psram_efex.bin` | `0x00020000`–`0x00026110` | 24,848 bytes |
+| eFEX parameter area (`memtester_efex.bin`) | `0x00026e20`–`0x00027e20` | 4 KiB |
+| `memtester_efex.bin` | `0x00020000`–`0x00027e20` | 32,288 bytes |
 | `usb-boot_fel.bin` | `0x00020000`–`0x00024f20` | 20,256 bytes |
 
 The SPL is deliberately small. Everything that needs more room, including the Linux image and OpenSBI, is placed in PSRAM by the host or read from NOR, never linked into the SRAM image.
@@ -303,6 +305,7 @@ out-usb/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin
 out-usb/build/yuzukineko/app_sram/usb-boot/usb-boot_fel.bin
 out-usb/build/yuzukineko/app_sram/spinor-boot-rv64i/spinor-boot-rv64i_spi.bin
 out-efex/build/soc/sun252iw2/app_efex/init_psram/init_psram_efex.bin
+out-efex/build/soc/sun252iw2/app_efex/memtester/memtester_efex.bin
 ```
 
 `CROSS_COMPILE` must point at the ELF toolchain. The glibc and musl Linux toolchains can compile parts of SyterKit, but the C907-specific options and the bare-metal startup code expect elf-newlib. Buildroot's external tree selects this toolchain for the same reason, through its `xuantie-riscv-toolchain` package.

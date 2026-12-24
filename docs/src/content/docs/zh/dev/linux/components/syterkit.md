@@ -89,7 +89,7 @@ xfel exec  0x00020000
 
 ### 参数区
 
-这个区域链接在镜像内的固定 SRAM 地址，本次构建是 `0x000239d0`（镜像偏移 `0x30` 的描述符里存着它）。所有字段小端：
+这个区域链接在镜像内的固定 SRAM 地址，本次构建是 `0x00025110`（镜像偏移 `0x30` 的描述符里存着它）。所有字段小端：
 
 ```text
 0x000  u32 magic      "SKPA" (0x41504b53)
@@ -109,7 +109,7 @@ xfel exec  0x00020000
 回读参数区并用主机辅助脚本解码：
 
 ```sh
-xfel read 0x000239d0 0x1000 efex-param.bin
+xfel read 0x00025110 0x1000 efex-param.bin
 python3 SyterKit/tools/efex-param.py dump efex-param.bin
 ```
 
@@ -195,21 +195,21 @@ bootloader 使用的 16 MiB PSRAM 窗口比 32 MiB 的颗粒小。内核设备�
 
 ### 颗粒与时钟
 
-板子使用 32 MiB W958 PSRAM。驱动从芯片 ID 识别颗粒（`0x4700` 或 `0x7000` 视为 32 MiB W958，厂商表里的 type 8）。时钟是 252 MHz。
+板子使用 32 MiB W958 PSRAM。驱动从芯片 ID 识别颗粒（`0x4700` 或 `0x7000` 视为 32 MiB W958，厂商表里的 type 8）。时钟是 252 MHz。该板卡上裸的厂商表在 252 MHz 下不稳定；填入 UI delay training 结果 `dram_tpr4 = 0x9c099c09`、`dram_tpr10 = 0x851d0000` 后，全容量 memtester 在 252 MHz 下通过。V1.6 把 VCC-PSRAM 的 C7 从 2.2 uF 增大到 10 uF，C8/C9/C10/C13 增大到 4.7 uF，以增加去耦余量（C25 保持 1 uF）。
 
 PSRAM 初始化参数是一张从颗粒 `dram_para` 表逐字抄来的厂商表。在本板上它位于 `boards/yuzukineko/board.dts`：
 
 ```text
 allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 			      0 0 0 0
-			      0 0 0 0 0 0 0 0 0 0 0 0x00ff44ff 0 0>;
+			      0 0 0 0 0x9c099c09 0 0 0 0 0 0x851d0000 0x00ff44ff 0 0>;
 ```
 
 同样的值也编译进 `soc/sun252iw2/app_efex/init_psram/main.c` 的 eFEX 初始化器，所以 FEL 路径不依赖设备树。
 
 ### 参数表
 
-`drivers/psram/psram-sun252iw2.c` 里的 `lpsram_para_t` 给表里的 24 个字命名。板级取值：
+`include/drivers/psram/lpsram.h` 里的 `lpsram_para_t` 给表里的 24 个字命名。sun252iw2 驱动把这块参数交给 `soc/sun252iw2/lib/libpsram.a` 里的预编译库。板级取值：
 
 | 字 | 字段 | 值 | 含义 |
 | ---: | --- | --- | --- |
@@ -227,18 +227,18 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 | 11 | `dram_tpr1` | `0` | 厂商时序参数 |
 | 12 | `dram_tpr2` | `0` | 厂商时序参数 |
 | 13 | `dram_tpr3` | `0` | bit 7:0 是 SoC 电压微调 |
-| 14 | `dram_tpr4` | `0` | 每 DX 的 UI 延时调整 |
+| 14 | `dram_tpr4` | `0x9c099c09` | 每 DX 的 UI 延时调整（UI delay training 结果） |
 | 15 | `dram_tpr5` | `0` | ZQ 参考；0 会变成 `0x48484848` |
 | 16 | `dram_tpr6` | `0` | ZQ 参数；0 会变成 72 |
 | 17 | `dram_tpr7` | `0` | 厂商时序参数 |
 | 18 | `dram_tpr8` | `0` | 厂商时序参数 |
 | 19 | `dram_tpr9` | `0` | 厂商时序参数 |
-| 20 | `dram_tpr10` | `0` | 模式标志：bit 19 训练请求，bit 31 已训练 |
+| 20 | `dram_tpr10` | `0x851d0000` | 模式标志：bit 24 UI delay 训练，bit 26 跳过 eye scan，bit 31 已训练 |
 | 21 | `dram_tpr11` | `0x00ff44ff` | RDQ 窗口 nibble |
 | 22 | `dram_tpr12` | `0` | WDQ 窗口 nibble |
 | 23 | `dram_tpr13` | `0` | 控制标志 |
 
-设备树解析器接受 1 到 32 个字，其余补零，所以板级文件可以只列需要的字。驱动的按类型清理代码（`lpsram_para_merge_config()`）把 W958 时钟钳到最多 252 MHz，把 `dram_para1` 位宽钳到 32，并在 `dram_zq` 为 0 时填入 `0x7b7bfb`。板级的显式值优先。
+设备树解析器接受 1 到 32 个字，其余补零，所以板级文件可以只列需要的字。库里的按类型清理代码（`lpsram_para_merge_config()`）把 W958 时钟钳到最多 252 MHz，把 `dram_para1` 位宽钳到 32，并在 `dram_zq` 为 0 时填入 `0x7b7bfb`。板级的显式值优先。全容量 memtester 作为第二个 eFEX 应用提供，见 [PSRAM 初始化与 RAM 启动](../../../boot/psram-init.md#全容量-memtester)。
 
 ## defconfig 与产物
 
@@ -263,7 +263,7 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 | `_card.bin` | 由 `mksunxi` 填充到 512 字节的 eGON 镜像，用于 SD 卡启动 |
 | `_efex.bin` | 带 4 KiB 参数区的返回型 eFEX 载荷 |
 
-仓库内构建的 Linux 启动产物大小：`init_psram_efex.bin` 18,896 字节，`usb-boot_fel.bin` 20,256 字节，`spinor-boot_spi.bin` 49,152 字节。
+当前 eFEX 构建中 `init_psram_efex.bin` 是 24,848 字节，`memtester_efex.bin` 是 32,288 字节；较早的 in-tree 构建中 Linux 启动产物 `usb-boot_fel.bin` 是 20,256 字节，`spinor-boot_spi.bin` 是 49,152 字节。
 
 ## SRAM 预算
 
@@ -273,8 +273,10 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 | --- | --- | --- |
 | SPL 加载与链接基地址 | `0x00020000` | 起点 |
 | SPL 上限（`SPL_FEL_MAX_SIZE`） | `0x00020000`–`0x00030000` | 64 KiB |
-| eFEX 参数区（本次构建） | `0x000239d0`–`0x000249d0` | 4 KiB |
-| `init_psram_efex.bin` | `0x00020000`–`0x000249d0` | 18,896 字节 |
+| eFEX 参数区（`init_psram_efex.bin`） | `0x00025110`–`0x00026110` | 4 KiB |
+| `init_psram_efex.bin` | `0x00020000`–`0x00026110` | 24,848 字节 |
+| eFEX 参数区（`memtester_efex.bin`） | `0x00026e20`–`0x00027e20` | 4 KiB |
+| `memtester_efex.bin` | `0x00020000`–`0x00027e20` | 32,288 字节 |
 | `usb-boot_fel.bin` | `0x00020000`–`0x00024f20` | 20,256 字节 |
 
 SPL 刻意做得很小。需要更多空间的东西，包括 Linux 镜像和 OpenSBI，都由主机放进 PSRAM 或从 NOR 读取，绝不链接进 SRAM 镜像。
@@ -303,6 +305,7 @@ out-usb/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin
 out-usb/build/yuzukineko/app_sram/usb-boot/usb-boot_fel.bin
 out-usb/build/yuzukineko/app_sram/spinor-boot-rv64i/spinor-boot-rv64i_spi.bin
 out-efex/build/soc/sun252iw2/app_efex/init_psram/init_psram_efex.bin
+out-efex/build/soc/sun252iw2/app_efex/memtester/memtester_efex.bin
 ```
 
 `CROSS_COMPILE` 必须指向 ELF 工具链。glibc 和 musl Linux 工具链能编译 SyterKit 的一部分，但 C907 专用选项和裸机启动代码需要 elf-newlib。Buildroot external tree 出于同样原因，通过它的 `xuantie-riscv-toolchain` 包选择这条工具链。

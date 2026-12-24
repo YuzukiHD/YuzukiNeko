@@ -6,7 +6,7 @@ title: "YuzukiNeko Pico Development Board"
   <img width="380" alt="YuzukiNeko 3D render" src="assets/figures/yuzukineko-3d-render.webp">
 </p>
 
-YuzukiNeko is a development board based on the <strong>Allwinner F101 series SoC</strong>, in the Raspberry Pi Pico 2 × 20 pin form factor. It carries 16 MiB of PSRAM (F101S3; the 32 MiB configuration of V1.5 uses F101S4) and 16 MiB of NOR Flash with XIP (execute-in-place) support, and suits RISC-V graphics, display, audio and general-purpose I/O projects. The hardware design is released under CC0 1.0.
+YuzukiNeko is a development board based on the <strong>Allwinner F101 series SoC</strong>, in the Raspberry Pi Pico 2 × 20 pin form factor. It carries 16 MiB of PSRAM (F101S3; the 32 MiB configuration of V1.5/V1.6 uses F101S4) and 16 MiB of NOR Flash with XIP (execute-in-place) support, and suits RISC-V graphics, display, audio and general-purpose I/O projects. The hardware design is released under CC0 1.0.
 
 ## What this documentation covers
 
@@ -17,7 +17,7 @@ YuzukiNeko is a development board based on the <strong>Allwinner F101 series SoC
 | Download board design files, 3D models and enclosures | [Hardware downloads](hardware/download.md), [3D-printed enclosures](shell.md) |
 | Look up what a given pin can do | [Pinout](hardware/pinout.md), [Pin multiplexing](hardware/mux.md) |
 | Wire up UART / I²C / SPI / CAN / PWM | [Common peripheral pin groups](hardware/groups.md) |
-| Work out whether your board is V1.3 / V1.4 / V1.5 | [Errata and revision differences](hardware/errata.md) |
+| Work out whether your board is V1.3 / V1.4 / V1.5 / V1.6 | [Errata and revision differences](hardware/errata.md) |
 | Enter download mode and install xfel / rfel | [FEL download mode and tools](boot/fel.md) |
 | Flash ready-made firmware (RustSBI + Asterinas, Linux + Buildroot) | [RustSBI + Asterinas](dev/asterinas/rustsbi-asterinas.md), [Prebuilt Linux images](dev/linux/linux-prebuilt.md) |
 | Use the base board for display, Wi-Fi, CAN and audio | [YuzukiCube-M base board](baseboard.md) |

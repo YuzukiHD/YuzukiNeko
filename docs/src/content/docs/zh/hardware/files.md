@@ -8,7 +8,7 @@ YuzukiNeko 模块的硬件设计文件放在仓库 `01_Hardware/` 下，<strong>
 这一页说明目录结构。要下载文件，请用[硬件资料下载](download.md)。
 :::
 
-目录按版本分层：`V1.3/`、`V1.4/`、`V1.5/` 各一个，每个版本目录下是同一套条目。
+目录按版本分层：`V1.3/`、`V1.4/`、`V1.5/`、`V1.6/` 各一个，每个版本目录下是同一套条目。
 
 | 目录 | 内容 | 格式 |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ YuzukiNeko 模块的硬件设计文件放在仓库 `01_Hardware/` 下，<strong>
 | `04_3D/` | PCB 三维模型 | ZIP |
 | `05_BOM/` | 物料清单（V1.3、V1.4 另有交互式 BOM 网页） | XLSX / HTML |
 | `06_PickAndPlace/` | 贴片坐标 | XLSX |
-| `07_Project/` | 完整工程（V1.4、V1.5；V1.3 没有） | `.epro2` |
+| `07_Project/` | 完整工程（V1.4 及以后；V1.3 没有） | `.epro2` |
 
 文件名里带有导出日期，目录本身的说明见 [`01_Hardware/README.md`](https://github.com/YuzukiHD/YuzukiNeko/blob/main/01_Hardware/README.md)。
 

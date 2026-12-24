@@ -6,7 +6,7 @@ F101S3 和 F101S4 的 PSRAM 参数不同：S3 是 16 MiB APS128M，S4 是 32 MiB
 
 ## 为什么不用 xfel ddr
 
-`xfel ddr f101-s3` 的 FES payload 内置了一张 S3 参数表：252 MHz、类型 3、ZQ `0x007bfbfb`、16 MiB。它没有 S4 的 32 MiB W958 表，也不能按 eFuse 切换。S4 需要 252 MHz、类型 8、ZQ `0x007bfffb`、32 MiB，并且要设置 W958 的 RDQ window。
+`xfel ddr f101-s3` 的 FES payload 内置了一张 S3 参数表：252 MHz、类型 3、ZQ `0x007bfbfb`、16 MiB。它没有 S4 的 32 MiB W958 表，也不能按 eFuse 切换。S4 需要类型 8、ZQ `0x007bfffb`、32 MiB、W958 的 RDQ window，以及 `dram_tpr4` 里的 UI delay training 结果（252 MHz 下为 `0x9c099c09`）。S4 的时钟取 252 MHz。W958 颗粒直接用裸的厂商表跑 252 MHz 不稳定；UI delay training 把 PHY 窗口居中后，全容量 memtester 可以通过（V1.6 还把 VCC-PSRAM 的 C7 从 2.2 uF 增大到 10 uF，C8/C9/C10/C13 从 2.2 uF 增大到 4.7 uF，以增加去耦余量；C25 保持 1 uF）。
 
 SyterKit 的 `init_psram_efex.bin` 是一个 returning eFEX 应用：它在 FEL/SRAM 中运行，初始化 PSRAM 和 UART1，然后返回 FEL。它把参数表放在镜像里，也支持运行时覆盖，所以同一套代码可以生成 S3 和 S4 两个镜像。
 
@@ -37,6 +37,8 @@ SyterKit 的 `init_psram_efex.bin` 是一个 returning eFEX 应用：它在 FEL/
 | `dram_type` | 3 | 8 |
 | `dram_zq` | `0x007bfbfb` | `0x007bfffb` |
 | `dram_para1` | `0x00000010` (16 MiB) | `0x00000020` (32 MiB) |
+| `dram_tpr4` | 0 | `0x9c099c09`（UI delay training 结果） |
+| `dram_tpr10` | `0x011d0000` | `0x851d0000`（UI delay 已训练，跳过重扫） |
 | `dram_tpr11` | `0x00000000` | `0x00ff44ff` |
 | `dram_tpr13` | 0（允许检测） | 0（允许检测） |
 
@@ -69,6 +71,8 @@ static sunxi_psram_t psram = {
         [1] = 8U,          /* dram_type: W958 */
         [2] = 0x007bfffbU, /* dram_zq */
         [4] = 0x00000020U, /* dram_para1: 32 MiB */
+        [14] = 0x9c099c09U,/* dram_tpr4: UI delay training result */
+        [20] = 0x851d0000U,/* dram_tpr10: UI delay trained, skip rescan */
         [21] = 0x00ff44ffU,/* dram_tpr11: RDQ window */
     },
     .parameter_count = 32,
@@ -105,7 +109,8 @@ S4 镜像可以显式写入 S4 值，确认没有被旧参数污染：
 cp init_psram_efex.bin init_psram_efex_s4.bin
 python3 -I tools/efex-param.py set init_psram_efex_s4.bin \
   'psram.para[0]=252' 'psram.para[1]=8' 'psram.para[2]=0x007bfffb' \
-  'psram.para[4]=32' 'psram.para[21]=0x00ff44ff'
+  'psram.para[4]=32' 'psram.para[14]=0x9c099c09' 'psram.para[20]=0x851d0000' \
+  'psram.para[21]=0x00ff44ff'
 ```
 
 `set` 直接修改镜像里的 4 KiB 参数区，eFEX 镜像不需要更新 eGON 校验。用 `dump` 检查写入结果：
@@ -358,7 +363,8 @@ LPSRAM simple test OK.
 helper 返回 FEL 后，回读参数区确认结果：
 
 ```sh
-xfel read 0x239d0 4096 area.bin
+python3 -I tools/efex-param.py addr init_psram_efex_s3.bin
+xfel read <address> 4096 area.bin
 python3 -I tools/efex-param.py dump area.bin
 ```
 
@@ -375,9 +381,39 @@ status DONE  ret 0  entries 34/508  checksum ok
 
 `status DONE`、`psram.init_ok=1` 和正确的 `size_mb` 同时成立才算初始化成功。只看到 `simple test OK` 不够。
 
+在 S4 板卡上，同一个 helper 应报告 W958 颗粒：
+
+```text
+LPSRAM type detection done.
+ZQ value = 0x505
+LPSRAM BOOT DRIVE INFO: V0.61
+LPSRAM CLK = 252 MHz
+LPSRAM Type = W958
+LPSRAM ZQ PARAM = 0x7bfffb
+LPSRAM SIZE = 32 MB
+LPSRAM simple test OK.
+```
+
+参数 dump 中应出现 `psram.size_mb 32`（0x20）和 `psram.init_ok 1`。
+
+## 全容量 memtester
+
+`memtester` 是同一构建里的第二个 returning eFEX 应用（`soc/sun252iw2/app_efex/memtester/main.c`，在 `CONFIG_COMPONENT_MEMTESTER=y` 时构建，`rv32_efex_defconfig` 已启用）。它用同一张参数表初始化 PSRAM，在保留 Boot ROM cache 配置的前提下打开数据 cache，对实测的全部容量跑 stuck-address 加 15 种数据图样。开 cache 后完整的 32 MiB 测试要几分钟，不开耗时会长得多。
+
+```sh
+xfel write 0x20000 memtester_efex.bin
+xfel exec 0x20000
+```
+
+它的应用字段是 `app.0`（循环次数，默认 1，`0` 表示一直跑）和 `app.1`（退出码，成功为 0），所以多轮老化测试只需 `efex-param.py set memtester_efex.bin 'app.0=10'`。用 `efex-param.py addr memtester_efex.bin` 取得参数区地址后，可以用 `efex-param.py dump` 回读 `app.1`。测试结束时会打印 `memtester: PASS (0 failures)` 或 `memtester: FAILED (0x..)`。
+
+在 32 MiB W958 板卡上，全容量测试在 252 MHz 下配合 UI delay training 结果（`dram_tpr4 = 0x9c099c09`、`dram_tpr10 = 0x851d0000`）时可以全部通过。V1.6 把 VCC-PSRAM 的 C7 从 2.2 uF 增大到 10 uF，C8/C9/C10/C13 从 2.2 uF 增大到 4.7 uF，以增加去耦余量；C25 保持 1 uF。216 MHz 和 192 MHz 也能通过。这块硬件上 252 MHz 不带训练结果则不稳定。长时间运行结束后 Boot ROM 的 FEL 可能不再响应 `xfel`，给板卡重新上电即可恢复。
+
 ## 常见问题
 
 - `LPSRAM SIZE = 16 MB` 但板卡是 S4：写入了 S3 参数，重新生成 S4 镜像。
 - `LPSRAM Type = ...` 与参数表不一致：eFuse 检测覆盖了 `dram_type`；这通常是正确的。需要强制表值时把 `psram.para[23]` 设为 1。
 - `PSRAM: initialization failed`：先确认容量、ZQ 和 `tpr11` 与板卡匹配，再检查供电和焊接。
 - helper 没有返回 FEL：确认写入地址是 `0x20000`，并检查串口是否有完整输出；不要在 helper 之前执行 `xfel ddr`。
+- 252 MHz 下 memtester 失败或报数据损坏：确认 `dram_tpr4 = 0x9c099c09`、`dram_tpr10 = 0x851d0000` 以及 VCC-PSRAM 的去耦（V1.6，或把 C7 返修为 10 uF）；仍不行则退回 `psram.para[0]=216`。
+- 运行时重新做 UI delay training（`dram_tpr10 = 0x051d0000`，bit 31 清零）在部分板子上会卡在 WDQ scan；已验证的默认值用 bit 31 标记已训练，直接使用固化结果。

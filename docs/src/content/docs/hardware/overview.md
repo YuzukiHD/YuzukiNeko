@@ -8,7 +8,7 @@ title: "Board overview"
 | --- | --- |
 | SoC | F101S3 (QFN68, 7 mm × 7 mm), single-core XuanTie C907, rv32imacfdv, also supports 64-bit; has an MMU; Zephyr optionally supports machine-mode Sv32 and demand paging |
 | Cache | 32 KB I-cache + 16 KB D-cache (64-byte cache line) |
-| PSRAM | SiP 16-bit PSRAM, 16 MiB on this board; V1.5 targets the 32 MiB configuration (F101S4) |
+| PSRAM | SiP 16-bit PSRAM, 16 MiB on this board; V1.5 and later target the 32 MiB configuration (F101S4) |
 | NOR Flash | 16 MiB, XIP support; the onboard Flash is a system resource and holds the boot loader |
 | USB | USB-C, 1× USB 2.0 DRD; this port is also the FEL download port |
 | Storage card | microSD socket, SMHC0, pins `PF0`–`PF5`, card detect `PF6` |
@@ -52,4 +52,4 @@ Both Zephyr versions configure 16 MiB RAM for `yuzukineko`; 32 MiB hardware need
 
 ## Revisions
 
-The current latest is <strong>V1.5</strong>; for the differences between revisions (PD silkscreen, `R11`, PSRAM LDO), see [Errata and revision differences](errata.md).
+The current latest is <strong>V1.6</strong>; for the differences between revisions (PD silkscreen, `R11`, PSRAM LDO and VCC-DRAM decoupling), see [Errata and revision differences](errata.md).
