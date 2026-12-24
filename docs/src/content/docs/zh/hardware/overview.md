@@ -8,7 +8,7 @@ title: "板卡概览"
 | --- | --- |
 | SoC | F101S3（QFN68，7 mm × 7 mm），单核 XuanTie C907，rv32imacfdv，同时支持 64 位；带 MMU；Zephyr 可选机器态 Sv32 与按需分页 |
 | 缓存 | 32 KB I-cache + 16 KB D-cache（缓存行 64 字节） |
-| PSRAM | SiP 16 位 PSRAM，本板 16 MiB；V1.5 面向 32 MiB 配置（F101S4） |
+| PSRAM | SiP 16 位 PSRAM，本板 16 MiB；V1.5 及后续版本面向 32 MiB 配置（F101S4） |
 | NOR Flash | 16 MiB，支持 XIP；板载 Flash 是系统资源，存放启动加载器 |
 | USB | USB-C，1 路 USB 2.0 DRD；该口同时是 FEL 下载口 |
 | 存储卡 | microSD 卡座，SMHC0，引脚 `PF0`–`PF5`，卡检测 `PF6` |
@@ -52,4 +52,4 @@ title: "板卡概览"
 
 ## 版本
 
-当前最新为 <strong>V1.5</strong>，版本间的差异（PD 丝印、`R11`、PSRAM LDO）见[勘误与版本差异](errata.md)。
+当前最新为 <strong>V1.6</strong>，版本间的差异（PD 丝印、`R11`、PSRAM LDO 与 VCC-DRAM 去耦）见[勘误与版本差异](errata.md)。

@@ -26,7 +26,7 @@ YuzukiNeko 分核心板和底板两级。核心板是完整的 SoC 模块，可�
 | `FEL` 键 | NOR 芯片与 microSD 卡座之间 | 小圆按钮，旁边印有 `FEL` | 上电时按住进入 FEL 下载模式 |
 | F101 SoC | 板子中央 | QFN68 封装，7 mm × 7 mm | CPU、内存控制器和外设控制器 |
 | NOR Flash | SoC 旁边 | 黑色封装，旁边印有 `NOR` | 16 MiB SPI NOR，保存启动加载器和系统 |
-| PSRAM | 与 SoC 同封装（SiP） | 板面不可见 | 16 MiB 运行内存，部分 V1.5 为 32 MiB |
+| PSRAM | 与 SoC 同封装（SiP） | 板面不可见 | 16 MiB 运行内存，部分 V1.5/V1.6 为 32 MiB |
 | microSD 卡座 | 板子另一端 | 金属卡座，旁边印有 `CARD` | microSD 卡接口，可选 |
 | 2×20 排针 | 板子两侧 | 每侧 20 个引脚 | 引出 GPIO、3.3 V、5 V 和 GND |
 | GPIO | 排针上的信号脚 | 丝印为 `PDx`、`PBx`、`PEx` | 3.3 V 逻辑输入或输出 |
@@ -54,13 +54,14 @@ YuzukiNeko 分核心板和底板两级。核心板是完整的 SoC 模块，可�
 
 ## 版本识别
 
-在板子边缘找 `V1.3`、`V1.4` 或 `V1.5` 丝印。版本差异主要影响排针丝印和 microSD 检测，不影响 USB 供电和 FEL 烧录。
+在板子边缘找 `V1.3`、`V1.4`、`V1.5` 或 `V1.6` 丝印。版本差异主要影响排针丝印和 microSD 检测，不影响 USB 供电和 FEL 烧录。
 
 | 版本 | 主要差异 | 对接线和烧录的影响 |
 | --- | --- | --- |
 | V1.3 | `PD10` 起的丝印比实际 GPIO 小 2；`R11` 为 10 kΩ | 使用排针前需按勘误换算；microSD 检测可能不稳定；USB 烧录不受影响 |
 | V1.4 | PD 丝印已修正；`R11` 仍为 10 kΩ | microSD 检测可能不稳定 |
 | V1.5 | PD 丝印已修正；`R11` 改为 1 kΩ；增加 PSRAM 专用 LDO | microSD 检测改善；部分版本为 32 MiB PSRAM |
+| V1.6 | VCC-PSRAM 的 C7 由 2.2 µF 增大到 10 µF；C8/C9/C10/C13 增大到 4.7 µF | 252 MHz 32 MiB PSRAM 稳定运行 |
 
 按版本换算引脚见[勘误与版本差异](../hardware/errata.md)。
 

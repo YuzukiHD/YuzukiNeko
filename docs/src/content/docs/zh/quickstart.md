@@ -27,6 +27,7 @@ title: "快速开始"
 | --- | --- |
 | V1.3 | PD 脚丝印错误（`PD10` 起比真实 GPIO 少 2），<strong>按[勘误表](hardware/errata.md)换算</strong>；microSD 检测下拉偏大 |
 | V1.4 | 丝印已更正；microSD 检测下拉 `R11` 仍是 10 kΩ，换成 1 kΩ 即可 |
+| V1.6 | VCC-PSRAM 的 C7 由 2.2 µF 增大到 10 µF（C8/C9/C10/C13 增大到 4.7 µF），稳定运行 252 MHz 32 MiB PSRAM |
 | V1.5 | 增加 PSRAM 专用 LDO，支持 32 MiB PSRAM；`R11` 已改为 1 kΩ |
 
 详见[勘误与版本差异](hardware/errata.md)。

@@ -27,6 +27,7 @@ The silkscreen and the PCB carry the revision number. Pin labels and some compon
 | --- | --- |
 | V1.3 | PD pin silkscreen is wrong (from `PD10` onwards each label is 2 lower than the real GPIO), so <strong>convert using the [errata table](hardware/errata.md)</strong>; the microSD detect pull-down is too large |
 | V1.4 | Silkscreen corrected; the microSD detect pull-down `R11` is still 10 kΩ, change it to 1 kΩ |
+| V1.6 | VCC-PSRAM C7 increased from 2.2 µF to 10 µF (C8/C9/C10/C13 to 4.7 µF) for stable 252 MHz 32 MiB PSRAM |
 | V1.5 | Added a dedicated PSRAM LDO, enabling 32 MiB PSRAM; `R11` is already 1 kΩ |
 
 See [Errata and revision differences](hardware/errata.md) for details.

@@ -6,7 +6,7 @@ F101S3 and F101S4 use different PSRAM parameters: S3 is a 16 MiB APS128M, S4 is 
 
 ## Why not xfel ddr
 
-The FES payload of `xfel ddr f101-s3` has one S3 table built in: 252 MHz, type 3, ZQ `0x007bfbfb`, 16 MiB. It has no 32 MiB W958 table and cannot switch on the eFuse. S4 needs 252 MHz, type 8, ZQ `0x007bfffb`, 32 MiB, and the W958 RDQ window.
+The FES payload of `xfel ddr f101-s3` has one S3 table built in: 252 MHz, type 3, ZQ `0x007bfbfb`, 16 MiB. It has no 32 MiB W958 table and cannot switch on the eFuse. S4 needs type 8, ZQ `0x007bfffb`, 32 MiB, the W958 RDQ window, and the UI delay training result in `dram_tpr4` (`0x9c099c09` at 252 MHz). Its clock is 252 MHz. The W958 part is not stable at 252 MHz with the bare vendor table; full-capacity memtester passes once UI delay training centers the PHY window (V1.6 additionally raises C7 on VCC-PSRAM from 2.2 uF to 10 uF and C8/C9/C10/C13 from 2.2 uF to 4.7 uF for decoupling margin; C25 stays 1 uF).
 
 SyterKit's `init_psram_efex.bin` is a returning eFEX application: it runs in FEL/SRAM, initializes PSRAM and UART1, then returns to FEL. Its parameter table is part of the image, and it can also be overridden at run time, so one source tree can produce separate S3 and S4 images.
 
@@ -37,6 +37,8 @@ The driver reads the chip type from eFuse by default, overwrites `dram_type`, an
 | `dram_type` | 3 | 8 |
 | `dram_zq` | `0x007bfbfb` | `0x007bfffb` |
 | `dram_para1` | `0x00000010` (16 MiB) | `0x00000020` (32 MiB) |
+| `dram_tpr4` | 0 | `0x9c099c09` (UI delay training result) |
+| `dram_tpr10` | `0x011d0000` | `0x851d0000` (UI delay trained, skip rescan) |
 | `dram_tpr11` | `0x00000000` | `0x00ff44ff` |
 | `dram_tpr13` | 0 (detection enabled) | 0 (detection enabled) |
 
@@ -69,6 +71,8 @@ static sunxi_psram_t psram = {
         [1] = 8U,          /* dram_type: W958 */
         [2] = 0x007bfffbU, /* dram_zq */
         [4] = 0x00000020U, /* dram_para1: 32 MiB */
+        [14] = 0x9c099c09U,/* dram_tpr4: UI delay training result */
+        [20] = 0x851d0000U,/* dram_tpr10: UI delay trained, skip rescan */
         [21] = 0x00ff44ffU,/* dram_tpr11: RDQ window */
     },
     .parameter_count = 32,
@@ -105,7 +109,8 @@ The S4 image can be written explicitly to confirm it carries no stale parameters
 cp init_psram_efex.bin init_psram_efex_s4.bin
 python3 -I tools/efex-param.py set init_psram_efex_s4.bin \
   'psram.para[0]=252' 'psram.para[1]=8' 'psram.para[2]=0x007bfffb' \
-  'psram.para[4]=32' 'psram.para[21]=0x00ff44ff'
+  'psram.para[4]=32' 'psram.para[14]=0x9c099c09' 'psram.para[20]=0x851d0000' \
+  'psram.para[21]=0x00ff44ff'
 ```
 
 `set` edits the 4 KiB parameter area inside the image; the eGON checksum does not need updating. Check the result with `dump`:
@@ -358,7 +363,8 @@ LPSRAM simple test OK.
 After the helper returns to FEL, read the parameter area back to confirm the result:
 
 ```sh
-xfel read 0x239d0 4096 area.bin
+python3 -I tools/efex-param.py addr init_psram_efex_s3.bin
+xfel read <address> 4096 area.bin
 python3 -I tools/efex-param.py dump area.bin
 ```
 
@@ -375,9 +381,39 @@ status DONE  ret 0  entries 34/508  checksum ok
 
 Initialization is only proven when `status DONE`, `psram.init_ok=1` and the expected `size_mb` all hold; `simple test OK` alone is not enough.
 
+On an S4 board the same helper should report the W958 part:
+
+```text
+LPSRAM type detection done.
+ZQ value = 0x505
+LPSRAM BOOT DRIVE INFO: V0.61
+LPSRAM CLK = 252 MHz
+LPSRAM Type = W958
+LPSRAM ZQ PARAM = 0x7bfffb
+LPSRAM SIZE = 32 MB
+LPSRAM simple test OK.
+```
+
+and the parameter dump should contain `psram.size_mb 32` (0x20) and `psram.init_ok 1`.
+
+## Full-capacity memtester
+
+`memtester` is a second returning eFEX application in the same build (`soc/sun252iw2/app_efex/memtester/main.c`, built when `CONFIG_COMPONENT_MEMTESTER=y`, which `rv32_efex_defconfig` enables). It initializes the PSRAM with the same parameter table, enables the data cache while keeping the Boot ROM cache configuration, and runs the stuck-address test plus 15 data patterns over the entire detected capacity. With the cache enabled a full 32 MiB pass takes several minutes; without it the same test takes far longer.
+
+```sh
+xfel write 0x20000 memtester_efex.bin
+xfel exec 0x20000
+```
+
+Its application fields are `app.0` (number of loops, default 1, `0` runs forever) and `app.1` (exit code, 0 on success), so a multi-loop soak test is one `efex-param.py set memtester_efex.bin 'app.0=10'` away. Read `app.1` back with `efex-param.py dump` using the address from `efex-param.py addr memtester_efex.bin`. The run ends with `memtester: PASS (0 failures)` or `memtester: FAILED (0x..)`.
+
+On the 32 MiB W958 board the full-capacity run passes at 252 MHz with the UI delay training result (`dram_tpr4 = 0x9c099c09`, `dram_tpr10 = 0x851d0000`). V1.6 raises C7 on VCC-PSRAM from 2.2 uF to 10 uF and C8/C9/C10/C13 from 2.2 uF to 4.7 uF for additional decoupling margin; C25 stays 1 uF. 216 MHz and 192 MHz also pass. 252 MHz without the training result is not stable on this hardware. After a long run the Boot ROM FEL may not answer `xfel` until the board is power-cycled.
+
 ## Troubleshooting
 
 - `LPSRAM SIZE = 16 MB` on an S4 board: an S3 image was written; regenerate the S4 image.
 - `LPSRAM Type = ...` differs from the table: eFuse detection overwrote `dram_type`; that is usually correct. Set `psram.para[23]` to 1 to force the table value.
 - `PSRAM: initialization failed`: confirm capacity, ZQ and `tpr11` match the board, then check power and soldering.
 - The helper does not return to FEL: confirm it was written to `0x20000` and has complete serial output; do not run `xfel ddr` before it.
+- Memtester fails or reports corrupted data at 252 MHz: confirm `dram_tpr4 = 0x9c099c09`, `dram_tpr10 = 0x851d0000` and the VCC-PSRAM decoupling (V1.6, or C7 reworked to 10 uF); fall back to `psram.para[0]=216` if needed.
+- Runtime UI delay rescan (`dram_tpr10 = 0x051d0000`, bit 31 clear) can stall in the WDQ scan on some boards; the validated default keeps the trained result with bit 31 set.

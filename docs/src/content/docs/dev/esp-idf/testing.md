@@ -34,7 +34,7 @@ The driver set uses a test project with `MINIMAL_BUILD` enabled; `main` lists th
 - `hello_world` starts at `0x40000000`, prints the chip information, the 16 MiB NOR and about 16,306 KiB of heap, and returns to FEL after `esp_restart()`.
 - The Wi-Fi test application initializes the AIC8800, downloads firmware and scans 11 APs. The log contains `wifi open ok`, `aic_wifi_init ok` and `found 11 APs`.
 - The SyterKit helper runs first after every entry into FEL (`write 0x20000` + `exec 0x20000`); the serial port reports `LPSRAM Type = APS128M`, `SIZE = 16 MB` and `simple test OK`, then the helper returns to FEL. Only then do `write 0x40000000` + `exec 0x40000000` run. `xfel ddr f101-s3` is not used.
-- The 16 MiB F101S3 uses the S3 image: 252 MHz, APS128M, ZQ `0x007bfbfb`; the readback reports `psram.size_mb=16` and `init_ok=1`. S4 uses the W958 image: 252 MHz, W958, ZQ `0x007bfffb`, 32 MiB, `tpr11=0x00ff44ff`.
+- The 16 MiB F101S3 uses the S3 image: 252 MHz, APS128M, ZQ `0x007bfbfb`; the readback reports `psram.size_mb=16` and `init_ok=1`. S4 uses the W958 image: 252 MHz with the UI delay training result (`dram_tpr4=0x9c099c09`), W958, ZQ `0x007bfffb`, 32 MiB, `tpr11=0x00ff44ff`.
 - The ESP-IDF `CONFIG_ESP_F101_PSRAM_MB=32` configuration cross-compiles, and the generated linker script has a 32 MiB RAM length.
 
 ## Known limits

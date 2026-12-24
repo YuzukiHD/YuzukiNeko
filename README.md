@@ -14,7 +14,7 @@ This compact development board is based on the **F101 Series SoC**. It follows t
 ## Documentation and downloads
 
 - Documentation site: <https://yuzukihd.github.io/YuzukiNeko/>
-- Hardware design files: [`01_Hardware/`](https://github.com/YuzukiHD/YuzukiNeko/tree/main/01_Hardware) for the core board (V1.3, V1.4, V1.5), [`04_BaseBoard/`](https://github.com/YuzukiHD/YuzukiNeko/tree/main/04_BaseBoard) for the YuzukiCube-M base board
+- Hardware design files: [`01_Hardware/`](https://github.com/YuzukiHD/YuzukiNeko/tree/main/01_Hardware) for the core board (V1.3, V1.4, V1.5, V1.6), [`04_BaseBoard/`](https://github.com/YuzukiHD/YuzukiNeko/tree/main/04_BaseBoard) for the YuzukiCube-M base board
 - Enclosures: core board [`03_Shell_3D/YuzukiNeko_case.3mf`](https://github.com/YuzukiHD/YuzukiNeko/blob/main/03_Shell_3D/YuzukiNeko_case.3mf); base board [`04_BaseBoard/V1.0/04_3D/3DShell_PCB2.zip`](https://github.com/YuzukiHD/YuzukiNeko/blob/main/04_BaseBoard/V1.0/04_3D/3DShell_PCB2.zip)
 - Prebuilt firmware: [`02_Firmware/`](https://github.com/YuzukiHD/YuzukiNeko/tree/main/02_Firmware)
 
@@ -63,7 +63,7 @@ F101S3 has no `PD10` or `PD11`. On the V1.3 PCB, the PD silkscreen was numbered 
 
 The microSD card-detect (CD) signal is `PF6`, pulled down by `R11`. On V1.4 and earlier boards `R11` is **10 kΩ**. That value is too high for the pin to settle reliably below the logic-low threshold, so card insertion may not be detected. Until the hardware is changed, configure `PF6`'s **output drive strength to its lowest setting** in pinctrl. V1.5 changes `R11` to **1 kΩ**, which resolves the problem.
 
-> **Which revision do I need?** If you only need the F101S3 with 16 MiB PSRAM, V1.4 is enough: replace `R11` with 1 kΩ and the card-detect problem is gone. V1.5 exists specifically for the 32 MiB PSRAM configuration, which requires the additional PSRAM LDO rail.
+> **Which revision do I need?** If you only need the F101S3 with 16 MiB PSRAM, V1.4 is enough: replace `R11` with 1 kΩ and the card-detect problem is gone. V1.5 exists specifically for the 32 MiB PSRAM configuration, which requires the additional PSRAM LDO rail. V1.6 increases C7 on VCC-PSRAM from 2.2 µF to 10 µF (and C8/C9/C10/C13 from 2.2 µF to 4.7 µF) for stable 252 MHz operation; on V1.5, use the current firmware defaults (and rework C7 to 10 µF if needed), or fall back to 216 MHz.
 
 | Header row | Left: V1.3 silkscreen | Left: actual SoC GPIO / V1.4 silkscreen | Right: V1.3 silkscreen | Right: actual SoC GPIO / V1.4 silkscreen |
 | ---: | --- | --- | --- | --- |
@@ -174,6 +174,7 @@ This table is not a list of default board connections. It provides complete, typ
 
 | Revision | Changes |
 | --- | --- |
+| V1.6 | Increased VCC-PSRAM decoupling capacitor C7 from 2.2 µF to 10 µF, and C8/C9/C10/C13 from 2.2 µF to 4.7 µF, for stable 252 MHz operation; C25 remains 1 µF. PCB layout is unchanged from V1.5; the project, Gerber, 3D model, BOM and pick-and-place files are refreshed 2026-12-24 exports. |
 | V1.5 | Added a dedicated PSRAM LDO rail, which enables the 32 MiB PSRAM configuration; this revision targets the 32 MiB build. microSD CD pull-down `R11` changed from 10 kΩ to 1 kΩ on `PF6` (see the V1.4-and-earlier errata above). |
 | V1.4 | Corrected the PD silkscreen numbering; see the V1.3 errata table. For 16 MiB builds, V1.4 with `R11` changed to 1 kΩ is sufficient. |
 | V1.3 | Initial release. |
