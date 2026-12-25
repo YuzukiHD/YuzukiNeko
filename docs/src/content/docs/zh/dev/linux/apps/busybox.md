@@ -14,7 +14,9 @@ flowchart TB
     T --> G["ttyS1 上的 getty"]
 ```
 
-## 这里的 BusyBox
+## 概览与 Applet
+
+### 这里的 BusyBox
 
 | 项目 | 值 |
 | --- | --- |
@@ -34,7 +36,7 @@ BusyBox v1.38.0 (2026-09-08 13:40:57 UTC) multi-call binary.
 
 日期是构建时间，重新构建镜像后会变。第一行是同时检查版本和二进制能否运行的最快办法。
 
-## 调用 applet
+### 调用 applet
 
 BusyBox 看自己是怎么被调用的。名为 `ls` 的符号链接会让同一个二进制运行 `ls` applet，`busybox ls` 则是显式写法：
 
@@ -93,7 +95,7 @@ ls /tmp/bb | head
 
 不带 `-s` 的 `--install` 创建硬链接。在只读文件系统上，或者链接已存在而文件系统拒绝替换时，`--install` 会为每个 applet 报一次错。如果链接本来就在，这些错误无害。
 
-### 安装路径
+#### 安装路径
 
 出厂镜像按 `--list-full` 的路径安装。下面的数字是链接数，不是 applet 数：有三个 applet 名字在这四个目录里没有链接（见下）。
 
@@ -107,7 +109,7 @@ ls /tmp/bb | head
 
 284 个 applet 减去这四个目录里的 281 个链接，剩下三个名字。其中两个另有入口：`init` 用 `busybox init` 运行，因为 `/sbin/init` 这个路径是板级脚本。`linuxrc` 在 `/linuxrc` 有自己的链接。只有 `ubirename` 哪里都没有链接，因为 MTD 工具安装了自己的 `ubi*` 工具。用 `busybox ubirename` 运行它。
 
-## applet 列表
+### applet 列表
 
 下面是出厂镜像里编入的完整集合，按用途分组。名字与 `busybox --list` 打印的完全一致。
 
@@ -128,11 +130,13 @@ ls /tmp/bb | head
 
 网络 applet 存在但没用：内核没有 `CONFIG_NET`，它们发起的 socket 调用在任何数据包离开板子之前就失败了。哪些能用见[常用命令](linux-commands.md)。
 
-## ash：shell
+## Shell 与启动初始化
+
+### ash：shell
 
 `/bin/sh` 和 `/bin/ash` 是同一个 applet。它是一个带有一组 bash 兼容扩展的 POSIX shell，不是 bash。镜像里没有 bash。
 
-### 内建命令
+#### 内建命令
 
 `help` 编进去了，它会列出内建命令：
 
@@ -147,7 +151,7 @@ Built-in commands:
 
 其余的命令，包括 `ls`、`grep`、`sed`、`awk` 和 `vi`，都是作为独立进程启动的 applet。
 
-### 与 bash 的语法差异
+#### 与 bash 的语法差异
 
 | 特性 | 这个 ash | 说明 |
 | --- | --- | --- |
@@ -172,7 +176,7 @@ Built-in commands:
 
 作业控制编进去了：在交互式 shell 里 `jobs`、`fg`、`bg` 和 `kill` 可用。脚本里没有作业可控制，后台进程就是脱离运行。必须在控制台会话结束后继续跑的长命令用 `nohup` 或 `setsid`。
 
-### 算术
+#### 算术
 
 `$((...))` 是 64 位的，支持常用运算符，包括 `**` 和进制前缀：
 
@@ -184,11 +188,11 @@ echo $(( (3 + 4) * 5 ))
 
 第一行打印 `1024`，第二行 `256`，第三行 `35`。`let` 是内建命令，接受同样的表达式。没有浮点。需要时用 `awk` 或 `bc`。
 
-## init 和启动脚本
+### init 和启动脚本
 
 PID 1 是 `/sbin/init`，一个 shell 脚本（见下一节）。它准备好 overlay 根之后 `exec` `/bin/busybox init`，从那时起 BusyBox init applet 就是 PID 1。它读 `/etc/inittab` 并启动服务。
 
-### inittab
+#### inittab
 
 出厂的 `/etc/inittab` 用 BusyBox 的格式 `<id>:<runlevels>:<action>:<process>`。runlevel 被忽略。开机时有用的条目是：
 
@@ -213,7 +217,7 @@ ttyS1::respawn:/sbin/getty -L  ttyS1 115200 vt100 # GENERIC_SERIAL
 
 空的 `id` 表示 `/dev/console`。`ttyS1` 表示进程以该 tty 作为 stdin、stdout 和 stderr。登录提示是 `ttyS1` 上的 `getty -L`，115200。`-L` 设置 CLOCAL，让 getty 不等载波检测。root 账户密码为空。
 
-### rcS 和 rcK
+#### rcS 和 rcK
 
 `/etc/init.d/rcS` 按字典序运行每个 `S??*` 脚本。如果名字以 `.sh` 结尾，就在子 shell 里 source，`$1` 设为 `start`。否则执行 `"$i" start`。`/etc/init.d/rcK` 以相反顺序跑同一个列表，参数是 `stop`。
 
@@ -237,7 +241,7 @@ run-parts --test /etc/init.d
 
 `--test` 只列出脚本不运行。不带 `--test` 时，`run-parts DIR` 按字典序不带参数运行每个脚本。所以它不适合这里的启动脚本：这些脚本期望 `$1` 是 `start` 或 `stop`。自己的服务用一个单独的目录，里面的脚本要能在无参数时运行。
 
-### start-stop-daemon
+#### start-stop-daemon
 
 需要后台运行的守护进程用 `start-stop-daemon`。`S01syslogd` 是这个模式的完整例子：
 
@@ -249,7 +253,7 @@ start-stop-daemon --start --background --make-pidfile \
 
 `--start` 只在没有匹配进程时启动。`--background` 让它脱离，`--make-pidfile` 把 PID 写进 `--pidfile`，因为 BusyBox syslogd 自己不写，`--` 之后的参数都传给守护进程。`-n` 让 syslogd 从守护进程的角度保持前台运行，PID 文件才有意义。停止路径用 `--stop`，然后用 `--test` 轮询到进程消失。
 
-### 开机服务
+#### 开机服务
 
 | 守护进程 | 参数 | 输出 / 状态 |
 | --- | --- | --- |
@@ -264,7 +268,7 @@ start-stop-daemon --start --background --make-pidfile \
 
 `/var/lib/seedrng` 和 `/var` 的其余部分都在可写的 JFFS2 overlay 上，所以种子能跨重启保留，直到 overlay 被擦掉。overlay 只有 1 MiB。任何往那里写的东西都会占用它。
 
-### 添加服务
+#### 添加服务
 
 在 `/etc/init.d` 里创建名为 `S<数字><名字>` 的脚本，加可执行位，提供 `start`、`stop` 和 `restart` 动作。数字决定顺序。这个模板用 `start-stop-daemon` 跑一个前台程序：
 
@@ -298,7 +302,7 @@ esac
 
 现在用 `/etc/init.d/S99mydaemon start` 运行它。下一次开机会自动启动。在 `/etc/init.d` 里新建的文件落在 JFFS2 upper 上，能跨重启保留，但刷完整镜像就没了。要永久保留，把同一个文件放进 `buildroot-external-yuzukihd/board/yuzukihd/yuzukineko/overlay/etc/init.d/` 再重新构建。
 
-### cron
+#### cron
 
 `crond` 已经在跑。`crontab -e` 打开 `/etc/profile` 里设置的编辑器，也就是 `/bin/vi`。`crontab -l` 列出当前表。格式是通常的五个字段：
 
@@ -309,7 +313,7 @@ esac
 
 保存后 crond 会在一分钟内读入。任务必须自己写输出：这个内核上 `logger` 和 syslogd 用不了，所以重定向到文件。`/tmp` 是 tmpfs，重启就没了。需要保留的文件放 `/root` 或 `/var`。crontab 文件在 `/etc/cron/crontabs` 下。手动启动 `crond` 时用 `crond -c DIR` 换目录。
 
-## 板子的 /sbin/init
+### 板子的 /sbin/init
 
 内核把只读的 SquashFS 挂成 `/`，然后执行 `/sbin/init`。这个文件不是 BusyBox applet，而是下面这个脚本：它构建一个 overlayfs，下层是 SquashFS，上层是 JFFS2 分区，把根切过去，然后才启动 BusyBox init。
 
@@ -390,7 +394,9 @@ exec /bin/busybox init
 
 脚本依赖 `pivot_root`（BusyBox 片段打开了 `CONFIG_PIVOT_ROOT`）和 mtd-utils 的 `flash_erase`。旧根一直挂在 `/oldroot`。没有东西卸载它，这也是 overlay 下层始终有效的原因。
 
-## vi
+## 常用内置工具
+
+### vi
 
 编辑器是 BusyBox 的 vi applet。它很小，但够在板子上改脚本和配置。
 
@@ -441,7 +447,7 @@ These features are available:
 
 `/etc` 下的文件可写，因为根是 overlayfs。改动存在 JFFS2 upper 里，能跨重启。刷完整镜像就没了。
 
-## microcom
+### microcom
 
 `microcom` 在 stdin/stdout 和 tty 之间拷贝字节。它是从板子本身跟串口设备或 USB ACM gadget 对话的办法。
 
@@ -471,9 +477,9 @@ microcom -s 115200 -t 5000 /dev/ttyGS0
 - 默认 Ctrl-X 退出 microcom。如果远端设备需要字面的 Ctrl-X，用 `-X` 启动；这时只能从另一个会话杀掉进程才能退出。
 - `/dev/ttyS1` 是控制台，getty 占着它。在上面跑 microcom 会和登录提示打架。用 USB gadget 起来之后的 `/dev/ttyGS0`，或者先停掉 getty。
 
-## hexdump 和 md5sum
+### hexdump 和 md5sum
 
-### hexdump
+#### hexdump
 
 `hexdump` 是通用的字节查看器。`-C` 给规范的十六进制加 ASCII 形式，`-n` 限制长度，`-s` 跳过字节：
 
@@ -514,7 +520,7 @@ hexdump -C -s 0x1000 -n 64 /dev/mtdblock4
 
 读 MTD 块设备是安全的。擦除或写入不是。见[常用命令](linux-commands.md)。
 
-### md5sum
+#### md5sum
 
 `md5sum` 打印或校验 MD5 摘要：
 

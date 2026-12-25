@@ -13,7 +13,9 @@ A few points in the source that relate to the Zephyr interfaces:
 * Only STA mode is wired up. There is code for AP, P2P and RF test in the source, but it is not attached to Zephyr's Wi-Fi management interface and applications cannot use it.
 * The management interface accepts only open networks and WPA2-PSK. `AIC8800_WPA3` only compiles the SAE handshake; an SAE in a connect request is rejected by the driver.
 
-## 4.5 network and optional WPA3 changes
+## Architecture, firmware, and configuration
+
+### 4.5 network and optional WPA3 changes
 
 The 4.5 Ethernet-capability callback accepts the network interface. Optional `CONFIG_AIC8800_WPA3` uses the TF-PSA-Crypto SAE backend, explicit curve configuration and a random callback for EC multiplication; secp192r1 is rejected. WPA3-enabled scan builds pass. Older tables/logs below describe their original configuration.
 
@@ -21,7 +23,7 @@ The 4.5 Ethernet-capability callback accepts the network interface. Optional `CO
 
 The driver also provides Wi-Fi Direct GO control for [Miracast](../apps/miracast.md). This owns the radio and cannot run alongside the normal STA/DLNA connection.
 
-## Architecture
+### Architecture
 
 ```mermaid
 flowchart TB
@@ -56,7 +58,7 @@ The source is divided into a few pieces by responsibility, kept separate from th
 | `iw/` | Vendor `iw` command implementation. Not compiled into the Zephyr module (it is not in `CMakeLists.txt`), so there is no `iw` command |
 | `dts/bindings/wifi/aicsemi,aic8800.yaml` | Devicetree binding |
 
-## Data flow
+### Data flow
 
 ```mermaid
 flowchart LR
@@ -86,17 +88,17 @@ flowchart LR
 * Receive: the chip signals with the SDIO card interrupt (DAT1), the receive task reads the data out, and `aicz_zif_rx` copies it into a `net_pkt` and hands it to the network stack. The interrupt is one-shot and is re-enabled by the receive task after the data is read.
 * Link state: once connected, `aicz_link_event(CONNECTED)` brings the carrier up and starts DHCPv4; on disconnect it drops the carrier, stops DHCP, and sends `NET_EVENT_WIFI_DISCONNECT_RESULT`.
 
-## Bus and firmware loading
+### Bus and firmware loading
 
 This section covers the bus wiring and the chip's boot process; the Bluetooth page does not repeat it.
 
-### SDIO bus
+#### SDIO bus
 
 The chip sits under the SD host controller `smhc2` as its child node (called `aic8800` in the devicetree). Zephyr's `sd` subsystem (`SD_STACK`, `SDIO_STACK`) enumerates this "card", and the driver then accesses the chip through the SDIO function. In the log, `sdio card up: 2 functions` means two functions were enumerated; the driver's register reads and writes and its data ports (firmware download, command messages, network packet TX/RX) use function 1.
 
 The block size is 512 bytes; DMA requires buffers to be aligned to the 64-byte cache line, and the driver's internal TX/RX buffers are already aligned to it. The SDIO card interrupt travels on the DAT1 line (the SDHC's `SDHC_INT_SDIO`), so `wakeup-gpios` can be left unwired in the devicetree; it is only configured as an input. See [SDHC host controller](../drivers/sdhc.md) for the host controller itself.
 
-### Boot sequence
+#### Boot sequence
 
 The chip is not initialized when the system boots, but the first time an application uses it: the first `NET_REQUEST_WIFI_SCAN` or `NET_REQUEST_WIFI_CONNECT` calls `aicz_wifi_start()` and enters `aic_wifi_init()`. Bluetooth's `bt_enable()` calls the same function too, and it starts only once.
 
@@ -107,7 +109,7 @@ The chip is not initialized when the system boots, but the first time an applica
 5. Downloads the firmware into the chip's RAM, then sends the "start app" command; the chip begins running the FullMAC firmware.
 6. Waits for the chip to be ready, reads out the MAC address, creates the `fhost` tasks and starts the wpa_supplicant task; the interface is now usable.
 
-### Where the firmware lives
+#### Where the firmware lives
 
 The firmware is C header files under `host/drv/fw/` containing byte arrays, one set per chip model (main firmware, patch, patch table, calibration data, RF test firmware). The source of the whole directory is about 7.8 MB of hexadecimal text and is linked into the image when compiled. Therefore:
 
@@ -117,7 +119,7 @@ The firmware is C header files under `host/drv/fw/` containing byte arrays, one 
 
 The Bluetooth firmware, patch and configuration are downloaded together over SDIO in the same boot (the Bluetooth download code is compiled only with `CONFIG_AIC8800_BT`); the Wi-Fi firmware is the main body.
 
-### Chip identification
+#### Chip identification
 
 Chip identification is visible in the log and is the part that can be confirmed on the board. A successful boot logs:
 
@@ -134,7 +136,7 @@ aic8800: Start app: 00120000
 
 `sdio card up: 2 functions` means the SDIO enumeration succeeded; `chip_id=c3, chip_sub_id=2` is the chip's own identification; the firmware is downloaded to the chip RAM at address `@ = 120000` as a 336848-byte main firmware; `rd_version_val` is the version read back after the firmware comes up; after `Start app` the chip starts working.
 
-## Devicetree
+### Devicetree
 
 | File | Purpose |
 | --- | --- |
@@ -142,7 +144,7 @@ aic8800: Start app: 00120000
 | `dts/riscv/allwinner/sun252i_f101.dtsi` | SoC devicetree: the `smhc2` controller, `disabled` by default |
 | `boards/yuzukihd/yuzukineko/yuzukineko.dts` | Board devicetree: the `smhc2` pins, 4-bit bus, and the `aic8800` child node |
 
-### Board devicetree: yuzukineko.dts
+#### Board devicetree: yuzukineko.dts
 
 ```c
 &pio {
@@ -192,7 +194,7 @@ aic8800: Start app: 00120000
 
 This page's demo does not use Bluetooth, and `bt-reset-gpios` is unused when `CONFIG_AIC8800_BT` is not enabled. `wakeup-gpios` is not wired on the `yuzukineko`, so there is no such line in the board devicetree.
 
-### Binding: aicsemi,aic8800.yaml
+#### Binding: aicsemi,aic8800.yaml
 
 ```yaml
 # Copyright (c) 2026 Yuzuki Tsuru
@@ -244,7 +246,7 @@ properties:
 
 The binding also includes `base.yaml`. The node must be enabled and must be a child of the SD host controller; with `CONFIG_AIC8800` enabled and no such node in the devicetree, the build reports `CONFIG_AIC8800 needs an enabled node compatible with "aicsemi,aic8800"`.
 
-## Kconfig
+### Kconfig
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -741,11 +743,13 @@ static int demo_disconnect(struct net_if *iface)
 | Zephyr's `wifi` shell command | Not enabled in the demo |
 | Bluetooth | See [AIC8800 BT](aic8800-bt.md) |
 
-## Complete demo program
+## Complete demo and logs
+
+### Complete demo program
 
 The demo code is in `examples/aic8800_wifi_api` and contains three files. `CMakeLists.txt` points CMake at the AIC8800 module with `ZEPHYR_EXTRA_MODULES` (it is not in the default module list).
 
-### CMakeLists.txt
+#### CMakeLists.txt
 
 ```cmake
 cmake_minimum_required(VERSION 3.20.0)
@@ -759,7 +763,7 @@ project(aic8800_wifi_api)
 target_sources(app PRIVATE src/main.c)
 ```
 
-### prj.conf
+#### prj.conf
 
 ```ini
 # AIC8800 driver: Kconfig selects SDHC, the SDIO stack, the network stack and the Wi-Fi management interface
@@ -810,7 +814,7 @@ CONFIG_VDEC=n
 CONFIG_TEST_RANDOM_GENERATOR=y
 ```
 
-### src/main.c
+#### src/main.c
 
 ```c
 /*
@@ -1103,7 +1107,7 @@ int main(void)
 }
 ```
 
-### Build and run
+#### Build and run
 
 ```sh
 . ~/f101-zephyr/env.sh
@@ -1115,7 +1119,7 @@ west build -b yuzukineko -d build/aic8800-wifi examples/aic8800_wifi_api
 
 For how to download and run, see [Build and run](../zephyr-build-run.md). The `smhc2` pins are shared with I2S0 and the USB host's VBUS switch, so do not use those peripherals at the same time as this program.
 
-### First SDIO command fails after power-up
+#### First SDIO command fails after power-up
 
 In one boot before the change (the board was powered off for 1 second and then powered on, and the previous program was cut off while still running), the chip's SDIO had already enumerated successfully (`sdio card up: 2 functions`), but the first command write after `chipid 3` returned `-22`, and reading the chip register timed out 5 seconds later; the firmware was not downloaded and the scan returned `-EIO`:
 
@@ -1136,7 +1140,7 @@ Two things were done in the driver:
 
 If a boot failure is seen again, check the log for `sdio card up`, `sdio write retry` and `Start app`, and power-cycle the board.
 
-## Complete log on the board
+### Complete log on the board
 
 The complete serial log of the program follows, starting from the Zephyr boot banner: first the chip boot (power-up, SDIO enumeration, chip identification, firmware download), then two scans, the parameter checks, and the connect to and disconnect from a network that does not exist.
 

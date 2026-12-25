@@ -21,7 +21,9 @@ The running speed is decided by the sound: each time the emulator finishes a fra
 
 Before you start, first complete [Setting up the development environment](../zephyr-setup-env.md) and [Getting the Zephyr source](../zephyr-get-source.md).
 
-## Preparation
+## Getting started
+
+### Preparation
 
 Prepare a TF card and a `.nes` game file. You must supply the ROM yourself; the repository contains no game files. Use a ROM you are entitled to use, such as a backup of a cartridge you own or a homebrew game whose author allows distribution.
 
@@ -39,7 +41,7 @@ What the core requires of the ROM:
 | Mapper | 0 1 2 3 4 5 7 9 10 11 15 16 18 19 20 21 22 23 24 30 31 32 33 34 40 41 42 46 50 64 65 66 70 71 73 74 75 76 78 79 85 87 93 94 119 160 162 176 185 191 192 193 194 195 206 228 229 231, that is, those present in `nofrendo/mappers/`. Other mappers fail to load and return `-EINVAL` or `-ENOTSUP` |
 | TV standard | NTSC (60 Hz, 256×224 picture) or PAL (50 Hz, 256×240) is detected automatically from the ROM; a file name containing `(E)` or `(Europe)` is forced to PAL |
 
-## Building
+### Building
 
 Run this in the workspace. The sample pulls in the component with `ZEPHYR_EXTRA_MODULES` in its own `CMakeLists.txt`, so no extra arguments are needed:
 
@@ -53,7 +55,7 @@ west build -b yuzukineko -d build/nes zephyr-components/nes/samples/nes_player
 
 The output is `build/nes/zephyr/zephyr.bin`, about 4.5 MB, linked at `0x40000000`. `samples/nes_player/boards/yuzukineko.conf` is merged automatically when building for this board; it enables I2C and INPUT so the touchscreen works.
 
-## Running
+### Running
 
 Download it with either method in [Building and running](../zephyr-build-run.md); the console is UART1 (PB00/PB01, 115200 8N1).
 
@@ -70,11 +72,11 @@ Operation is touchscreen-only; there are no physical buttons. The D-pad is on th
 
 The photo shows a Contra screen. The game picture is scaled up and shown in the middle of the panel, with the semi-transparent on-screen buttons stacked on top: the D-pad at the lower left, the two round B and A buttons at the lower right, and SELECT and START at the bottom center. A held button changes color; in the photo the left D-pad key is being held.
 
-### Output after running
+#### Output after running
 
 After downloading and running, the serial port shows the following output in order. The game name is written as `<game name>` in the log.
 
-#### Touchscreen and display initialization
+##### Touchscreen and display initialization
 
 After bootup `display_sunxi` reports a 1024×768 panel, and the GT967 touch controller reads out its firmware version and is configured for 1024×768 with up to 5 points:
 
@@ -87,7 +89,7 @@ After bootup `display_sunxi` reports a 1024×768 panel, and the GT967 touch cont
 
 The touchscreen resolution matches the display, so touch coordinates can be compared directly with the buttons' screen coordinates without conversion.
 
-#### TF card mount and ROM selection
+##### TF card mount and ROM selection
 
 With one `.nes` in the root directory and `CONFIG_SAMPLE_NES_ROM` not set, the log prints the ROM path and the save path:
 
@@ -97,7 +99,7 @@ ROM /SD:/<游戏名>.nes, save /SD:/<游戏名>.sav
 
 The default `/SD:/game.nes` does not exist, so `pick_rom()` found the `.nes` in the root directory, and the save path has the extension changed to `.sav`.
 
-#### ROM loading
+##### ROM loading
 
 nofrendo prints the result of parsing the iNES header: file size, PRG/CHR sizes, mapper number, and TV standard:
 
@@ -118,7 +120,7 @@ NES: System reset (hard)
 
 The NTSC UNROM (mapper 2) cartridge loads successfully and the main loop starts.
 
-#### Real-time pacing
+##### Real-time pacing
 
 Once the game starts, the main loop prints one line of statistics every 5 seconds, from which the effect of the sound-based pacing is visible:
 
@@ -137,7 +139,9 @@ nes: 301 frames, emulation 3310 us/frame, sound 240800 frames pushed, queued 291
 | `ring empty` | Times the sound thread found fewer than one block in the ring buffer; the log shows 8, and it does not grow |
 | `slab full` | Times the sound thread waited for an I2S block. While the sound is pacing the run this value keeps growing; it is not a fault |
 
-## Picture output path
+## Video, audio, and on-screen controls
+
+### Picture output path
 
 The emulator converts the PPU's 8-bit indexed picture to RGB565 and writes it into the buffer the caller supplies, removing the 8 overscan lines at the top and bottom (leaving 224 lines on NTSC). The code is in `blit()` in `nesemu.c`:
 
@@ -195,7 +199,7 @@ The display thread `video_main()` waits for refreshes in its own thread, without
 
 To change the number of buffers, change `NBUF` in `video.c`.
 
-## Sound output path
+### Sound output path
 
 At the end of `nesemu_run_frame()` the frame's APU output (mono) is copied into stereo with the same left and right:
 
@@ -239,7 +243,7 @@ The few lines in the main loop that decide the speed are in `main.c`:
 
 `HIGH_WATER` is `RATE / 15`, about 67 ms of sound. To reduce the latency from button press to sound, lower it; setting it too low breaks up the sound.
 
-## UI and on-screen button implementation
+### UI and on-screen button implementation
 
 All the code is in `samples/nes_player/src/pad.c`.
 
@@ -265,7 +269,7 @@ flowchart TD
     MAIN -->|"input_update(0, keys & 0xff)"| CORE["nofrendo gamepad 1"]
 ```
 
-### Creating the LVGL widgets
+#### Creating the LVGL widgets
 
 Each button is created by `key_add()`: an `lv_button` plus an `lv_label`. The arguments are the top-left coordinate, width and height, the text, the corresponding gamepad key bit, and the corner radius.
 
@@ -303,7 +307,7 @@ static void key_add(int x, int y, int w, int h, const char *text, uint32_t bit, 
 - The coordinate and size are also stored in `pad_keys_tbl[]`, and the touch test uses that table rather than reading the position of the LVGL object. There are at most `MAX_KEYS` (10) keys; any beyond that are only drawn and do not respond.
 - The D-pad text uses LVGL's built-in symbols such as `LV_SYMBOL_LEFT`, with the `montserrat_28` font, which requires `CONFIG_LV_FONT_MONTSERRAT_28` in `prj.conf`.
 
-### Mapping touches to gamepad key bits
+#### Mapping touches to gamepad key bits
 
 Touch events are first recorded in `fingers[]`, one entry per touch slot. `INPUT_CALLBACK_DEFINE` binds the callback to the device the devicetree `zephyr,touch` points at:
 
@@ -397,7 +401,7 @@ void nesemu_set_keys(uint32_t keys)
 
 `boards/yuzukineko.conf` sets the input thread priority to 4, higher than the emulation (the main thread, priority 6), so finger events are not lost while a frame is being emulated.
 
-### Where to change the layout
+#### Where to change the layout
 
 The layout is built once in `pad_main()`. The origin is the top-left corner of the screen and the unit is the pixel; the values are written for the 1024×768 panel of the `yuzukineko` board:
 
@@ -427,7 +431,9 @@ static void pad_main(void *a, void *b, void *c)
 - The hit area is `HIT_MARGIN` and the debounce time is `RELEASE_HOLD_MS`; both are at the top of `pad.c`.
 - When switching to another screen or touch controller, the layout coordinates and the touch coordinates must be in the same coordinate system; `zephyr,touch` in the devicetree must point at the new device, and the matching driver must be enabled in `boards/*.conf`.
 
-## Configuration options
+## Configuration, layout, and scope
+
+### Configuration options
 
 The sample's own options (`samples/nes_player/Kconfig`):
 
@@ -494,7 +500,7 @@ The touch-related options are in `boards/yuzukineko.conf`:
 | `CONFIG_INPUT_THREAD_PRIORITY=4` | input thread priority, higher than the emulation thread |
 | `CONFIG_INPUT_QUEUE_MAX_MSGS=64` | input event queue length |
 
-## Code structure
+### Code structure
 
 | File | Contents |
 | --- | --- |
@@ -513,7 +519,7 @@ The touch-related options are in `boards/yuzukineko.conf`:
 | main thread | 6 | runs the emulation, pushes sound, paces |
 | button thread `pad` | 7 | `touch_scan()`, LVGL refresh |
 
-## Scope
+### Scope
 
 - Operation is by touchscreen; on a board without `zephyr,touch` the buttons are only displayed and cannot be operated.
 - There is only gamepad 1P; 2P is not supported.

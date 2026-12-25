@@ -8,9 +8,11 @@ title: "USB 副屏 - 电脑扩展屏"
 
 本文讲板子这一端的代码。电脑这一端是现成的第三方 Windows 驱动，不在本仓库里编译，这里只讲怎么装和怎么用。
 
-## 准备
+## 快速上手
 
-### 主机端驱动
+### 准备
+
+#### 主机端驱动
 
 板子对外是一个<strong>厂商自定义类</strong>设备（接口类 0xff），Windows 自带的显示驱动不认它，需要装第三方的 usb graphic 虚拟显示驱动。CherryUSB 仓库里带了签名好的安装程序：
 
@@ -26,7 +28,7 @@ title: "USB 副屏 - 电脑扩展屏"
 
 协议和驱动内部细节不在本仓库，后面的协议一节只写板子这边处理的部分。
 
-## 编译
+### 编译
 
 在工作区里执行：
 
@@ -42,7 +44,7 @@ west build -b yuzukineko -d build/usbdisp zephyr/samples/drivers/usb/cherryusb_d
 
 产物是 `build/usbdisp/zephyr/zephyr.bin`，约 295 KB，链接地址 `0x40000000`。
 
-## 运行
+### 运行
 
 用 [编译与运行](../zephyr-build-run.md) 里的任一种方式下载，控制台是 UART1（PB00/PB01，115200 8N1）。
 
@@ -53,7 +55,7 @@ west build -b yuzukineko -d build/usbdisp zephyr/samples/drivers/usb/cherryusb_d
 板子只有一个 USB-C 口，既是 xfel 下载口，也是这个示例的 USB 设备口。用方式一时，`xfel exec` 之后保持这根线不动，程序起来后同一个口就枚举成显示设备，电脑装了驱动就能看到新显示器。
 :::
 
-### 串口输出：启动和触摸屏就绪
+#### 串口输出：启动和触摸屏就绪
 
 下载运行后读 UART1 控制台，输出如下：
 
@@ -71,7 +73,7 @@ usb display: 0 frames (0.00 fps), 0 KB/s, 0 bad, decode 0 us, show 0 us per fram
 
 `usb ctp: touch panel touch@5d, 1024x768` 说明 `touch` 节点的 GT967 驱动初始化成功，而且 `screen-width`、`screen-height` 取到了面板的 1024 x 768，触摸坐标按这个尺寸缩放。`waiting for the host` 里的串就是主机看到的产品字符串。
 
-### 电脑上：枚举
+#### 电脑上：枚举
 
 板子的 USB-C 线接着电脑，板子起来后在 Windows 上用 `Get-PnpDevice -PresentOnly` 查 `VID_303A` 的设备：
 
@@ -87,7 +89,7 @@ OK     HIDClass (中文名，控制台编码乱码)                             
 - 接口 0 的名字就是产品字符串 `cherryusb_R1024x768_Ejpg9_Fps60_Bl500`。没装 usb graphic 驱动时状态是 `Error`。
 - 接口 1 被系统的 HID 类驱动认领，状态 `OK`，不需要装驱动。
 
-### 电脑上：显示设置里的新显示器
+#### 电脑上：显示设置里的新显示器
 
 装好主机端驱动后，电脑“显示设置”里多出一块 1024x768 的显示器，板子屏幕显示电脑桌面。串口每隔一段时间打印一行统计（帧数、fps、KB/s、坏帧数、解码和显示耗时）。
 
@@ -103,9 +105,11 @@ OK     HIDClass (中文名，控制台编码乱码)                             
 
 板子的屏幕上是电脑的桌面：任务栏、浏览器窗口和右下角的时钟都显示出来了。
 
-## 协议
+## 协议、架构与触摸
 
-### 设备怎么告诉主机“我是什么屏”
+### 协议
+
+#### 设备怎么告诉主机“我是什么屏”
 
 主机靠<strong>产品字符串</strong>（USB product string）得知屏的参数，没有额外的控制请求。`main.c` 第 64–65 行定义格式：
 
@@ -136,7 +140,7 @@ cherryusb_R1024x768_Ejpg9_Fps60_Bl500
 
 字符串里的字段由主机端驱动解析，字段的确切语义以驱动为准。板子这边只保证：宽高是 64–1920 x 64–1080 的偶数，否则 `main()` 报错退出（第 352–356 行）。
 
-### USB 描述符
+#### USB 描述符
 
 设备描述符的 VID/PID 是 `0x303A` / `0x2987`（只有显示）。开了触摸后变成组合设备，PID `0x2986`。配置描述符由 `build_config_descriptor()`（第 79–102 行）拼出来：
 
@@ -163,7 +167,7 @@ static void build_config_descriptor(void)
 | 0：vendor（0xff） | `0x81` IN | 批量，512 字节 | 保留，板子不往里写 |
 | 1：HID（可选） | `0x83` IN | 中断，64 字节 | 触摸报告 |
 
-### 帧格式
+#### 帧格式
 
 每帧是一个 16 字节的帧头加载荷，帧头结构在 CherryUSB 的 `class/vendor/display/usbd_display.h`：
 
@@ -205,9 +209,9 @@ struct usbd_disp_frame_header {
 
 收到的帧长度超过缓冲时，类驱动打印 `frame overflow, drop it` 并丢帧。
 
-## 架构与数据流
+### 架构与数据流
 
-### 架构
+#### 架构
 
 ```mermaid
 flowchart TB
@@ -236,7 +240,7 @@ flowchart TB
 
 线程分工：USB 中断里的回调只做指针搬运和重新挂读请求。`main()` 所在的主线程循环阻塞取帧、解码、显示。触摸事件由 input 子系统的线程调用 `usb_ctp.c` 的回调，回调里直接发 HID 报告，示例自己不另起线程。
 
-### 数据流
+#### 数据流
 
 ```mermaid
 sequenceDiagram
@@ -258,7 +262,7 @@ sequenceDiagram
 
 两个帧缓冲轮流用：一个在接收时，另一个在解码。解码慢于接收时，类驱动分不到空帧缓冲，就丢掉后面的数据直到下一个短包（`drop_frame` 分支），也就是丢帧，不会堵住主机。
 
-## 功能与修改位置
+### 功能与修改位置
 
 `main.c` 的行号以当前源码为准。需要改的地方：
 
@@ -270,7 +274,7 @@ sequenceDiagram
 - 开关触摸：`CONFIG_SAMPLE_USB_DISPLAY_TOUCH`，关掉后设备只有显示接口，PID 为 `0x2987`。
 - 触摸方向：`CONFIG_SAMPLE_USB_DISPLAY_CTP_SWAP/FLIP_X/FLIP_Y`。
 
-### 解码和显示
+#### 解码和显示
 
 `show_jpeg()`（第 234–295 行）是核心。收到的 JPEG 先喂给一个常开的 MJPEG 解码流，取回 NV12 帧，再交给显示的视频层：
 
@@ -313,7 +317,7 @@ sequenceDiagram
 
 打开解码流时打印 `usb display: WxH decoder, N pictures kept (no-wait/waiting show)`，说明用的是哪档。
 
-### 帧合法性检查
+#### 帧合法性检查
 
 `jpeg_complete()`（第 297–307 行）要求头是 `FF D8`、尾是 `FF D9`，末尾可以带零填充。不完整的帧计入 `frames_bad`，只打印前 12 次：
 
@@ -330,7 +334,7 @@ static bool jpeg_complete(const uint8_t *d, uint32_t n)
 }
 ```
 
-### 主循环
+#### 主循环
 
 `main()` 初始化设备、分配两个 544 KiB（34 x 16384 字节）的帧缓冲、注册描述符，再进主循环（第 383–411 行）：
 
@@ -353,7 +357,7 @@ static bool jpeg_complete(const uint8_t *d, uint32_t n)
 			       "show %u us per frame\n", ...);
 ```
 
-## HID 触摸屏
+### HID 触摸屏
 
 开着 `CONFIG_SAMPLE_USB_DISPLAY_TOUCH`（默认开）时，设备多一个 HID 接口，在 Windows 里是一个<strong>多点触摸屏</strong>，用系统自带驱动，不需要装东西。实现在 `usb_touch.c`：
 
@@ -430,7 +434,9 @@ static void ctp_send(void)
 
 GT967 驱动最多报多少个点由 `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS` 决定，默认 1，`prj.conf` 里设成了 5。`CONFIG_SAMPLE_USB_DISPLAY_TOUCH_DEMO` 不用触摸屏，设备配置完 3 秒后自动画一条两指对角线拖动（`usb_touch_demo()`）。
 
-## 配置选项
+## 配置与代码结构
+
+### 配置选项
 
 示例自己的选项（`Kconfig`）：
 
@@ -474,7 +480,7 @@ GT967 驱动最多报多少个点由 `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS` 决�
 | `CONFIG_INPUT=y` | input 子系统 |
 | `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS=5` | GT967 驱动上报 5 个点，默认只有 1 |
 
-## 代码结构
+### 代码结构
 
 | 文件 | 内容 |
 | --- | --- |
@@ -490,7 +496,9 @@ GT967 驱动最多报多少个点由 `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS` 决�
 
 USB 栈本身见 [CherryUSB](../components/cherryusb.md) 和 [USB](../drivers/usb.md)，显示见 [显示](../drivers/display.md)。
 
-## 功能范围
+## 范围与排错
+
+### 功能范围
 
 - <strong>只支持 JPEG 帧</strong>。`type` 不是 3 的帧（RGB565、RGB888、YUV420）一律丢弃。
 - <strong>不校验 CRC16</strong>，只检查 JPEG 的头尾标记。
@@ -503,7 +511,7 @@ USB 栈本身见 [CherryUSB](../components/cherryusb.md) 和 [USB](../drivers/us
 - 板子不提供微软 OS 字符串描述符（索引 0xEE）。Windows 枚举时会读它，CherryUSB 打印一条 `descriptor <type:3,index:ee> not found!`，设备照常枚举。
 - 触摸点数受 `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS` 限制，`prj.conf` 里是 5，和 HID 描述符里的 5 指一致。
 
-## 排错
+### 排错
 
 | 现象 | 原因与处理 |
 | --- | --- |

@@ -25,9 +25,11 @@ flowchart TB
 | Kconfig | `CONFIG_USB_MUSB_SUNXI`、`CONFIG_PHY_SUN4I_USB`、`CONFIG_USB_CONFIGFS*` |
 | 用户接口 | MUSB `mode` 属性、`/sys/class/udc/`、configfs、`/dev/ttyGS0` |
 
-## 硬件
+## 硬件与配置
 
-### 控制器与 PHY
+### 硬件
+
+#### 控制器与 PHY
 
 OTG 控制器是带 Allwinner 寄存器转换的 MUSB 核。它的寄存器窗口只有通用控制和端点块。FIFO 数据、端点控制、索引式总线控制和 configdata 寄存器位于 glue 层转换的固定偏移。MUSB 核是高速设备，也能当主机，但板子把它用作设备侧。
 
@@ -40,25 +42,25 @@ EHCI 控制器处理高速主机流量，OHCI 控制器处理全速和低速设�
 | EHCI | `0x04101000` | 0x100 | 30 | `CLK_BUS_USBEHCI0`、`CLK_BUS_USB` | `RST_USB_EHCI0` |
 | OHCI | `0x04101400` | 0x100 | 31 | `CLK_BUS_USBOHCI0`、`CLK_BUS_USB` | `RST_USB_OHCI0` |
 
-### FIFO RAM 归属
+#### FIFO RAM 归属
 
 MUSB 核有 `SUNXI_MUSB_RAM_BITS` = 11 选中的 2 KiB FIFO RAM。这块 RAM 并不总是接到 USB 控制器：系统控制寄存器 `0x03000004` 的 bits 27:25 在显示引擎（值 5）和 OTG FIFO（值 0）之间选择。`allwinner,sun252i-f101-sram-usb` section 正是为此存在，MUSB 驱动在核心初始化时通过 `allwinner,sram` 认领它，从而把字段清成 0。如果字段停在 5，控制器仍然能响应寄存器读，但 gadget 会停在 `default` 状态，永远不会枚举。认领计数和与显示引擎的冲突见 [MBUS 与 SRAM](mbus-sram.md)。
 
-### 寄存器转换与端点
+#### 寄存器转换与端点
 
 glue 层报告 `MUSB_INDEXED_EP`，转换 0x40 到 0x57 的通用控制寄存器，把端点控制块留在 0x80，并在 `MUSB_TXTYPE` 前留两字节空洞，总线控制寄存器放在 0x98。它报告没有测试模式，也没有 ULPI 块。F101 配置带 `no_configdata`，所以读 configdata 返回 `0xde`，而不是真实寄存器。
 
 FIFO 配置表声明五个端点，每个端点最大包 512 字节并使用单缓冲。核心有 2 KiB 动态 FIFO RAM（HDRC 配置里的 `dyn_fifo`），所以 RAM 在运行时打包分配，而不是给每个端点切一块固定的 512 字节。`sunxi_musb_dma_controller_create()` 返回 `NULL`，所以 MUSB 核在 PIO 模式运行，每个 FIFO 字都由 CPU 搬运。初始化时 `VEND0` 寄存器会写入 PIO 模式值（0）。
 
-### 角色选择
+#### 角色选择
 
 板子上没有 ID 引脚，也没有 VBUS 比较器，所以 `sun4i_usb_phy` 使用 `ISCR` 的强制位：ID 强制字段是 bits 15:14，VBUS 强制字段是 bits 13:12。在 `USB_DR_MODE_OTG` 且没有 `usb0_id_det-gpios` 时，ID 回退值返回 1，表示外设。在 `USB_DR_MODE_HOST` 时返回 0。每次 `phy_set_mode()` 都会设置 `data->dr_mode`，把 `id_det` 强制为 -1，并立即排队一个检测工作项。工作项随后强制 ID 和 VBUS 比较器、通知 extcon、打开 PHY passby，并调用 `sun4i_usb_phy0_reroute()`。
 
 MUSB 控制器和两个 HCD 在启动时都会调用 `phy_set_mode()`。HCD 核心通过 `usb_phy_roothub` 处理每个主机控制器的 `usb` PHY，先调用 `PHY_MODE_USB_HOST_SS`，失败后回退到 `PHY_MODE_USB_HOST`。PHY 拒绝 SS 模式，接受 USB2 主机模式。在这块板子上，HCD 是最后设置模式的，所以 PHY 留在主机侧，这就是观察到的启动状态。板级文件里的注释说端口以设备模式启动，这与板子上共用 PHY 的实际行为不符。
 
-## Devicetree
+### Devicetree
 
-### SoC 节点
+#### SoC 节点
 
 ```text
 usb_otg: usb@4100000 {
@@ -117,7 +119,7 @@ ohci0: usb@4101400 {
 
 OTG 节点有一个时钟和一个复位。PHY 节点有两段 `reg`，控制窗口和 PMU 窗口，并直接使用 24 MHz 振荡器。EHCI 节点列出三个不带名字的时钟，所以 platform 驱动按索引 0、1、2 的顺序获取。它还列出 OHCI 和 EHCI 两个复位，所以 EHCI probe 时两条复位线都会被释放。
 
-### 板级启用
+#### 板级启用
 
 ```text
 &usbphy {
@@ -147,7 +149,7 @@ OTG 节点有一个时钟和一个复位。PHY 节点有两段 `reg`，控制窗
 | `Documentation/devicetree/bindings/usb/generic-ehci.yaml` | EHCI 节点；`sun20i-d1-ehci` 是兼容字符串之一 |
 | `Documentation/devicetree/bindings/usb/generic-ohci.yaml` | OHCI 节点；`sun20i-d1-ohci` 是兼容字符串之一 |
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_USB=y
@@ -174,25 +176,27 @@ CONFIG_USB_ACM=y
 
 defconfig 里列了 `CONFIG_USB_CONFIGFS_ECM=y`，但 `drivers/usb/gadget/Kconfig` 里 ECM 依赖 `CONFIG_NET`。板级内核以 `CONFIG_NET` 关闭构建（生成的 `.config` 里是 `# CONFIG_NET is not set`），所以 ECM 功能根本没有编译进来，不是“编译了但不可用”。这份 defconfig 里也没有 RNDIS 或 NCM 选项。`CONFIG_USB_ACM` 和 `CONFIG_USB_STORAGE` 是主机侧 class 驱动，不是 gadget 功能。
 
-## 驱动内部
+## 驱动实现、接口与示例
 
-### MUSB glue 的 probe
+### 驱动内部
+
+#### MUSB glue 的 probe
 
 `sunxi_musb_probe()` 从 devicetree 读取 `dr_mode`，映射成 `MUSB_OTG`、`MUSB_HOST` 或 `MUSB_PERIPHERAL`。对这块板子是 `MUSB_OTG`，所以 `glue->phy_mode` 从 `PHY_MODE_USB_OTG` 开始。函数随后取得时钟、复位、通过第一个 phandle 取得 extcon、通过 `phy-names = "usb"` 取得 PHY，为 xceiv 注册通用 USB PHY，并创建名为 `musb-hdrc` 的子 platform device，`PLATFORM_DEVID_AUTO` 自动分配编号。这个子设备就是 `musb-hdrc.1.auto`。
 
 F101 配置设置了 `has_sram`、`has_reset` 和 `no_configdata`。probe 本身不认领 SRAM。认领发生在 MUSB core 启动时的 `sunxi_musb_init()`。
 
-### MUSB core 的初始化和退出
+#### MUSB core 的初始化和退出
 
 `sunxi_musb_init()` 是第一次接触硬件的地方。它认领 SRAM section、打开时钟、释放复位、写入 `VEND0` 选择 PIO 模式、注册 `EXTCON_USB_HOST` 的 extcon notifier、调用 `phy_init()` 并安装中断处理函数。任何一步失败都会按相反顺序回退，最后释放 SRAM。`sunxi_musb_exit()` 关闭 PHY、调用 `phy_exit()`、assert 复位、关闭时钟并释放 SRAM。因此驱动 bind 和 unbind 之间认领计数是平衡的，但释放时不会恢复寄存器字段。
 
 中断处理函数从转换后的地址读 `INTRUSB`、`INTRTX` 和 `INTRRX`，清除它们并调用 `musb_interrupt()`。设备模式遇到总线复位时，它选择端点 0 并写 `FADDR = 0`，再把控制权交给 core。
 
-### HCD 的 probe
+#### HCD 的 probe
 
 EHCI 和 OHCI 是通用 platform 驱动。`ehci_platform_probe()` 按索引取得三个时钟，把两个复位当作数组释放，调用 `usb_add_hcd()`。HCD 核心随后根据 `phy-names = "usb"` 分配 PHY roothub，调用 `phy_init()`，设置 `PHY_MODE_USB_HOST` 并给 PHY 上电。`ohci_platform_probe()` 用它的两个时钟和一个复位做同样的事。结果是同一个 PHY 上出现两个根 hub。
 
-### 角色切换路径
+#### 角色切换路径
 
 切到设备模式要经过三个驱动：
 
@@ -205,13 +209,13 @@ EHCI 和 OHCI 是通用 platform 驱动。`ehci_platform_probe()` 按索引取�
 
 切回主机是同样的链路，只是换成 `MUSB_HOST` 和 `PHY_MODE_USB_HOST`。重要结果是 `host` 会把 PHY 交还给 EHCI/OHCI 对。这块板子上用于 USB 设备的主机不是 MUSB 控制器自己。切换前先解绑 gadget，否则 PHY 被路由走时 UDC 还绑着。
 
-### DMA 与缓存
+#### DMA 与缓存
 
 MUSB glue 没有 DMA 控制器，所以设备传输是 PIO：CPU 读写 FIFO，这条路径上没有描述符环，也没有缓存维护。EHCI 和 OHCI 确实使用 DMA。SoC 节点标了 `dma-noncoherent`，而 RISC-V Sv32 页表格式没有 PBMT，所以 DMA API 会为 HCD 缓冲区做缓存维护。USB 描述符和数据缓冲区由 HCD 通过 DMA API 分配。不要把栈上的缓冲区交给 gadget 功能并指望缓存维护覆盖它。
 
-## 用户接口
+### 用户接口
 
-### mode 属性
+#### mode 属性
 
 MUSB 设备暴露一个读写属性：
 
@@ -223,7 +227,7 @@ echo host > /sys/devices/platform/soc/4100000.usb/musb-hdrc.1.auto/mode
 
 读侧打印 MUSB 的 OTG 状态名。写侧接受 `host`、`peripheral` 和 `otg`。其他字符串返回 `-EINVAL`。写入值会在持有 spinlock 的情况下调用 `musb_platform_set_mode()`，所以真正的 PHY 操作被推迟到工作项，写操作在角色改变之前就返回了。
 
-### UDC 与 configfs
+#### UDC 与 configfs
 
 gadget 侧是标准 configfs 接口。UDC 名就是子 platform device 名：
 
@@ -233,7 +237,7 @@ cat /sys/class/udc/musb-hdrc.1.auto/state
 
 状态是 `not attached`、`attached`、`powered`、`reconnect`、`unauthorized`、`default`、`addressed` 或 `configured` 之一。gadget 的构建方式是：在 `/sys/kernel/config/usb_gadget` 下建目录，填字符串和配置，再把一个功能链接进配置。先挂载 configfs。镜像启动时不会挂载它。
 
-### 主机侧
+#### 主机侧
 
 PHY 路由到 HCD 后，两个根 hub 会出现在正常的 USB sysfs 树里：
 
@@ -244,9 +248,9 @@ ls /sys/bus/usb/devices/
 
 内核日志会显示 HCD 注册信息，以及插入设备时的枚举消息。
 
-## 示例
+### 示例
 
-### ACM 串口 gadget
+#### ACM 串口 gadget
 
 这会创建一个 CDC ACM 端口，Windows 会把它枚举成新的 COM 口。这是在板子上验证过的配法。
 
@@ -293,7 +297,7 @@ rmdir configs/c.1 functions/acm.usb0
 
 如果 UDC 写入失败，说明端口还在主机模式。先执行 `echo peripheral`。
 
-### Mass storage gadget
+#### Mass storage gadget
 
 这会把一个普通文件导出成 USB 磁盘。Windows 会看到一个新磁盘并提示格式化，因为该文件是作为裸块设备导出的。
 
@@ -319,7 +323,7 @@ echo musb-hdrc.1.auto > UDC
 
 导出期间不能有其他进程修改后备文件。用 `lun.0/ro` 可以把磁盘设为只读，把 `lun.0/file` 写成空值可以弹出可移动 LUN 的介质。同一机制也接受块设备，但在内核正在使用 microSD 卡时把整张卡导出并不安全。
 
-### 切回主机
+#### 切回主机
 
 ```sh
 echo "" > /sys/kernel/config/usb_gadget/g1/UDC
@@ -329,7 +333,9 @@ lsusb -t
 
 会出现两个根 hub：EHCI 高速 hub 和 OHCI 全速/低速 hub。同一个物理接口也用于 FEL，所以设备模式活动时 Windows 看到 gadget，只有重新上电后才回到 FEL 设备。
 
-## 限制与排错
+## 限制、排错与参考
+
+### 限制与排错
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
@@ -345,6 +351,6 @@ lsusb -t
 | `dmesg` 反复出现 `Changing dr_mode` | 两个控制器在争同一个 PHY | 角色稳定前保持 gadget 未绑定，再绑定 |
 | 主机端口上的设备不上电 | devicetree 没有 `usb0_vbus-supply`，PHY 驱动没有可打开的稳压器 | 确认端口是否有常驻 5 V；否则外部给设备供电 |
 
-## 相关链接
+### 相关链接
 
 FIFO RAM 认领和共用位见 [MBUS 与 SRAM](mbus-sram.md)，USB 时钟和复位见 [CCU](clock.md)，与显示路径共用 DSI 面板的引脚见 [引脚复用与 GPIO](pinctrl-gpio.md)。[Linux 介绍](../index.md)列出其他驱动，[预编译镜像](../linux-prebuilt.md)说明 Linux 启动前使用同一物理端口的 FEL 流程。

@@ -10,9 +10,11 @@ This build decodes AAC-LC, mono and stereo. `AAC_PLUS` is not defined at build t
 
 The glue layer is thin. The decoder's source files are C code written with a `.cpp` extension; `CMakeLists.txt` compiles them as C (`set_source_files_properties(... LANGUAGE C)`), excluding the C++ wrapper class `decoder_aac.cpp`; `oscl_base.h` provides the integer types and a few macros that originally came from the OpenCORE base library, and `oscl_mem.h` maps `oscl_memset` and the like to standard C functions.
 
-## Architecture and data flow
+## Architecture and configuration
 
-### Architecture
+### Architecture and data flow
+
+#### Architecture
 
 The interface is 7 functions plus one structure, `tPVMP4AudioDecoderExternal`; the application and the decoder exchange all inputs and outputs through this structure. The decoder's internal state lives entirely in the memory the application supplies (the `pMem` of the interface), so several independent decoder instances can exist at the same time.
 
@@ -32,7 +34,7 @@ flowchart TB
     FB --> OUT["pOutputBuffer<br/>int16 interleaved PCM"]
 ```
 
-### Data flow
+#### Data flow
 
 One frame of AAC data goes in, and PCM of 1024 samples (per channel) comes out. Decoding is synchronous, done in the caller's thread, with no callbacks and no internal threads.
 
@@ -52,11 +54,11 @@ flowchart LR
 
 The dashed part is the path that plays through I2S; the demo's `demo_play()` takes this path, see the "Playback" verification item below. A complete example of demuxing an MP4, decoding it sample by sample and then playing it is `zephyr/samples/drivers/mp4_player`; the use of I2S and the codec is in [AUDIO - Audio driver](../drivers/audio.md), and MP4 container parsing is in [MP4 - MP4 demux](mp4.md).
 
-## Devicetree
+### Devicetree
 
 The AAC decoder is a pure software library; it has no devicetree node and no binding.
 
-## Kconfig
+### Kconfig
 
 The library itself has only one option, with no dependencies:
 
@@ -73,9 +75,11 @@ The demo program's `prj.conf` also sets a few decoder-related options:
 | `CONFIG_CRC` | `y` | The demo uses `crc32_ieee_update()` to compute the checksum of the PCM; the decoder itself does not need it |
 | `CONFIG_HEAP_MEM_POOL_SIZE` | 65536 | Kernel heap (`k_malloc()`), not used directly by the demo |
 
-## Data structures
+## Data structures and API
 
-### tPVMP4AudioDecoderExternal
+### Data structures
+
+#### tPVMP4AudioDecoderExternal
 
 All parameters between the application and the decoder are in this structure. Clear the whole thing before use (`= {0}`).
 
@@ -100,7 +104,7 @@ All parameters between the application and the decoder are in this structure. Cl
 | `audioObjectType` | output | Audio object type; AAC-LC is 2 (`MP4AUDIO_AAC_LC`) |
 | `extendedAudioObjectType` | output | Extended audio object type, not used by the demo |
 
-### Return values
+#### Return values
 
 Return values of `PVMP4AudioDecodeFrame()` and `PVMP4AudioDecoderConfig()`:
 
@@ -112,7 +116,7 @@ Return values of `PVMP4AudioDecodeFrame()` and `PVMP4AudioDecoderConfig()`:
 | 30 | `MP4AUDEC_LOST_FRAME_SYNC` | No frame header could be found in an ADTS stream, or an error occurred halfway through decoding a frame |
 | -1 | | An unsupported syntax element appears in the stream (for example LFE) |
 
-## API details
+### API details
 
 The demo runs on `yuzukineko` and uses two pieces of AAC data built into the firmware (`clips.h`): `clip_a` is 44.1 kHz stereo, 64 frames of ADTS data (cut from the audio track of the MP4 sample video on this site), and `clip_b` is 22.05 kHz mono, 26 frames of ADTS data. Each API gets its own subsection, with its prototype, behaviour, and a complete example function below.
 
@@ -337,7 +341,7 @@ static void setup_ext(tPVMP4AudioDecoderExternal *ext, int desired)
 
 `index_adts()` cuts the data into frames by the 13-bit frame length in the ADTS header, to extract the raw frames without their headers; `account()` accumulates each frame's PCM into a CRC-32, a peak and a sum of absolute values, and compares it with the ffmpeg reference frames; `HOST_CRC_*` are the CRC-32 values obtained on the host by building the same decoder sources and decoding the same data (see the verification items below).
 
-### PVMP4AudioDecoderGetMemRequirements
+#### PVMP4AudioDecoderGetMemRequirements
 
 ```c
 UInt32 PVMP4AudioDecoderGetMemRequirements(void);
@@ -363,7 +367,7 @@ static void demo_get_mem_requirements(void)
 [mem] PVMP4AUDIODECODER_INBUFSIZE = 1536 bytes
 ```
 
-### PVMP4AudioDecoderInitLibrary
+#### PVMP4AudioDecoderInitLibrary
 
 ```c
 Int PVMP4AudioDecoderInitLibrary(tPVMP4AudioDecoderExternal *pExt, void *pMem);
@@ -400,7 +404,7 @@ static void demo_init_library(void)
 [init] PVMP4AudioDecoderInitLibrary = 0: samplingRate 0, encodedChannels 0, bitRate 0, used 0, upsampling 1
 ```
 
-### PVMP4AudioDecodeFrame
+#### PVMP4AudioDecodeFrame
 
 ```c
 Int PVMP4AudioDecodeFrame(tPVMP4AudioDecoderExternal *pExt, void *pMem);
@@ -419,7 +423,7 @@ There are two ways to use it, decided by whether `PVMP4AudioDecoderConfig()` has
 
 There are two examples below.
 
-#### Example: decoding an ADTS stream
+##### Example: decoding an ADTS stream
 
 `clip_a` is stereo with `desiredChannels` set to 2. The whole piece of data is handed to the decoder and it loops until `inputBufferUsedLength` reaches the end. `clip_b` is a mono stream, run with `desiredChannels` set to 1 and to 2: with 1 the output is mono, with 2 each sample is written into both channels.
 
@@ -472,7 +476,7 @@ A 44.1 kHz audio frame is 23.2 milliseconds long, and decoding one frame on the 
 
 `desiredChannels` only handles mono streams (by copying to two channels). Setting it to 1 for a stereo stream: the sources have no downmix code, so the output is still two-channel interleaved data, and stereo-to-mono conversion is not supported; average the left and right channels yourself if you need mono.
 
-#### Example: bad input
+##### Example: bad input
 
 ```c
 static void demo_decode_errors(void)
@@ -545,7 +549,7 @@ static void demo_decode_errors(void)
 [error] used length beyond the end  = MP4AUDEC_INVALID_FRAME (10)
 ```
 
-### PVMP4AudioDecoderConfig
+#### PVMP4AudioDecoderConfig
 
 ```c
 Int PVMP4AudioDecoderConfig(tPVMP4AudioDecoderExternal *pExt, void *pMem);
@@ -650,7 +654,7 @@ static void demo_config(void)
 
 Decoding with raw frames after removing the ADTS headers gives PCM exactly the same as decoding ADTS directly.
 
-### PVMP4SetAudioConfig
+#### PVMP4SetAudioConfig
 
 ```c
 Int PVMP4SetAudioConfig(tPVMP4AudioDecoderExternal *pExt, void *pMem, Int upsamplingFactor,
@@ -710,7 +714,7 @@ static void demo_set_audio_config(void)
 [setcfg] object type CELP            = -1
 ```
 
-### PVMP4AudioDecoderResetBuffer
+#### PVMP4AudioDecoderResetBuffer
 
 ```c
 void PVMP4AudioDecoderResetBuffer(void *pMem);
@@ -772,7 +776,7 @@ static void demo_reset_buffer(void)
 [reset] frame 32: CRC-32 5cfa3406 without reset, 5cfa3406 with reset before frame 30 (same)
 ```
 
-### PVMP4AudioDecoderDisableAacPlus
+#### PVMP4AudioDecoderDisableAacPlus
 
 ```c
 void PVMP4AudioDecoderDisableAacPlus(tPVMP4AudioDecoderExternal *pExt, void *pMem);
@@ -819,11 +823,13 @@ static void demo_disable_aac_plus(void)
 [plus] 8 frames decoded = 0, 44100 Hz
 ```
 
-## Verification items
+## Verification and limits
+
+### Verification items
 
 Each item below states what was verified, how it was verified, and the output seen on the board. The output lines are quoted from the full log further down.
 
-### The decode result matches the host
+#### The decode result matches the host
 
 The inputs are `clip_a` (44.1 kHz stereo, 64 frames, 24172 bytes) and `clip_b` (22.05 kHz mono, 26 frames, 5202 bytes). Method: build the same decoder sources on the host (`host_decode.c` and `build_host.sh`, see the full demo program), decode the same data, and compute the CRC-32 of the PCM; the board accumulates the same CRC-32 as it decodes, and compares it, when printing, with the host value written into the source. Board output:
 
@@ -835,7 +841,7 @@ The inputs are `clip_a` (44.1 kHz stereo, 64 frames, 24172 bytes) and `clip_b` (
 
 All three match (the third is `clip_b` decoded with `desiredChannels` 2), showing that the build on RISC-V is bit-for-bit the same as on the host.
 
-### The decode result is close to ffmpeg
+#### The decode result is close to ffmpeg
 
 The inputs are the same as above. Method: decode the same data with ffmpeg (`ffmpeg -i a.aac -f s16le -acodec pcm_s16le a_ref.pcm`), put two of the frames into the firmware (frames 20 and 21 of `clip_a`, frames 10 and 11 of `clip_b`), and compute the largest sample difference on the board. OpenCORE is fixed-point and ffmpeg is floating-point, so bit-for-bit equality is not required. Board output:
 
@@ -846,7 +852,7 @@ The inputs are the same as above. Method: decode the same data with ffmpeg (`ffm
 
 In addition, on the host the whole of both pieces of data was compared with ffmpeg (not on the board): the largest difference for `clip_a` is 3 and for `clip_b` is 14, in units of the least-significant bit of a 16-bit sample.
 
-### Raw-frame decoding
+#### Raw-frame decoding
 
 The inputs are `clip_a` and `clip_b` with their ADTS headers removed, configured with `PVMP4AudioDecoderConfig()` (the two bytes of the `AudioSpecificConfig`) and `PVMP4SetAudioConfig()` (numeric parameters) respectively. Method: compare the CRC-32 of the decoded PCM with that of decoding ADTS directly. Board output:
 
@@ -856,11 +862,11 @@ The inputs are `clip_a` and `clip_b` with their ADTS headers removed, configured
 [setcfg] 64 frames, CRC-32 145b0881, same as the ADTS decode (145b0881): yes
 ```
 
-### Channel handling in a mono stream
+#### Channel handling in a mono stream
 
 The input is the mono `clip_b`. Method: decode once with `desiredChannels` set to 1 and once set to 2; with 1 the output is 26624 samples and with 2 it is 53248, and both CRC-32s match the corresponding host results (see the first item above).
 
-### Bad input
+#### Bad input
 
 The inputs are four kinds of bad data: garbage, an ADTS frame cut in half, a raw frame cut in half, and an `inputBufferUsedLength` past the buffer. Method: look at the return value. Board output:
 
@@ -873,15 +879,15 @@ The inputs are four kinds of bad data: garbage, an ADTS frame cut in half, a raw
 
 Bad input to `Config` and `PVMP4SetAudioConfig()` is likewise checked by the return value: a 1-byte `AudioSpecificConfig` returns `MP4AUDEC_INCOMPLETE_FRAME`, all zeros returns `MP4AUDEC_INVALID_FRAME`, and 3 channels and the CELP object type return -1.
 
-### Resetting the overlap buffer
+#### Resetting the overlap buffer
 
 The input is frames 0 to 32 of `clip_a`. Method: decode continuously, and decode after calling `PVMP4AudioDecoderResetBuffer()` before frame 30, and compare the CRC-32 of frames 30, 31 and 32. Board output: frame 30 differs and frames 31 and 32 are the same, matching the expectation that the overlap buffer was cleared (the output is in the `PVMP4AudioDecoderResetBuffer` section).
 
-### Turning off the SBR switch
+#### Turning off the SBR switch
 
 The input is a decoder with `aacPlusEnabled` set to true. Method: read the flag before and after calling `PVMP4AudioDecoderDisableAacPlus()`, then configure and decode 8 frames. On the board the flag goes from 1 to 0, `aacPlusUpsamplingFactor` is 1, and the sample rate is still 44100 Hz. Only the flag is verified here, because this build has no SBR.
 
-### Playback
+#### Playback
 
 The input is `clip_a`, decoded 3 times in a loop (64 frames each, about 1.49 seconds). Method: each decoded frame is copied into a `k_mem_slab` block and sent with `i2s_write()` to the on-chip codec's I2S (44100 Hz, 16-bit, 2 channels), with `I2S_TRIGGER_START` after pre-filling 4 blocks and `I2S_TRIGGER_DRAIN` at the end. Three things are checked: `i2s_write()` always returns 0, there are no underruns (`-EIO`), and the time from the first block to the end is comparable to the audio length (4458 milliseconds), showing that I2S is consuming data at 44.1 kHz. Board output:
 
@@ -894,7 +900,7 @@ The input is `clip_a`, decoded 3 times in a loop (64 frames each, about 1.49 sec
 
 All 192 blocks were written, with no write errors and no underruns; 4487 milliseconds against an audio length of 4458 milliseconds means the data is consumed at 44.1 kHz.
 
-## Codec limits
+### Codec limits
 
 | Item | Behavior |
 | --- | --- |
@@ -904,7 +910,9 @@ All 192 blocks were written, with no write errors and no underruns; 4487 millise
 | HE-AAC (SBR, PS) streams | This build does not define `AAC_PLUS` |
 | Stack usage of decoding one frame | The demo uses a 16384-byte stack |
 
-## Full demo program
+## Full demo and integration
+
+### Full demo program
 
 All the examples and logs above come from this one program. Create a directory, put the following files in it, and it can be built like any other Zephyr application.
 
@@ -920,7 +928,7 @@ aac_api/
     └── clips.h
 ```
 
-### CMakeLists.txt
+#### CMakeLists.txt
 
 ```cmake
 cmake_minimum_required(VERSION 3.20.0)
@@ -930,7 +938,7 @@ project(aac_api)
 target_sources(app PRIVATE src/main.c)
 ```
 
-### prj.conf
+#### prj.conf
 
 ```ini
 CONFIG_OPENCORE_AAC=y
@@ -949,7 +957,7 @@ CONFIG_DMA=y
 CONFIG_GPIO=y
 ```
 
-### src/clips.h
+#### src/clips.h
 
 Test data, generated with `gen_clips.py`, about 218 KB of text in total, holding four arrays: `clip_a` (24172 bytes), `clip_b` (5202 bytes), `ref_a` (frames 20 and 21 of the ffmpeg decode of `clip_a`), and `ref_b` (frames 10 and 11 of `clip_b`). The beginning:
 
@@ -984,7 +992,7 @@ static const uint8_t clip_a[24172] = {
 	0x17, 0xab, 0xf7, 0xbf, 0x62, 0xed, 0x2e, 0x91, 0xe6, 0xee, 0xc1, 0xe6, 0x2e, 0x23, 0xa2, 0xa8,
 ```
 
-### gen_clips.py
+#### gen_clips.py
 
 Usage: `python3 gen_clips.py video540p.mp4 > src/clips.h`. Requires ffmpeg on the host.
 
@@ -1062,7 +1070,7 @@ out += "#endif /* CLIPS_H_ */\n"
 sys.stdout.write(out)
 ```
 
-### src/main.c
+#### src/main.c
 
 ```c
 /*
@@ -1700,7 +1708,7 @@ int main(void)
 }
 ```
 
-### host_decode.c
+#### host_decode.c
 
 ```c
 /*
@@ -1787,7 +1795,7 @@ int main(int argc, char **argv)
 }
 ```
 
-### build_host.sh
+#### build_host.sh
 
 Usage: `./build_host.sh /tmp/aac-host`, then `/tmp/aac-host/host_decode a.aac 2 a_host.pcm`.
 
@@ -1810,7 +1818,7 @@ gcc -std=gnu99 -O2 -w -I"$AAC/include" -I"$INC" -I"$AAC/src" "$(dirname "$0")/ho
 	"$OUT"/obj/*.o -o "$OUT/host_decode"
 ```
 
-### Building and running
+#### Building and running
 
 ```sh
 . ~/f101-zephyr/env.sh
@@ -1870,7 +1878,7 @@ AAC decoder demo: clip_a 24172 bytes, 64 ADTS frames; clip_b 5202 bytes, 26 ADTS
 done
 ```
 
-## Using it in your own application
+### Using it in your own application
 
 1. `prj.conf`: `CONFIG_OPENCORE_AAC=y`, give the stack enough room (`CONFIG_MAIN_STACK_SIZE`, or the decode thread's stack, at least 16384), and allocate the decoder state memory with `malloc()` (which needs `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE`) or a static array.
 2. Flow: `GetMemRequirements` to allocate memory, `InitLibrary`, `Config` if there is an `AudioSpecificConfig`, then `DecodeFrame` per frame, handing the data in `pOutputBuffer` to I2S.

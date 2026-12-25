@@ -20,9 +20,11 @@ flowchart TB
 
 开始前请先完成 [配置开发环境](../zephyr-setup-env.md) 和 [获取 Zephyr 代码](../zephyr-get-source.md)。
 
-## 准备：ncnn 源码和模型
+## 快速上手
 
-### 拉子模块
+### 准备：ncnn 源码和模型
+
+#### 拉子模块
 
 ncnn 是 `zephyr-components` 的 git 子模块，没拉的话目录是空的，编译会直接报 `ncnn sources missing`：
 
@@ -31,7 +33,7 @@ cd ~/f101-zephyr/zephyr-components
 git submodule update --init ncnn/ncnn
 ```
 
-### 模型是怎么“放进固件”的
+#### 模型是怎么“放进固件”的
 
 这个示例没有 SD 卡、没有文件系统，<strong>网络描述（`.param`）在编译时转成 C 头文件，直接编进固件</strong>：
 
@@ -50,7 +52,7 @@ size_t load_model(const unsigned char* mem);
 
 `load_param_mem()` 接收以 `\0` 结尾的文本 `.param`。`load_param()` / `load_model()` 接收二进制的 `.param.bin` 和 `.bin`。真实权重必须是 fp32：模块用 `NCNN_INT8=OFF` 编译，没有 int8 内核。
 
-### 选哪些模型
+#### 选哪些模型
 
 选择由两个 Kconfig 选项决定，筛选和排序由 `select_bench_models.py` 在编译期完成（`ext/CMakeLists.txt` 里 `execute_process` 调用它）：
 
@@ -109,7 +111,7 @@ west build -b yuzukineko -d build/ncnn zephyr-components/ncnn/samples/benchmark 
     '-DCONFIG_NCNN_BENCHMARK_MODELS="blazeface,yolo-fastestv2"'
 ```
 
-## 编译
+### 编译
 
 ```sh
 . ~/f101-zephyr/env.sh
@@ -127,7 +129,7 @@ west build -b yuzukineko -d build/ncnn zephyr-components/ncnn/samples/benchmark
 
 第一次编译要把整个 ncnn 编一遍（`BUILD_ALWAYS ON`，每次 west build 都会进 ncnn 子工程检查，没改动时很快）。
 
-## 运行
+### 运行
 
 用 [编译与运行](../zephyr-build-run.md) 里的任一种方式下载，控制台是 UART1（PB00/PB01，115200 8N1）。调试用方式一：
 
@@ -158,7 +160,7 @@ cooling_down = 0
 ncnn benchmark done, ret 0
 ```
 
-### 输出怎么看
+#### 输出怎么看
 
 | 行 | 含义 |
 | --- | --- |
@@ -239,7 +241,9 @@ ncnn benchmark done, ret 0
 
 表里每个数只有一次上电的结果。标量版没有打印 `FastestDet`、`nanodet_m` 和 `squeezenet`，同样是因为这三个网络运行期间有 `malloc()` 失败（标量和向量布局的内存用量不同，所以失败的网络不一样）。
 
-## 功能与修改位置
+## 配置与代码结构
+
+### 功能与修改位置
 
 | 功能 | 位置 | 怎么改 |
 | --- | --- | --- |
@@ -251,7 +255,7 @@ ncnn benchmark done, ret 0
 | 加载自己的模型 | 自己的应用，通过 `ZEPHYR_EXTRA_MODULES` 引入模块 | 见下 |
 | 子工程的 ncnn 编译选项 | `ext/CMakeLists.txt` | 改 `set(NCNN_xxx …)` |
 
-### 改计时参数
+#### 改计时参数
 
 `main()` 里的参数就是 `benchncnn` 的命令行（`main.c` 14–32 行）：
 
@@ -291,7 +295,7 @@ extern "C" int ncnn_bench_main(int argc, char** argv)
 }
 ```
 
-### 在自己的应用里用 ncnn
+#### 在自己的应用里用 ncnn
 
 不用 benchmark 示例，直接把模块引进自己的应用。`CMakeLists.txt` 里在 `find_package(Zephyr)` 之前加：
 
@@ -310,7 +314,7 @@ CONFIG_FPU=y
 
 再加上 `CONFIG_MINIMAL_LIBC=y`。把 `CONFIG_NCNN_BENCHMARK` 设为 `n` 就不会编 benchncnn，只链 `libncnn.a`。之后在 C++ 里包含 `net.h`、用 `ncnn::Net` 加载并推理即可。堆和线程栈的要求同上。
 
-## 配置选项
+### 配置选项
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
@@ -341,7 +345,7 @@ CONFIG_FPU=y
 | `CONFIG_G2D=n`、`CONFIG_USB_PHY_SUNXI=n`、`CONFIG_ADC=n` | 同上 |
 | `CONFIG_SPI=n`、`CONFIG_I2C=n`、`CONFIG_MIPI_DBI=n`、`CONFIG_WDT_SUNXI=n` | 同上 |
 
-## 代码结构
+### 代码结构
 
 | 文件 | 内容 |
 | --- | --- |
@@ -356,7 +360,7 @@ CONFIG_FPU=y
 | `zephyr-components/ncnn/shim/` | 补齐的头文件（`setjmp.h`、`fenv.h`、`math.h`、`sys/time.h` 等） |
 | `zephyr-components/ncnn/samples/benchmark/` | 示例：`prj.conf`、`CMakeLists.txt`、`src/main.c` |
 
-### ncnn_libc.c 提供了什么
+#### ncnn_libc.c 提供了什么
 
 ncnn 用到、而精简 C 库没有的 C 函数都在这里：
 
@@ -394,13 +398,15 @@ int ncnn_zephyr_oom_seen(void)
 }
 ```
 
-### 内存
+#### 内存
 
 - 权重是 fp32，放在 RAM 里；层在 `create_pipeline` 时会再复制一份（有的还会转成 pack 布局）。
 - `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=-1` 把镜像以上的全部 RAM 给堆；16 MB PSRAM 的板子上约 13 MB，能装下几 MB 参数量级的网络。
 - ncnn 不检查这些分配，装不下的网络会失败或崩溃，所以 benchmark 才按权重大小设了上限并排序。
 
-## 已知限制
+## 限制与排错
+
+### 已知限制
 
 - <strong>不支持 int8</strong>：`NCNN_INT8=OFF`，名字带 `_int8` 的网络一律不跑。
 - <strong>不支持文件加载</strong>：只能从内存加载网络，`fopen()` 永远返回 NULL。
@@ -411,7 +417,7 @@ int ncnn_zephyr_oom_seen(void)
 - 内存紧：堆约 13 MB，大网络（权重几十 MB 以上）放不下；默认上限 5 MB 的网络中，`nanodet_m`、`squeezenet` 在向量版固件里也因为 `malloc()` 失败没有结果。
 - 必须用精简 C 库（`CONFIG_MINIMAL_LIBC=y`），见编译一节。
 
-## 排错
+### 排错
 
 | 现象 | 原因 |
 | --- | --- |

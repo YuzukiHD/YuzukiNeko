@@ -4,7 +4,9 @@ title: "Arduino API and pins"
 
 The core implements the common Arduino API on top of Zephyr. Pins are named `PA0` … `PF31` (bank × 32 + pin), and `A0` … `A11` are the GPADC inputs (pseudo pin numbers 200–211). Peripherals that need more than the core API come as [libraries](libraries.md).
 
-## Sketch entry points
+## Core entry points and I/O
+
+### Sketch entry points
 
 `setup()` runs once and `loop()` runs forever, both in Zephyr's main thread. `init()` runs before `setup()` and seeds the random generator from the cycle counter. `initVariant()` is a weak hook for a variant. `serialEvent()` and `serialEvent1()` are weak hooks: after each `loop()`, the core calls them when `Serial` or `Serial1` has data.
 
@@ -17,7 +19,7 @@ void serialEvent() {
 }
 ```
 
-## Digital I/O and interrupts
+### Digital I/O and interrupts
 
 | API | Implementation |
 | --- | --- |
@@ -28,7 +30,7 @@ void serialEvent() {
 
 `pinMode()` accepts `INPUT`, `OUTPUT`, `INPUT_PULLUP` and `INPUT_PULLDOWN`. A pin that was routed to the PWM output goes back to GPIO when `pinMode()` is called again.
 
-## Time
+### Time
 
 | API | Implementation |
 | --- | --- |
@@ -39,7 +41,7 @@ void serialEvent() {
 
 `clockCyclesPerMicrosecond()` is 24. `pulseIn()` is implemented in software; for long pulses use `pulseInLong()`, which is the same implementation on this core.
 
-## Analog input and output
+### Analog input and output
 
 | API | Implementation |
 | --- | --- |
@@ -54,7 +56,9 @@ void serialEvent() {
 
 When the `Display` library is included, the panel uses PD0..PD22, PE6/PE7 and PB0..PB3, so all four PWM pins are taken. `analogWrite` then falls back to a digital output on those pins.
 
-## Serial ports
+## Communication buses
+
+### Serial ports
 
 `Serial` is the console UART of the board, with the pins from the board devicetree. Its pins are fixed: `setPins()` does not re-route it. On YuzukiNeko the console is UART1 (PB0/PB1); on the EVB it is UART3 (PE8/PE9). The other UARTs are `Serial1` … `Serial5`.
 
@@ -70,7 +74,7 @@ If the console is one of these UARTs, the matching object is not defined. On Yuz
 
 `Serial` and `Serial1`..`Serial5` have a 256-byte RX ring buffer. `Serial.print` is synchronous and polled, and the shell and log backends are disabled so that `Serial` owns the console UART. `Serial.begin(baud, config)` accepts the `SERIAL_8N1` family of constants; the baud rate and frame format are applied to the UART.
 
-## I²C and SPI
+### I²C and SPI
 
 `Wire` uses I2C1 on PE0 (SCL) and PE1 (SDA), controller mode only. `Wire.endTransmission(false)` still ends with a STOP; there is no peripheral mode. The buffer is 128 bytes.
 
@@ -84,7 +88,9 @@ If the console is one of these UARTs, the matching object is not defined. On Yuz
 - `PROGMEM`, `PSTR()`, `pgm_read_byte()` and the other `pgm_read_*` helpers are no-ops: there is no separate program memory.
 - `String`, `Print`, `Stream`, `F()` and `printf` are implemented by the core; `Serial.printf()` works. Math functions come from the toolchain libm.
 
-## Memory and limits
+## Memory limits and pin conflicts
+
+### Memory and limits
 
 - A sketch is limited to 2 MiB of code and data. The prebuilt core is about 0.9 MB and is not counted; the size the IDE prints is only the sketch.
 - `setup()` and `loop()` run in Zephyr's main thread with a 16 KiB stack.
@@ -92,7 +98,7 @@ If the console is one of these UARTs, the matching object is not defined. On Yuz
 - The sketch compile flags disable C++ exceptions and RTTI (`-fno-exceptions -fno-rtti`).
 - `Wire` has no peripheral mode, `Serial.print` is synchronous, and `analogWrite` on a non-PWM pin is digital.
 
-## Pin conflicts
+### Pin conflicts
 
 - `Display` and `DBI` both use PD0..PD5; a sketch can include only one of them. Including both is a compile error.
 - `Display.begin()` claims PD0..PD22, PE6/PE7 and PB0..PB3. PWM0 uses PD6/PD7/PD8/PB3, so `analogWrite` falls back to digital while `Display` is active.

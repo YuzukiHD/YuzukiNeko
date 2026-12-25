@@ -17,7 +17,9 @@ flowchart TB
 
 开始前请先完成 [配置开发环境](../zephyr-setup-env.md) 和 [获取 Zephyr 代码](../zephyr-get-source.md)。WiFi 部分用的是 [AIC8800 WIFI](../components/aic8800-wifi.md) 驱动，扫描、连接、DHCP 的细节看那一篇。
 
-## 4.5 加密变化与协议选择
+## 快速上手
+
+### 4.5 加密变化与协议选择
 
 4.5 模块通过原生 Mbed TLS/PSA 配置启用 RSA、X.509、SHA、HKDF 和 AES-GCM，RSA 生成与 HKDF 改用 PSA API。使用 `CONFIG_MBEDTLS_SSL_PROTO_TLS1_3=y`，旧的 `mirror_mbedtls.h` 用户头文件已移除。仅在 4.2.2 分支保留旧头文件与配置。维护中的样例已在 4.5 构建，加密主机回归通过 ASan/UBSan 及独立的 RSA、证书和 HKDF/GCM 检查：
 
@@ -31,9 +33,9 @@ sh zephyr-components/android-screen-mirror/tests/host/run.sh
 
 本接收器使用 ADB/scrcpy，需要开发者调试。希望使用手机的无线显示／屏幕镜像菜单且无需 ADB 时，请使用 [Miracast](miracast.md)。
 
-## 准备
+### 准备
 
-### 需要什么
+#### 需要什么
 
 - 板子：`yuzukineko`，用到 AIC8800 WiFi、1024×768 MIPI-DSI 屏、GT967 触摸屏（最多 5 点）、TF 卡槽。
 - 手机：安卓手机。连接方式二选一：用 USB 线执行一次 `adb tcpip`（任意安卓版本），或用“无线调试”（安卓 11 及以上）。
@@ -41,16 +43,16 @@ sh zephyr-components/android-screen-mirror/tests/host/run.sh
 - 网络：板子和手机在同一个 WiFi 里，路由器不能开“客户端隔离”；用无线调试时路由器还要转发 mDNS 组播。
 - 电脑：下载 scrcpy 服务端；用 `adb tcpip` 方式时需要 `adb`。
 
-### 手机端准备
+#### 手机端准备
 
-#### 打开开发者选项
+##### 打开开发者选项
 
 1. 设置 → 关于手机 → 连续点“版本号”7 次，进入开发者模式。
 2. 设置 → 系统 → 开发者选项（各厂商菜单位置不同）。
 3. 打开“USB 调试”。
 4. 部分厂商（例如小米系的系统）还有一个“USB 调试（安全设置）”，不打开的话触摸和按键注入会被系统拒绝。画面不受影响，所以现象是“能看不能点”。
 
-#### 方式一：adb tcpip（固定地址）
+##### 方式一：adb tcpip（固定地址）
 
 手机用 USB 接到电脑，执行一次：
 
@@ -63,7 +65,7 @@ adb shell ip route
 
 把手机地址写进板子的配置 `CONFIG_SAMPLE_MIRROR_PHONE_IP`（见 [编译前设置手机地址](#编译前设置手机地址)），板子启动后直接连这个地址的 5555 端口。第一次连接时手机弹出“允许 USB 调试吗？”，勾选“一律允许”后点允许。板子最多等 60 秒（`adb_connect()` 的 `accept_timeout_ms`，由 `scrcpy_start()` 传入）。
 
-#### 方式二：无线调试（不用地址，不用 USB）
+##### 方式二：无线调试（不用地址，不用 USB）
 
 要求安卓 11 及以上，手机和板子在同一个 WiFi。
 
@@ -74,7 +76,7 @@ adb shell ip route
 
 `CONFIG_SAMPLE_MIRROR_PHONE_IP` 留空就是这种方式（默认）。配对只在密钥第一次被手机接受之前需要。密钥换了或手机里删掉了配对记录，连接会返回 `-EACCES`，板子重新显示二维码。
 
-### scrcpy 服务端
+#### scrcpy 服务端
 
 scrcpy 的服务端是一个 jar（实际是装着 `classes.dex` 的 zip），由板子推到手机的 `/data/local/tmp/scrcpy-server.jar`，再用 `app_process` 启动。**版本必须和板子配置的版本一致**：`CONFIG_SAMPLE_MIRROR_SERVER_VERSION` 默认 `3.3.1`，服务端启动时会比对命令行里的版本号，不一致就退出（板子会把服务端的输出打印成 `server: …`）。
 
@@ -92,7 +94,7 @@ sha256sum scrcpy-server.jar
 
 想换版本：同时改卡上的 jar 和 `CONFIG_SAMPLE_MIRROR_SERVER_VERSION`。服务端的控制消息格式随版本变，`scrcpy.c` 里的消息布局对应 3.x，换到别的大版本需要对照 scrcpy 的 `doc/develop.md` 检查。
 
-### 配置 WiFi
+#### 配置 WiFi
 
 WiFi 驱动、固件加载、`net_mgmt` 接口见 [AIC8800 WIFI](../components/aic8800-wifi.md)。本示例用到的部分：
 
@@ -114,7 +116,7 @@ WiFi 驱动、固件加载、`net_mgmt` 接口见 [AIC8800 WIFI](../components/a
 AIC8800 驱动在加入网络时会把 SSID 和密码用 `aic8800` 的日志明文打在串口上（`Connect Wi-Fi: …`、`SET_NETWORK 0 psk "…"`）。串口日志贴给别人之前先把这几行抹掉。本文贴的日志已经用 `<SSID>`、`<PSK>` 占位符替换。
 :::
 
-## 编译
+### 编译
 
 组件和 WiFi 驱动都是 `zephyr-components` 下的 Zephyr 模块。示例的 `CMakeLists.txt` 自己把它们加进 `ZEPHYR_EXTRA_MODULES`：
 
@@ -138,7 +140,7 @@ west build -b yuzukineko -d build/android-mirror zephyr-components/android-scree
 
 示例的 `prj.conf` 里设了 `CONFIG_MINIMAL_LIBC=y`：AIC8800 驱动的 `compat/` 头文件按最小 C 库写，用板子默认的 picolibc 会在 `getchar` 的声明上冲突，见 [AIC8800 WIFI](../components/aic8800-wifi.md)。自己的应用用这个驱动时也要设。
 
-### 编译前设置手机地址
+#### 编译前设置手机地址
 
 用 adb tcpip 方式时，把手机地址写进示例目录的 `prj.conf`（字符串要带引号）：
 
@@ -148,7 +150,7 @@ CONFIG_SAMPLE_MIRROR_PHONE_IP="192.168.1.23"
 
 初始的 WiFi 也可以这样给：`CONFIG_SAMPLE_MIRROR_WIFI_SSID="…"` 和 `CONFIG_SAMPLE_MIRROR_WIFI_PSK="…"`，省得在屏幕上输入。改了 `prj.conf` 以后，要换一个新的构建目录或给 `west build` 加 `-p`，否则 CMake 缓存里的旧值会生效。
 
-## 运行
+### 运行
 
 下载方式见 [编译与运行](../zephyr-build-run.md)，控制台是 UART1（PB00/PB01，115200 8N1）。镜像有 7.2 MiB，调试时用方式一：
 
@@ -163,13 +165,13 @@ xfel exec 0x40000000
 板子只有一个 USB-C 口，既是 xfel 下载口，也是 UF2 盘的口。先下载，再接别的设备。
 :::
 
-### 下载并启动
+#### 下载并启动
 
 TF 卡根目录放好 `scrcpy-server.jar`，插进板子，上电或下载。
 
 串口先输出启动横幅，接着显示驱动打印 `1024x768 @ 60 Hz`，GT967 报告固件版本，配置更新为 `1024x768, 5 point(s)`，触摸屏和显示就绪。
 
-### 连上 WiFi
+#### 连上 WiFi
 
 屏幕左上角的状态框显示 `joining the WiFi`。TF 卡里已有保存的 `wifi.cfg` 时，板子读它直接连网，不经过设置表单。第一次用或连不上，屏幕出现 WiFi 设置表单，选网络、输入密码、连接。
 
@@ -246,7 +248,7 @@ wifi: connect ok (0)
 wifi: address 192.168.1.55
 ```
 
-### 连接手机
+#### 连接手机
 
 方式一：手机已执行 `adb tcpip 5555`，屏幕状态栏依次显示 `connecting to the phone`、`copying the server`、`starting the server`、`waiting for the first picture`。第一次连接要在手机上点允许。
 
@@ -256,7 +258,7 @@ wifi: address 192.168.1.55
 
 上图是没有配对过时显示的二维码，下面一行小字是手机上的操作路径，最下面是 `Waiting for the phone to scan`。
 
-### 操作镜像画面
+#### 操作镜像画面
 
 出现手机画面后，画面里点哪里就等于在手机对应位置点哪里。屏幕右侧一列三个圆键是返回、主屏幕、最近任务，右上角是设置。
 
@@ -268,7 +270,7 @@ wifi: address 192.168.1.55
 
 点右上角的设置键弹出这个菜单：`Change WiFi network` 重新打开 WiFi 设置表单，`Pair a new phone` 重新配对，`Close` 关闭菜单。
 
-### 屏幕上的状态文字
+#### 屏幕上的状态文字
 
 状态栏的文字来自 `ui_set_status()`，`main.c` 和 `scrcpy.c` 里写的是英文原文：
 
@@ -290,7 +292,9 @@ wifi: address 192.168.1.55
 | `waiting for the first picture` | 两条流已打开，等第一帧 |
 | `connection lost, retrying` | 流断了，3 秒后重试 |
 
-## 功能与修改位置
+## 配置与代码结构
+
+### 功能与修改位置
 
 | 功能 | 位置 | 怎么改 |
 | --- | --- | --- |
@@ -305,9 +309,9 @@ wifi: address 192.168.1.55
 | 设置菜单项 | `ui.c` 的 `menu_build()`，492–493 行 | 改 `items[]`，在 `main()` 的循环里处理新增的 `enum ui_action` |
 | WiFi 配置文件位置 | `main.c` 153 行 `WIFI_CFG` | 改宏 |
 
-## 配置选项
+### 配置选项
 
-### 组件（`android-screen-mirror/Kconfig`）
+#### 组件（`android-screen-mirror/Kconfig`）
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
@@ -318,7 +322,7 @@ wifi: address 192.168.1.55
 
 4.2.2 基线使用 `CONFIG_MBEDTLS_USER_CONFIG_FILE="mirror_mbedtls.h"` 启用 PEM、X.509 生成和 TLS 密钥导出。4.5 已删除该头文件，改由组件原生 Kconfig 选择依赖，不要在 4.5 设置该用户配置。
 
-### 示例（`samples/mirror_player/Kconfig`）
+#### 示例（`samples/mirror_player/Kconfig`）
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
@@ -333,7 +337,7 @@ wifi: address 192.168.1.55
 | `CONFIG_SAMPLE_MIRROR_MAX_FPS` | 30 | 帧率上限 |
 | `CONFIG_SAMPLE_MIRROR_BIT_RATE` | 4000000 | 视频码率（比特每秒） |
 
-### prj.conf 里和投屏有关的选项
+#### prj.conf 里和投屏有关的选项
 
 | 选项 | 作用 |
 | --- | --- |
@@ -369,7 +373,7 @@ wifi: address 192.168.1.55
 | `CONFIG_INPUT_THREAD_PRIORITY=4` | 输入线程优先级，在 `boards/yuzukineko.conf` |
 | `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS=5` | 触摸屏最多上报 5 点，在 `boards/yuzukineko.conf` |
 
-## 代码结构
+### 代码结构
 
 | 文件 | 内容 |
 | --- | --- |
@@ -393,7 +397,7 @@ wifi: address 192.168.1.55
 | `ui` | 7 | LVGL |
 | 输入线程 | 4（`CONFIG_INPUT_THREAD_PRIORITY`） | 触摸驱动的事件，优先级放在主线程之上，防止解码时丢手指 |
 
-### scrcpy 会话
+#### scrcpy 会话
 
 `scrcpy_start()` 的主要步骤，命令行字符串是 scrcpy 3.x 服务端的 key=value 参数：
 
@@ -438,7 +442,7 @@ wifi: address 192.168.1.55
 - 服务端启动要时间，所以视频流最多重试 60 次，每次间隔 250 ms，共 15 秒。
 - 控制流上服务端发来的消息（剪贴板）直接丢掉（`drop_sink`）。
 
-### 解码与显示
+#### 解码与显示
 
 会话循环读包、喂解码器、取帧：
 
@@ -529,7 +533,7 @@ static void put_up(struct scrcpy *s, struct vdec_frame *f)
 
 `scrcpy_video_backlog()` 是视频流环形缓冲里还没读走的字节数。积压超过 96 KB 说明解码或显示跟不上，这一帧不显示，用丢帧换低延迟。
 
-### 找手机和配对
+#### 找手机和配对
 
 ```c
 static void connect_round(uint8_t *pkt)
@@ -564,9 +568,11 @@ static void connect_round(uint8_t *pkt)
 }
 ```
 
-## 协议流程
+## 协议与触摸实现
 
-### 总体
+### 协议流程
+
+#### 总体
 
 ```mermaid
 flowchart TD
@@ -584,7 +590,7 @@ flowchart TD
     H --> A2
 ```
 
-### 时序：方式一，adb tcpip
+#### 时序：方式一，adb tcpip
 
 ```mermaid
 sequenceDiagram
@@ -620,7 +626,7 @@ sequenceDiagram
     B->>S: 触摸 / 按键消息 (控制流)
 ```
 
-### 时序：方式二，无线调试
+#### 时序：方式二，无线调试
 
 ```mermaid
 sequenceDiagram
@@ -653,7 +659,7 @@ sequenceDiagram
 
 ADB 数据包头是 24 字节：命令、`arg0`、`arg1`、长度、校验、命令取反。`adb.c` 里实现了 `CNXN`、`AUTH`、`STLS`、`OPEN`、`OKAY`、`WRTE`、`CLSE`。一个连接最多同时 4 条流（`MAX_STREAMS`）：shell、视频、控制各一条，推送服务端时的 sync 流是第四条，所以推送完要先关。
 
-### 数据流
+#### 数据流
 
 ```mermaid
 flowchart TB
@@ -675,7 +681,7 @@ flowchart TB
     ADBD --> INJ
 ```
 
-## 触摸映射
+### 触摸映射
 
 触摸屏是 GT967，板子分辨率 1024×768。输入事件在 `touch_event()` 里按槽位记到 `fingers[]`（最多 5 个槽），唤醒 `touch_relay` 线程。线程在有手指按着时每 8 ms 轮询一次，没有手指就睡到下一次事件。
 
@@ -783,9 +789,11 @@ int scrcpy_send_touch(struct scrcpy *s, const struct scrcpy_touch *t, unsigned i
 | 中（主屏幕） | 3 | `SCRCPY_KEY_HOME` |
 | 右（最近任务） | 187 | `SCRCPY_KEY_APP_SWITCH` |
 
-## 功能范围
+## 范围与排错
 
-### 延迟
+### 功能范围
+
+#### 延迟
 
 端到端延迟（从手机上发生变化到板子画面变化）由这些环节组成：
 
@@ -802,7 +810,7 @@ int scrcpy_send_touch(struct scrcpy *s, const struct scrcpy_touch *t, unsigned i
 
 画面不做音视频同步：解码出来的帧马上提交，不看 pts。
 
-### 不支持的功能
+#### 不支持的功能
 
 | 项 | 情况 |
 | --- | --- |
@@ -823,19 +831,19 @@ int scrcpy_send_touch(struct scrcpy *s, const struct scrcpy_touch *t, unsigned i
 | 版本 | 服务端和客户端版本必须一致，`scrcpy.c` 的消息布局对应 scrcpy 3.x |
 | 手机重启 | `adb tcpip` 方式的 5555 端口在手机重启后消失，需要重新执行 |
 
-### 证书不校验
+#### 证书不校验
 
 `tls_io.c` 把 mbed TLS 设成 `MBEDTLS_SSL_VERIFY_NONE`，不检查手机出示的证书。这是 ADB 协议决定的：adbd 和配对服务用的是手机自己生成的自签名证书，没有 CA 签发，也没有板子能事先拿到的指纹。ADB 认证的方向是手机认客户端：手机用配对时记下的客户端密钥校验板子出示的客户端证书。板子没有办法认手机。配对时的保护靠二维码里的一次性密码（SPAKE2），没有这个密码的人完成不了配对。
 
 需要校验时，在 `tls_io.c` 里记住第一次连接的手机证书指纹，之后比对（类似 SSH 的首次信任）。示例不做这个检查。
 
-### 随机数
+#### 随机数
 
 ADB 的 RSA 密钥、TLS 握手和配对用的随机数都经 `adb_rng()` 调 `sys_rand_get()`。在这块板上它的来源是 `CONFIG_TEST_RANDOM_GENERATOR=y`，一个测试用的伪随机发生器，输出可以预测。
 
 F101 的 SoC 上有硬件随机数发生器（TRNG），示例没有使用它：Zephyr 里没有 Allwinner 的 `entropy` 驱动，设备树里也没有 TRNG 节点。需要时加一个 `entropy` 驱动并选 `CONFIG_ENTROPY_GENERATOR`，把 `CONFIG_TEST_RANDOM_GENERATOR` 去掉，应用代码不用改。在此之前，生成的 ADB 私钥不要当作安全的密钥使用。
 
-## 排错
+### 排错
 
 | 现象 | 原因与处理 |
 | --- | --- |

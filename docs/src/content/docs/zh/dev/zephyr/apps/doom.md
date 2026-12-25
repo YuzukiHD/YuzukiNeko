@@ -19,7 +19,9 @@ flowchart TB
 
 开始前请先完成 [配置开发环境](../zephyr-setup-env.md) 和 [获取 Zephyr 代码](../zephyr-get-source.md)。
 
-## 准备游戏数据（WAD）
+## 快速上手
+
+### 准备游戏数据（WAD）
 
 游戏数据放在 WAD 文件里，<strong>不在仓库里，需要自备</strong>。
 
@@ -29,7 +31,7 @@ flowchart TB
 | `doom.wad`、`doom2.wad` | 正版游戏的数据，来自你自己购买的游戏 |
 | Freedoom | 社区制作的免费数据，采用修改版 BSD 许可，可以自由分发，从 [freedoom.github.io](https://freedoom.github.io) 下载 `freedoom1.wad` 或 `freedoom2.wad` |
 
-### TF 卡怎么放
+#### TF 卡怎么放
 
 示例用 FatFs 读卡，格式要求和 [MP4 播放器](./mp4-player.md) 一样（FAT 或 exFAT，支持长文件名）。把 WAD 拷到 TF 卡<strong>根目录</strong>：
 
@@ -90,7 +92,7 @@ static int pick_wad(void)
 
 引擎里的文件访问也走 Zephyr 的文件系统：`src/doom_libc.c` 把 `fopen`、`fread`、`fwrite` 等换成 `fs_open`、`fs_read`、`fs_write`，相对路径（`./doom.cfg`、`.savegame/`）都落在 `doom_open()` 的第二个参数 `base_dir` 下，示例传的是 `/SD:`，所以配置和存档都写在卡的根目录。
 
-## 编译
+### 编译
 
 以下命令都在工作区里执行。doomgeneric 是 git 子模块，第一次编译前要把它取下来，否则 CMake 会报 `doomgeneric sources missing`：
 
@@ -111,7 +113,7 @@ west build -b yuzukineko -d build/doom-app zephyr-components/doom/samples/doom_p
 
 产物是 `build/doom-app/zephyr/zephyr.bin`，约 4.8 MB（RAM 区使用 28.89%），链接地址 `0x40000000`。
 
-## 运行
+### 运行
 
 下载方式见 [编译与运行](../zephyr-build-run.md)：
 
@@ -124,7 +126,7 @@ xfel exec 0x40000000
 
 控制台是 UART1（115200 8N1）。TF 卡里放好 `doom1.wad` 再启动，下面按顺序说明串口和屏幕上会出现什么。
 
-### 运行后的输出
+#### 运行后的输出
 
 <strong>1. 挂载 TF 卡并找到 WAD。</strong>`fs_mount()` 挂载 `/SD:`，`pick_wad()` 选定 WAD 后串口打印 `WAD <路径>`：
 
@@ -177,7 +179,9 @@ doom: 351 passes, 351 pictures, sound underruns 0
 
 照片里是进入关卡后的画面：Doom 的画面放大后显示在面板中间，底部是弹药、生命值、护甲的状态栏，左上角的红字是拾取提示 `PICKED UP 4 SHOTGUN SHELLS.`。半透明的虚拟按键叠在画面上：左上角 ESC、右上角 ENTER，它们下面是向左、向右平移的 STR<、STR>。左下角是方向键。右侧是开火的 FIRE 和 USE（开门、操作）两个圆键。底部中间是 Y、N。
 
-## 画面输出
+## 显示、音频与触摸实现
+
+### 画面输出
 
 画面从引擎到屏幕经过三步。
 
@@ -235,7 +239,7 @@ void DG_DrawFrame(void)
 
 LVGL 的按键画在另一层：`CONFIG_DISPLAY_SUNXI_ARGB8888=y` 打开 ARGB8888 帧缓冲层，叠在视频层之上，所以按键是半透明地盖在游戏画面上。`prj.conf` 里没有设置 `CONFIG_DISPLAY_SUNXI_FB_WINDOW_WIDTH/HEIGHT`，两者都是 0。
 
-## 声音
+### 声音
 
 只有音效，<strong>不播放音乐</strong>。
 
@@ -254,11 +258,11 @@ LVGL 的按键画在另一层：`CONFIG_DISPLAY_SUNXI_ARGB8888=y` 打开 ARGB888
 
 不要声音：在 `prj.conf` 里写 `CONFIG_DOOM_SOUND=n`，组件会改用 `doom_port.c` 里返回静音的 `doom_audio_read()`。
 
-## 触摸屏上的虚拟按键
+### 触摸屏上的虚拟按键
 
 按键全部在 `samples/doom_player/src/pad.c` 里，下面按“怎么建控件”“触摸怎么变成键码”“怎么进引擎”“怎么改布局”来讲。
 
-### 数据流
+#### 数据流
 
 ```mermaid
 flowchart TD
@@ -282,7 +286,7 @@ flowchart TD
 - <strong>不走 LVGL 的指针输入</strong>。LVGL 的指针设备一次只处理一个手指，而游戏要同时按方向键和开火。所以有触摸屏时，手指位置直接从 Zephyr 的 input 事件读，按键控件只负责显示状态。
 - 触摸屏是设备树里 `chosen` 的 `zephyr,touch`，这块板子上就是 GT967。`HAS_TOUCH` 用 `DT_NODE_EXISTS(DT_CHOSEN(zephyr_touch))` 判断，没有触摸屏的板子会走另一条路径，见下面。
 
-### LVGL 控件怎么创建
+#### LVGL 控件怎么创建
 
 每个按键是一个 `lv_button` 加一个 `lv_label`，由 `key_add()` 创建，位置用 `LV_ALIGN_TOP_LEFT` 加偏移：
 
@@ -381,7 +385,7 @@ int pad_start(void)
 }
 ```
 
-### 触摸怎么变成键码
+#### 触摸怎么变成键码
 
 第一步：接收 input 事件。GT967 驱动按“多点触摸槽”（MT slot）上报，回调只负责把每个槽的坐标和按下状态记下来：
 
@@ -468,7 +472,7 @@ static void touch_scan(void)
 - <strong>`RELEASE_HOLD_MS` = 50 ms 的保持</strong>：控制器偶尔会有一帧漏报手指（手指仍在玻璃上），按“松开再按下”处理会让游戏里出现一次抖动，所以松开后键还会保持 50 ms。
 - 只在状态<strong>变化</strong>时才调 `doom_key()`，所以队列里只有“按下”和“松开”两种事件，不会每 16 ms 灌一次。同时用 `lv_obj_add_state` / `lv_obj_remove_state` 更新控件外观。
 
-### 键码怎么进引擎
+#### 键码怎么进引擎
 
 `doom_key()` 把事件放进一个 64 项的环形队列，`pressed` 放在第 8 位，键码放低 8 位，读写指针都是原子变量，所以可以从任意线程调用（`src/doom_port.c`）：
 
@@ -532,7 +536,7 @@ void doom_key(int pressed, unsigned char key)
 
 注意：示例里默认画出来的 12 个按键<strong>没有</strong> SHIFT（跑步）、TAB（地图）和武器切换键。需要的话看下一节自己加。
 
-### 没有触摸屏的板子
+#### 没有触摸屏的板子
 
 `!HAS_TOUCH` 时，每个按键会挂一个 LVGL 事件回调，由 LVGL 的指针设备驱动：
 
@@ -554,7 +558,7 @@ static void key_event(lv_event_t *e)
 
 这一支只能同时按一个键，而且需要板子自己配置 LVGL 的指针输入设备（比如鼠标或触控板）。示例没有配置。
 
-### 怎么改按键布局
+#### 怎么改按键布局
 
 所有改动都在 `pad.c`。
 
@@ -588,7 +592,9 @@ static void key_event(lv_event_t *e)
 
 <strong>5. 想去掉按键。</strong>删掉对应的 `key_add` 那一行就行。键盘类的输入（比如 USB 键盘）示例没有接，要接的话也是调 `doom_key()`。
 
-## 功能与修改位置
+## 配置与代码结构
+
+### 功能与修改位置
 
 | 功能 | 位置 | 怎么改 |
 | --- | --- | --- |
@@ -603,9 +609,9 @@ static void key_event(lv_event_t *e)
 
 主循环每轮：`doom_run_frame()` 让引擎处理输入、跑到期的游戏 tic（没有到期的就等，等待通过 `DG_SleepMs()` 调用 `k_msleep()`），再做声音和画面。引擎用 `DG_GetTicksMs()`（`k_uptime_get_32()`）计时。
 
-## 配置选项
+### 配置选项
 
-### 组件（`zephyr-components/doom/Kconfig`）
+#### 组件（`zephyr-components/doom/Kconfig`）
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
@@ -613,7 +619,7 @@ static void key_event(lv_event_t *e)
 | `CONFIG_DOOM_ZONE_SIZE_MB` | 6 | 引擎的内存区大小，单位 MiB，范围 4–32 |
 | `CONFIG_DOOM_SOUND` | y | 混音音效，依赖 `I2S` 和 `AUDIO_CODEC`；音乐不播放 |
 
-### 示例（`samples/doom_player/Kconfig`）
+#### 示例（`samples/doom_player/Kconfig`）
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
@@ -626,7 +632,7 @@ static void key_event(lv_event_t *e)
 west build -b yuzukineko -d build/doom-app zephyr-components/doom/samples/doom_player -- -DCONFIG_SAMPLE_DOOM_WAD='"/SD:/freedoom1.wad"'
 ```
 
-### `prj.conf` 里的主要选项
+#### `prj.conf` 里的主要选项
 
 | 选项 | 作用 |
 | --- | --- |
@@ -657,7 +663,7 @@ west build -b yuzukineko -d build/doom-app zephyr-components/doom/samples/doom_p
 
 `boards/yuzukineko.conf` 里的触摸屏选项（`CONFIG_I2C`、`CONFIG_INPUT`、`CONFIG_INPUT_GT967_MAX_TOUCH_POINTS=5` 和输入线程的优先级、队列长度）见前面“触摸怎么变成键码”一节。
 
-## 代码结构
+### 代码结构
 
 | 文件 | 内容 |
 | --- | --- |

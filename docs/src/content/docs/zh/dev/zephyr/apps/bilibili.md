@@ -19,13 +19,15 @@ Bilibili 是 YuzukiNeko 上的 B 站客户端：触摸界面（LVGL，1024×768�
 
 开始之前，请先完成[配置开发环境](../zephyr-setup-env.md)和[获取 Zephyr 源码](../zephyr-get-source.md)。
 
-## 4.5 兼容变化
+## 快速上手
+
+### 4.5 兼容变化
 
 4.5 分支更新 TLS/PSA 配置、LVGL 9.6 的文字测量与图像缓存，以及 RVV alpha 边界混合。请配套 Zephyr 分支并使用新输出目录。应用已编译通过。下文详细 UI／内部代码和板上现象保留 4.2.2 基线。4.5 的网络登录、CDN 播放、音频、触摸与持续内存占用仍需上板验证。
 
 4.5 的兼容变化见[版本与迁移指南](../zephyr-4-5.md)。
 
-## 构建与运行
+### 构建与运行
 
 ```mermaid
 flowchart LR
@@ -67,7 +69,9 @@ TF 卡上需要：
 | `/SD:/bilibili/auth.cfg` | 二维码确认后写入的登录信息 |
 | `/SD:/bilibili/settings.cfg` | 音量和亮度 |
 
-## 整体结构
+## 架构与核心模块
+
+### 整体结构
 
 ```mermaid
 flowchart TB
@@ -108,7 +112,7 @@ flowchart TB
 
 播放页上界面线程的优先级低于视频线程：同一优先级时，重绘会让每 5 秒多出 2 到 10 张迟到的画面，优先级 8 时只有 0 到 1 张。
 
-## 命令与工作线程
+### 命令与工作线程
 
 界面从不等待网络。每个动作都是放进消息队列的一条命令（`app_cmd()` 可以从任何线程调用），由工作线程逐条取走。命令声明在 `src/core/app.h`：
 
@@ -202,7 +206,7 @@ static void worker_main(void *a, void *b, void *c)
 }
 ```
 
-### 列表
+#### 列表
 
 列表是一个固定数组，由工作线程填写、界面线程读取，用互斥锁保护。`gen` 记录列表被替换了多少次，界面据此知道什么时候要重建卡片：
 
@@ -257,7 +261,7 @@ static void list_store(enum list_id list, int page, const struct bili_video *v, 
 
 `load()` 按列表选择接口（`bili_api_feed`、`bili_api_popular`、`bili_api_follow`、`bili_api_search`），保存结果，并给界面一条状态文字。
 
-### 从工作线程到界面
+#### 从工作线程到界面
 
 工作线程从不碰 LVGL 对象。它在互斥锁下把内容写进一小块待处理状态，界面线程在每一轮开始时取走（`src/ui/ui.c` 里的 `ui_run()`）：
 
@@ -340,7 +344,7 @@ uint32_t ui_run(void)
 
 状态文字在界面看到之前被设置了两次，就只显示最后一次，状态行本来就该如此。`ui_run()` 的返回值是调用者可以睡多久：在有弹幕的播放页上它是固定的节拍（`beat += 33`），而不是“工作完之后再等 40 ms”，因为步长均匀看起来才流畅。
 
-## HTTP 客户端
+### HTTP 客户端
 
 `src/net/http.c` 是基于 Zephyr socket 的小型 HTTP/1.1 客户端。它存在的原因是回包必须流式处理：一个视频有几兆字节，堆没有这么大，所以正文一到就交给回调。
 
@@ -369,7 +373,7 @@ int http_get_text(const char *url, const struct http_opts *opts, char *buf, size
 		  struct http_result *res);	/* the whole body in one buffer */
 ```
 
-### 连接
+#### 连接
 
 对 `https`，socket 是 Zephyr 原生的 TLS socket：协议在创建 socket 时选定，主机名作为选项传入：
 
@@ -416,7 +420,7 @@ static int tcp_connect(const char *host, const char *port, int tls_native, int v
 }
 ```
 
-### 请求
+#### 请求
 
 请求头是浏览器会发的那些：没有 `Referer` 的请求会被 CDN 拒绝。调用者想续传文件时加上 `Range` 头，调用者自己的行（cookie）放在最后：
 
@@ -448,7 +452,7 @@ strcpy(req + ret, "\r\n");
 
 `Connection: close` 让客户端保持简单：每个请求一个连接，正文的结束就是连接的结束，或者服务器声明的长度。连接时间、首字节时间和总时间都被测量并放进 `struct http_result` 返回（下载很慢时日志里打印的就是它们）。
 
-### 解析器
+#### 解析器
 
 回包以 `RECV_SIZE` 为块读取，交给一个状态机（`src/net/http_parse.c`），它认识头、带长度的正文、直到关闭的正文和分块正文。它是单独的文件，这样可以在主机上测试：
 
@@ -509,11 +513,11 @@ for (;;) {
 
 回包的 `Set-Cookie` 字段被收集到 `res->set_cookie`。登录需要它们。
 
-## 带签名的网页接口
+### 带签名的网页接口
 
 全部在 `src/api/bili_api.c` 里，签名在 `src/net/wbi.c`，MD5 在 `src/net/md5.c`，解析在 `src/api/bili_parse.c`。
 
-### 签名密钥
+#### 签名密钥
 
 大多数列表和播放接口都要求签名（WBI）。密钥并不保密：`/x/web-interface/nav` 的回包里有两个图片地址（`wbi_img.img_url` 和 `sub_url`），即使没有人登录也有（回包的 code 是 `-101`，但数据仍在）。把两个文件名里扩展名前的 32 个字符拼成 64 个字符，用一张固定的 64 项表重新排列。结果的前 32 个字符就是密钥：
 
@@ -591,7 +595,7 @@ static int load_key(void)
 }
 ```
 
-### 给请求签名
+#### 给请求签名
 
 `wbi_query()` 把参数当作 `name=value` 字符串，写出带签名的查询串：
 
@@ -667,7 +671,7 @@ static int64_t stamp(void)
 }
 ```
 
-### 一次调用，两种重试
+#### 一次调用，两种重试
 
 `call()` 是发出带签名请求的唯一途径。它签名、发送、读取回包的 `code`，并对这个站点已知的两种失败各恢复一次：
 
@@ -758,7 +762,7 @@ static const char *headers(void)
 }
 ```
 
-### 各个接口
+#### 各个接口
 
 | 函数 | 接口 |
 | --- | --- |
@@ -798,7 +802,7 @@ int bili_api_feed(int page, struct bili_video *out, int max)
 }
 ```
 
-### 不建树地读 JSON
+#### 不建树地读 JSON
 
 回包有 10 到 500 KiB 的 JSON，堆又很小，所以 `src/net/json.c` 不建树。一个值就是指向它在回包中第一个字符的指针。只有被要求取字符串时才复制：
 
@@ -865,7 +869,7 @@ int bili_parse_playurl(const char *json, struct bili_stream *out)
 
 文本必须是合法的 JSON。每个函数遇到被截断的回包都返回 NULL，而不会越过结尾。解析函数有用录下的回包做的主机测试（见下面的测试辅助）。
 
-## 找到视频流
+### 找到视频流
 
 ```mermaid
 sequenceDiagram
@@ -932,9 +936,9 @@ int bili_api_stream(const struct bili_video *v, struct bili_stream *out)
 - 更高的画质（720P 及以上）需要有更多权限的登录，并且使用 DASH；这里不用。这个客户端的登录只让列表个性化。
 - 回包里有 `durl[0].url`（带签名和截止时间的 CDN 地址）、字节大小和毫秒时长。
 
-## 边下载边播放
+### 边下载边播放
 
-### 流程
+#### 流程
 
 `src/main.c` 里的 `play()` 就是整个流程，由工作线程运行：
 
@@ -985,7 +989,7 @@ static void play(enum list_id list, int index)
 
 先打开播放页，再把封面清掉，因为 640×360 的解码器需要约 6 MB，而这些内存被封面占着。`player_growing` 是 `static` 的，因为播放器在关闭之前一直保存着这个指针：内层块里的变量到那时已经不存在了（这是一个真实的 bug：开发板在第一次暂停时死机）。
 
-### 下载线程
+#### 下载线程
 
 `src/net/download.c` 以 64 KiB 为一块下载到卡上的文件里。文件经由一个暂存缓冲区写入，每写一块就同步，并把“已经在文件里、也在目录项里”的字节数公布出来供播放器读取：
 
@@ -1088,7 +1092,7 @@ uint64_t dl_avail(void *ctx, int *state)
 }
 ```
 
-### 读一个没有下完的文件
+#### 读一个没有下完的文件
 
 播放器（`src/player/player.c`，由 NekoBox 的播放器加上这一处改动构建）通过一个函数读文件。读取需要的字节还不在文件里时，它等待下载，然后重新打开自己的文件句柄，因为 FAT 文件句柄只记得打开时看到的大小：
 
@@ -1156,7 +1160,7 @@ int pl_file_read(void *ctx, uint64_t off, void *buf, size_t len)
 
 这个站点的文件，`moov` 在开头，所以解封装器在最初几 KB 之后就能读到轨道表。播放器为视频和音频各开一个 reader，两者都经过 `pl_file_read()`。
 
-### 等第一批存量
+#### 等第一批存量
 
 还在下载的文件打开后先停在第一张画面上（`PLAYER_PAUSED`：显示第一张画面，什么都不播放），应用等下载到几秒的数据之后才用 `player_play()` 启动声音和视频，这样连接的慢启动不会吃掉最初几秒：
 
@@ -1212,7 +1216,7 @@ static void prebuffer(const struct bili_stream *s, const struct player_info *inf
 
 `want` 是 `BILI_PREBUFFER_SEC` 秒（6）的平均码率，至少 256 KiB。下载结束、失败、被取消，或超过 `BILI_PREBUFFER_TIMEOUT_SEC`（20 秒）时，等待立即结束。显示的百分比是这批存量的，不是整个文件的：文件有几兆字节，它的百分比整个等待期间都停在 1 或 2。之后在 `play_loop()` 里，画面停住超过 1.5 秒时会再次出现 `缓冲中...`，表示下载落后了。
 
-### 播放器线程
+#### 播放器线程
 
 播放器由三个线程运行。它们通过一个带序号的请求通信。新请求（跳转、暂停）会让正在运行的会话结束，下一个会话从请求的位置开始：
 
@@ -1385,9 +1389,9 @@ static void disp_main(void *a, void *b, void *c)
 
 画面以 NV12 和 BT.709 矩阵送到视频层（`display_sunxi_show_yuv()`）。视频引擎和显示引擎读的是同一块内存，CPU 从不碰像素。
 
-## 弹幕
+### 弹幕
 
-### 获取与解压
+#### 获取与解压
 
 一个视频的弹幕是一个 XML 文件（`/x/v1/dm/list.so?oid=<cid>`），服务器以原始 deflate 发送。两者都不会整个保存：正文随着 TLS 记录到达，经过流式解压器（`src/net/inflate.c`，我们自己的 deflate 解码器）进入流式 XML 扫描器（`src/api/danmaku.c`）：
 
@@ -1420,7 +1424,7 @@ static int dm_body(void *ctx, const uint8_t *d, size_t n)
 }
 ```
 
-### 扫描器与集合
+#### 扫描器与集合
 
 扫描器是一个小状态机：标签外的文本、一个标签、`<d p="...">` 元素的文本。属性 `p` 是 `时间,模式,字号,颜色,...`：
 
@@ -1489,7 +1493,7 @@ uint32_t dm_find(const struct dm_set *set, uint32_t t_ms)
 }
 ```
 
-### 显示
+#### 显示
 
 ![板子上播放的视频和叠在上面的滚动弹幕](figures/bilibili-danmaku.webp)
 
@@ -1582,7 +1586,7 @@ p = now + clk_off;
 
 一轮耗时超过 60 ms，`density_div` 变成 2，隔一条丢一条，直到每一轮重新变快。
 
-### 当作一张图来移动
+#### 当作一张图来移动
 
 移动 20 个标签会让 LVGL 把每个标签的旧位置和新位置都重画一遍，也就是在视频上做 20 次小的文字重绘。因为它们移动的距离相同，`ui_danmaku.c` 改为用 2D 加速器把这一层当作一张图来移动，只让 LVGL 画右边新进来的那一条。LVGL 自己的刷新在开始时调用 `dm_strips()`（`LV_EVENT_REFR_START`）：
 
@@ -1688,9 +1692,9 @@ lv_obj_update_layout(layer);		/* the style change is applied now, with nothing m
 lv_display_enable_invalidation(d, true);
 ```
 
-## 用户界面
+### 用户界面
 
-### 字体和配色
+#### 字体和配色
 
 屏幕 1024×768。LVGL 画在 ARGB 层，显示引擎把它混合到视频层之上。配色是深色的（`src/ui/ui_priv.h`）：
 
@@ -1759,7 +1763,7 @@ void ui_fonts_init(void)
 
 这个数组留在 flash 窗口里，从不复制到 RAM。字距调整是关闭的（CMake 里设 `LV_TINY_TTF_CACHE_KERNING_CNT=0`）：TinyTTF 的字距缓存会把条目还给字形缓存，导致字形重叠。
 
-### 首页
+#### 首页
 
 ![板子屏幕上的 Bilibili 首页：热门页的封面卡片](figures/bilibili-home.webp)
 
@@ -1811,7 +1815,7 @@ static void show_tab(int t)
 lv_obj_add_flag(tab_btn[2], LV_OBJ_FLAG_HIDDEN);	/* "following": until there is a login */
 ```
 
-### 卡片网格
+#### 卡片网格
 
 `ui_card.c` 把一张卡片建成普通的 LVGL 对象，包含封面图、时长标签、标题（两行）、播放量和 UP 主。位置由序号算出，所以不用任何布局：
 
@@ -1884,7 +1888,7 @@ static void window_rows(struct ui_grid *g, int *first, int *last)
 
 接近列表末尾时，`ui_grid_more()` 向工作线程要下一页（`CMD_MORE`），每种列表长度只要一次（`asked_at`）。
 
-### 通过移动画面来滚动
+#### 通过移动画面来滚动
 
 和弹幕同样的办法，用在网格上：手指把列表滚动 `dy` 像素时，LVGL 会移动所有卡片并想把整个列表重画一遍。`scrolled()` 则让加速器移动画面，只标记新进来的行：
 
@@ -1928,7 +1932,7 @@ static void scrolled(lv_event_t *e)
 
 在下一次刷新开始时（`add_strips()`，`LV_EVENT_REFR_START`），失效标记重新打开，`shift_rows()` 按整帧的步数移动列表的画面，新进来的行被标为脏，LVGL 只画它们。这期间到达的封面保留它的脏区（`move_pending()` 把它移动同样的步数），所以不会被画两次。LVGL 在滚动开始和结束时给列表设置的状态会刷新它的样式，以前会把整个列表重画一遍。`state_guard_on/off` 在这期间关闭失效标记。
 
-### 封面
+#### 封面
 
 封面从图片服务器经过视频引擎到屏幕，CPU 不转换任何一个像素。卡片按地址请求封面。三个线程（`BILI_COVER_THREADS`）负责获取和解码，一个 `BILI_COVER_CACHE`（24）张图片的缓存用引用计数保存它们：
 
@@ -2009,7 +2013,7 @@ g2d_blit(g2d, &src, &sr, &dst, &dr, G2D_ROTATE_0, G2D_FLAG_YUV_FULL_RANGE);
 
 结果的行距是 960 字节、64 字节对齐（其他行距时 LVGL 画出了噪点）。视频播放期间 `cover_pause(true)` 停掉这些线程，`cover_flush()` 释放图片，因为解码器需要这些内存。
 
-### 搜索
+#### 搜索
 
 ![搜索页：热搜词和屏幕键盘](figures/bilibili-search.webp)
 
@@ -2037,7 +2041,7 @@ lv_ime_pinyin_set_keyboard(ime, kb);
 
 字典（`src/ui/pinyin_dict.c`）由 `tools/make_pinyin_dict.py` 生成：对每个无声调音节，列出字体里有的字，按频率从高到低（频率来自 jieba 的词典，音节来自 pypinyin）。输入法取第一个以输入字母开头的条目，所以条目是排好序的，“ni”排在“nian”之前。输入框下面的热搜词行来自 `CMD_HOT`。点一下把词放进输入框并开始搜索。结果和其他列表一样。播放某个结果时，工作线程用 `/x/player/pagelist` 补上 `cid`。
 
-### 播放页
+#### 播放页
 
 ```mermaid
 stateDiagram-v2
@@ -2105,7 +2109,7 @@ if (bars_visible && !paused && k_uptime_get() - last_touch > HIDE_MS) {
 
 一个提示条承载所有对用户说的话。它可见时弹幕不会当作图片移动（`ui_danmaku_run()` 里的 `!ui_play_msg_visible()`），因为提示条画在同一块区域。
 
-### 账号
+#### 账号
 
 ![扫码登录后的“我的”页：账号数据和退出登录按钮](figures/bilibili-account.webp)
 
@@ -2193,7 +2197,7 @@ n = snprintf(buf, sizeof(buf), "SESSDATA=%s\nbili_jct=%s\nDedeUserID=%s\n", acc.
 
 从此 `account_cookie()` 把它们加进每个请求的 `Cookie:` 行（见上面的 `headers()`）。启动时用 `/x/web-interface/nav` 检查保存的登录，服务器不接受时就丢弃（`login_check()`）。登录之后重新加载推荐（现在是个人的），“关注”标签出现，账号页显示用户名、头像（`cover_load_square()`）、硬币数以及来自 `/x/web-interface/nav/stat` 的数字。
 
-### Wi-Fi
+#### Wi-Fi
 
 ![设置页：Wi-Fi 网络、音量和亮度](figures/bilibili-settings.webp)
 
@@ -2249,7 +2253,9 @@ int wifi_join(const char *ssid, const char *psk, int timeout_s)
 
 两个信号量由网络管理事件的处理函数（`NET_EVENT_WIFI_CONNECT_RESULT`、`NET_EVENT_IPV4_ADDR_ADD`）给出。设置页显示状态和最后一次错误，用 `NET_REQUEST_WIFI_SCAN` 扫描，并提供断开、重新连接和忘记。忘记会删除 `wifi.cfg`，需要在 3 秒内点两次（第一次点击改变按钮文字并启动计时器）。音量和亮度是两个滑块：前者调用 `player_set_volume()`，后者对显示设备调用 `display_set_brightness()`。两者都由 `CMD_SAVE_SETTINGS` 保存到 `settings.cfg`，这样手指每动一步都不会去写卡。
 
-## 板子上的网络
+## 运行环境、调试与限制
+
+### 板子上的网络
 
 不经过代理直接运行时发现的一些事：
 
@@ -2277,7 +2283,7 @@ int wifi_join(const char *ssid, const char *psk, int timeout_s)
 - <strong>DNS</strong>：`api.bilibili.com` 会返回六个地址（`DNS_RESOLVER_AI_MAX_ENTRIES=8`），封面线程还会同时查名字（`DNS_NUM_CONCUR_QUERIES=6`）。
 - <strong>网络缓冲区</strong>必须装得下 TCP 窗口；太少会丢包，每次丢包都要付出一次重传超时的代价。
 
-## 内存
+### 内存
 
 镜像约 10.4 MB（共 16 MB）。文本和只读数据（字体、Wi-Fi 固件）留在 flash 窗口里。板上实测：
 
@@ -2289,13 +2295,13 @@ int wifi_join(const char *ssid, const char *psk, int timeout_s)
 
 视频解码器的画面来自一个预算（`VDEC_SUNXI_MAX_MEMORY_KB`，这里是 6144。4300 时有些流会在 100 到 400 ms 处停住），`CONFIG_VDEC_SUNXI_H264_EXTRA_PICTURES` 保留备用画面（太少时画面会撕裂）。LVGL 代码、界面文件和封面解码器从 RAM 运行（`BILI_UI_RAM`）：flash 窗口里的代码在缓存未命中时很慢。
 
-## 测试辅助
+### 测试辅助
 
 - `BILI_SELFTEST` 让界面在板子上自己运行：滚动若干轮、搜索、Wi-Fi 离开/加入/忘记一轮、播放热门视频并做一次暂停、一次恢复和九次快速点按钮。结束时打印 `selftest: PASS (0 failures)`，并检查每个视频之后空闲内存和 LVGL 堆是否回到参考值。
 - `src/debug/crumbs.c` 的记录器把最近 256 次上下文切换和中断保存在复位不会清除的内存里，并有一个由线程每秒喂一次的看门狗，整个系统停住时复位开发板。复位后开发板停在 FEL，内存完好；<strong>不断电</strong>重新启动加载器，就会打印这个环（`S` 切入、`I` 进入中断、`X` 离开，然后是线程名；`N` 是代码用 `bili_crumb("...")` 留下的备注）。暂停时的死机就是这样找到的：最后一条备注是视频线程的 `r-grow`，而播放器读的是指向 `play()` 里内层块变量的指针。
 - 主机测试（`tests/host/run.sh`，这个目录放在源码旁边，不是仓库的一部分）在构建机上带着 sanitizer 构建并运行 HTTP 解析器、JSON 读取器、MD5 和签名、用录下的回包做的解析、弹幕扫描器和解压器。
 
-## 限制
+### 限制
 
 - 只有 360P（一个 MP4 文件）；不用 720P 及以上。
 - 很大的视频（热门列表里的 87 MB 文件）无法播放：解码器内存不够。

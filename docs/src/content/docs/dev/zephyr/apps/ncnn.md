@@ -20,9 +20,11 @@ flowchart TB
 
 Before starting, complete [Setting up the development environment](../zephyr-setup-env.md) and [Getting the Zephyr source](../zephyr-get-source.md).
 
-## Preparation: ncnn source and models
+## Getting started
 
-### Fetching the submodule
+### Preparation: ncnn source and models
+
+#### Fetching the submodule
 
 ncnn is a git submodule of `zephyr-components`; if it is not fetched, the directory is empty and the build fails immediately with `ncnn sources missing`:
 
@@ -31,7 +33,7 @@ cd ~/f101-zephyr/zephyr-components
 git submodule update --init ncnn/ncnn
 ```
 
-### How the models are "placed into the firmware"
+#### How the models are "placed into the firmware"
 
 This example has no SD card and no file system; <strong>the network descriptions (`.param`) are converted into C header files at build time and compiled directly into the firmware</strong>:
 
@@ -50,7 +52,7 @@ size_t load_model(const unsigned char* mem);
 
 `load_param_mem()` takes a `\0`-terminated text `.param`; `load_param()` / `load_model()` take the binary `.param.bin` and `.bin`. Real weights must be fp32: the module is built with `NCNN_INT8=OFF` and has no int8 kernels.
 
-### Selecting which models
+#### Selecting which models
 
 The selection is decided by two Kconfig options, and the filtering and sorting are done at build time by `select_bench_models.py` (`ext/CMakeLists.txt` invokes it through `execute_process`):
 
@@ -109,7 +111,7 @@ west build -b yuzukineko -d build/ncnn zephyr-components/ncnn/samples/benchmark 
     '-DCONFIG_NCNN_BENCHMARK_MODELS="blazeface,yolo-fastestv2"'
 ```
 
-## Building
+### Building
 
 ```sh
 . ~/f101-zephyr/env.sh
@@ -127,7 +129,7 @@ The example's `prj.conf` already enables `CONFIG_MINIMAL_LIBC=y`, so it does not
 
 The first build compiles all of ncnn once (`BUILD_ALWAYS ON`; every west build enters the ncnn subproject to check, which is fast when nothing has changed).
 
-## Running
+### Running
 
 Download with any of the methods in [Building and running](../zephyr-build-run.md); the console is UART1 (PB00/PB01, 115200 8N1). For debugging, use method one:
 
@@ -158,7 +160,7 @@ cooling_down = 0
 ncnn benchmark done, ret 0
 ```
 
-### How to read the output
+#### How to read the output
 
 | Line | Meaning |
 | --- | --- |
@@ -239,7 +241,9 @@ ncnn benchmark done, ret 0
 
 Each number in the table is the result of a single power-on. The scalar build did not print `FastestDet`, `nanodet_m` or `squeezenet`, again because a `malloc()` failed during those three networks' runs (the scalar and vector layouts use different amounts of memory, so the networks that fail are different).
 
-## Features and where to change them
+## Configuration and codebase
+
+### Features and where to change them
 
 | Feature | Location | How to change |
 | --- | --- | --- |
@@ -251,7 +255,7 @@ Each number in the table is the result of a single power-on. The scalar build di
 | load your own model | your own application, importing the module through `ZEPHYR_EXTRA_MODULES` | see below |
 | ncnn build options of the subproject | `ext/CMakeLists.txt` | change `set(NCNN_xxx …)` |
 
-### Changing the timing parameters
+#### Changing the timing parameters
 
 The arguments in `main()` are exactly `benchncnn`'s command line (`main.c` lines 14–32):
 
@@ -291,7 +295,7 @@ extern "C" int ncnn_bench_main(int argc, char** argv)
 }
 ```
 
-### Using ncnn in your own application
+#### Using ncnn in your own application
 
 Instead of the benchmark example, import the module directly into your own application. In `CMakeLists.txt`, before `find_package(Zephyr)`, add:
 
@@ -310,7 +314,7 @@ CONFIG_FPU=y
 
 Also add `CONFIG_MINIMAL_LIBC=y`. Setting `CONFIG_NCNN_BENCHMARK` to `n` stops benchncnn from being built, linking only `libncnn.a`. After that, include `net.h` in C++ and use `ncnn::Net` to load and infer. The heap and thread-stack requirements are the same as above.
 
-## Configuration options
+### Configuration options
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -341,7 +345,7 @@ The main options in `prj.conf` that this example uses:
 | `CONFIG_G2D=n`, `CONFIG_USB_PHY_SUNXI=n`, `CONFIG_ADC=n` | same as above |
 | `CONFIG_SPI=n`, `CONFIG_I2C=n`, `CONFIG_MIPI_DBI=n`, `CONFIG_WDT_SUNXI=n` | same as above |
 
-## Code structure
+### Code structure
 
 | File | Content |
 | --- | --- |
@@ -356,7 +360,7 @@ The main options in `prj.conf` that this example uses:
 | `zephyr-components/ncnn/shim/` | the headers filled in (`setjmp.h`, `fenv.h`, `math.h`, `sys/time.h`, etc.) |
 | `zephyr-components/ncnn/samples/benchmark/` | the example: `prj.conf`, `CMakeLists.txt`, `src/main.c` |
 
-### What ncnn_libc.c provides
+#### What ncnn_libc.c provides
 
 The C functions that ncnn uses and the minimal C library lacks are all here:
 
@@ -394,13 +398,15 @@ int ncnn_zephyr_oom_seen(void)
 }
 ```
 
-### Memory
+#### Memory
 
 - The weights are fp32 and live in RAM; the layers copy them once more during `create_pipeline` (some also convert them to a packed layout).
 - `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=-1` gives all RAM above the image to the heap; on a board with 16 MB of PSRAM that is about 13 MB, enough for networks on the order of a few MB of parameters.
 - ncnn does not check these allocations; a network that does not fit fails or crashes, which is why the benchmark sets a limit by weight size and sorts them.
 
-## Known limitations
+## Limitations and troubleshooting
+
+### Known limitations
 
 - <strong>No int8 support</strong>: `NCNN_INT8=OFF`, networks with `_int8` in their names are never run.
 - <strong>No file loading</strong>: networks can only be loaded from memory, `fopen()` always returns NULL.
@@ -411,7 +417,7 @@ int ncnn_zephyr_oom_seen(void)
 - Memory is tight: the heap is about 13 MB and large networks (tens of MB of weights or more) do not fit; among the networks within the default 5 MB limit, `nanodet_m` and `squeezenet` also have no result in the vector firmware because of a `malloc()` failure.
 - The minimal C library must be used (`CONFIG_MINIMAL_LIBC=y`), see the building section.
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause |
 | --- | --- |

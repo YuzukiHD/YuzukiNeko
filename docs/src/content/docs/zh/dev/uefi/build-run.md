@@ -4,7 +4,9 @@ title: "构建与运行 EDK II"
 
 构建脚本按 F101 west 工作区的目录布局设计：`edk2-build/` 与 `zephyr/`、`toolchains/`、`tools-local/` 并列，因为脚本默认从上一级目录查找编译器和主机工具。单独克隆到别处时，需要覆盖 `LINUX_GCC`、`ELF_GCC`、`DTC` 和主机工具的路径。
 
-## 依赖
+## 环境与源码准备
+
+### 依赖
 
 - Linux x86_64 主机，安装 `bash`、`make`、Python 3 和 `git`。
 - OpenSBI 和 EDK II 使用玄铁 `linux-glibc` 工具链。OpenSBI 需要支持 PIE 的链接器，`elf-newlib` 工具链不提供。
@@ -18,7 +20,7 @@ title: "构建与运行 EDK II"
 | `ELF_GCC` | SyterKit 加载器 | `../toolchains/Xuantie-900-gcc-elf-newlib-x86_64-V3.2.0/bin/riscv64-unknown-elf-` |
 | `DTC` | 设备树 | `PATH` 上的 `dtc`，否则 `../tools-local/usr/bin/dtc` |
 
-## 源码结构
+### 源码结构
 
 | 路径 | 内容 |
 | --- | --- |
@@ -30,7 +32,7 @@ title: "构建与运行 EDK II"
 | `patches/syterkit-f101-evb.patch` | 加载器的控制台和应用改动 |
 | `tests/sbi_hello/` | 检查 OpenSBI 和缓存的 S 态负载 |
 
-## 获取源码
+### 获取源码
 
 ```sh
 cd <workspace root>
@@ -41,7 +43,9 @@ cd edk2-build
 
 `./build.sh all` 会先执行子模块步骤，所以只有克隆时没加 `--recurse-submodules` 才需要单独运行 `./build.sh submodules`。
 
-## 构建步骤
+## 构建流程与产物
+
+### 构建步骤
 
 | 参数 | 作用 |
 | --- | --- |
@@ -64,7 +68,7 @@ cd edk2-build
 | `edk2` | `Build/F101/<target>_GCC/FV/F101_CODE.fd` |
 | `package` | `out/f101-edk2/` 里的四个运行文件 |
 
-## 构建选项
+### 构建选项
 
 | 变量 | 默认值 | 作用 |
 | --- | --- | --- |
@@ -84,7 +88,7 @@ NO_SCANOUT=1 ./build.sh edk2 package
 
 `DEBUG_WAIT` 和 `NO_SCANOUT` 只影响 EDK II 步骤。单独运行 `edk2 package` 时，OpenSBI、设备树和加载器沿用上一次构建的产物。
 
-## 输出
+### 输出
 
 | 文件 | 内容 | 加载地址 |
 | --- | --- | --- |
@@ -95,7 +99,9 @@ NO_SCANOUT=1 ./build.sh edk2 package
 | `README.txt` | 内存映射和启动说明 | 不加载 |
 | `f101-evb.dtb`、`fw_jump.bin` | `dtb_sbi.bin` 的两个组成部分 | 不加载 |
 
-## 从 FEL 运行
+## 运行与局部重建
+
+### 从 FEL 运行
 
 先把板子置于 FEL，再运行打包好的脚本。控制台是 UART3（PE08/PE09），115200 8N1，启动菜单显示在屏幕上。
 
@@ -118,7 +124,7 @@ xfel exec 0x20000
 `xfel ddr f101-s3` 只带 F101S3 的 PSRAM 参数，无法初始化 F101S4 的 32 MiB PSRAM。EDK II 平台按 EVB 构建，16 MiB 内存映射和 S3 参数是配套的。在 S4 板子上运行前，先用 SyterKit 的 `init_psram_efex_s4.bin` helper 初始化 PSRAM，并核对设备树、屏幕和控制台引脚，见 [PSRAM 初始化与 RAM 启动](../../boot/psram-init.md)。
 :::
 
-## 只重建一部分
+### 只重建一部分
 
 子模块就位后，各步骤参数可以单独运行。改设备树或平台代码时的常用循环：
 

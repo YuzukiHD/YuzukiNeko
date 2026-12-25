@@ -10,7 +10,7 @@ BROM → SyterKit → OpenSBI → Linux → BusyBox
 
 There are two defconfigs, by CPU mode: <strong>RV32</strong> and <strong>RV64I</strong>. The root filesystem is SquashFS, with a writable JFFS2 overlay on top. For how to flash the built image, how to connect the serial port, and how to replace a single component, see [Prebuilt images](linux-prebuilt.md); for a step-by-step manual build, see [Manual build](linux-manual.md).
 
-## Building from source
+## Defconfigs and source setup
 
 Both images are produced by the external tree [`YuzukiHD/buildroot-external-yuzukihd`](https://github.com/YuzukiHD/buildroot-external-yuzukihd). Buildroot itself uses the official mainline [`buildroot/buildroot`](https://github.com/buildroot/buildroot) repository; the board defconfigs, SyterKit build rules, and post-processing scripts are all in the external tree.
 
@@ -28,6 +28,8 @@ mkdir -p ~/f101-linux/build && cd ~/f101-linux
 git clone https://github.com/buildroot/buildroot.git
 git clone https://github.com/YuzukiHD/buildroot-external-yuzukihd.git
 ```
+
+## Building RV32 and RV64I images
 
 RV32:
 
@@ -76,6 +78,8 @@ Output at the end of the build:
 == done: build/br-rv64i/images/yuzukineko-nor.img (16384 KiB on disk) ==
 ```
 
+## Build outputs and component sizes
+
 The first build has to download the source of each component and compile Buildroot's bundled musl toolchain, so it takes a while. When it finishes, the images are at `build/br-rv32/images/yuzukineko-nor.img` and `build/br-rv64i/images/yuzukineko-nor.img`, both 16,777,216 bytes. The same directory also holds the individual components, which can be used directly to [replace a single component](linux-prebuilt.md#replacing-a-single-component):
 
 | File | RV32 size (bytes) | RV64I size (bytes) |
@@ -87,6 +91,8 @@ The first build has to download the source of each component and compile Buildro
 | `rootfs.squashfs` | 1,282,048 | 1,253,376 |
 
 The table above comes from one build with Buildroot `2026.08-323-g45f1c387e0` (external tree `1e250e5`). For the flashing method, see [Prebuilt images](linux-prebuilt.md#flashing-the-full-image).
+
+## Toolchains and reproducibility
 
 Both defconfigs build SyterKit with the x86_64 Xuantie-900 ELF/Newlib V3.2.0 toolchain, because SyterKit's C907-specific compile options require it; the root filesystem uses Buildroot's bundled musl toolchain. The `*_xuantie_nor_defconfig` variants also switch the root filesystem to the Xuantie musl32 toolchain.
 

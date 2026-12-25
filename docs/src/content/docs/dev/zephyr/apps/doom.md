@@ -19,7 +19,9 @@ flowchart TB
 
 Before you start, complete [Setting up the development environment](../zephyr-setup-env.md) and [Getting the Zephyr source](../zephyr-get-source.md).
 
-## Preparing the game data (WAD)
+## Getting started
+
+### Preparing the game data (WAD)
 
 The game data lives in WAD files, which are <strong>not in the repository and you must supply yourself</strong>.
 
@@ -29,7 +31,7 @@ The game data lives in WAD files, which are <strong>not in the repository and yo
 | `doom.wad`, `doom2.wad` | Data for the commercial game, from a copy you bought yourself |
 | Freedoom | Free data made by the community, under a modified BSD license and freely distributable; download `freedoom1.wad` or `freedoom2.wad` from [freedoom.github.io](https://freedoom.github.io) |
 
-### How to put it on the TF card
+#### How to put it on the TF card
 
 The example reads the card with FatFs, and the format requirements are the same as for the [MP4 player](./mp4-player.md) (FAT or exFAT, long file names supported). Copy the WAD to the <strong>root directory</strong> of the TF card:
 
@@ -90,7 +92,7 @@ Rules:
 
 File access inside the engine also goes through the Zephyr file system: `src/doom_libc.c` replaces `fopen`, `fread`, `fwrite` and the like with `fs_open`, `fs_read`, `fs_write`, and relative paths (`./doom.cfg`, `.savegame/`) land under the second argument `base_dir` of `doom_open()`; the example passes `/SD:`, so the configuration and save files are written to the root of the card.
 
-## Building
+### Building
 
 The following commands are run in the workspace. doomgeneric is a git submodule and must be fetched before the first build, or CMake reports `doomgeneric sources missing`:
 
@@ -111,7 +113,7 @@ west build -b yuzukineko -d build/doom-app zephyr-components/doom/samples/doom_p
 
 The artifact is `build/doom-app/zephyr/zephyr.bin`, about 4.8 MB (28.89% of the RAM region used), linked at `0x40000000`.
 
-## Running
+### Running
 
 For the download procedure see [Building and running](../zephyr-build-run.md):
 
@@ -124,7 +126,7 @@ xfel exec 0x40000000
 
 The console is UART1 (115200 8N1). Put `doom1.wad` on the TF card before starting; what follows describes, in order, what appears on the serial port and the screen.
 
-### Output after running
+#### Output after running
 
 <strong>1. Mount the TF card and find the WAD.</strong> `fs_mount()` mounts `/SD:`, and after `pick_wad()` has selected a WAD it prints `WAD <path>` on the serial port:
 
@@ -177,7 +179,9 @@ The screen shows the game picture with the semi-transparent on-screen buttons ov
 
 The photo shows the picture after entering a level: the Doom picture is enlarged and displayed in the middle of the panel, the status bar with ammo, health and armor is at the bottom, and the red text in the top left corner is the pickup message `PICKED UP 4 SHOTGUN SHELLS.`. The semi-transparent on-screen buttons are overlaid on the picture: ESC in the top left and ENTER in the top right, below them the strafe-left and strafe-right STR< and STR>; the direction pad in the bottom left; the two round FIRE and USE (open doors, operate) buttons on the right; and Y and N in the bottom middle.
 
-## Picture output
+## Display, audio, and touch implementation
+
+### Picture output
 
 The picture goes from the engine to the screen in three steps.
 
@@ -235,7 +239,7 @@ This call may wait for the next refresh, so it is placed in a separate thread th
 
 The LVGL buttons are drawn on another plane: `CONFIG_DISPLAY_SUNXI_ARGB8888=y` enables the ARGB8888 framebuffer plane, which is layered on top of the video plane, so the buttons cover the game picture semi-transparently. `prj.conf` does not set `CONFIG_DISPLAY_SUNXI_FB_WINDOW_WIDTH/HEIGHT`, so both are 0.
 
-## Sound
+### Sound
 
 Sound effects only, <strong>no music is played</strong>.
 
@@ -254,11 +258,11 @@ The range is 0–255; change `.vol` to make it louder or quieter. If `i2s_write(
 
 To have no sound: write `CONFIG_DOOM_SOUND=n` in `prj.conf` and the component switches to the `doom_audio_read()` in `doom_port.c` that returns silence.
 
-## The on-screen buttons on the touchscreen
+### The on-screen buttons on the touchscreen
 
 The buttons are all in `samples/doom_player/src/pad.c`; what follows covers "how the widgets are created", "how a touch becomes a key code", "how it reaches the engine" and "how to change the layout".
 
-### Data flow
+#### Data flow
 
 ```mermaid
 flowchart TD
@@ -282,7 +286,7 @@ Key points:
 - <strong>LVGL's pointer input is not used</strong>. An LVGL pointer device handles only one finger at a time, whereas the game needs the direction pad and fire pressed at the same time. So when there is a touchscreen, finger positions are read directly from Zephyr input events and the button widgets only display state.
 - The touchscreen is the `zephyr,touch` entry of the devicetree `chosen`, which on this board is the GT967. `HAS_TOUCH` is decided with `DT_NODE_EXISTS(DT_CHOSEN(zephyr_touch))`; a board without a touchscreen takes another path, see below.
 
-### How the LVGL widgets are created
+#### How the LVGL widgets are created
 
 Each button is an `lv_button` plus an `lv_label`, created by `key_add()`, positioned with `LV_ALIGN_TOP_LEFT` plus an offset:
 
@@ -381,7 +385,7 @@ int pad_start(void)
 }
 ```
 
-### How a touch becomes a key code
+#### How a touch becomes a key code
 
 Step one: receive input events. The GT967 driver reports by multi-touch slot (MT slot); the callback only records the coordinates and pressed state of each slot:
 
@@ -468,7 +472,7 @@ A few details:
 - <strong>A hold of `RELEASE_HOLD_MS` = 50 ms</strong>: the controller occasionally misses a frame of finger reporting (the finger is in fact still on the glass), and treating that as "release then press" would cause a jitter in the game, so the key is kept for another 50 ms after release.
 - `doom_key()` is called only when the state <strong>changes</strong>, so the queue holds only the two kinds of event, "press" and "release", and is not filled once every 16 ms. At the same time `lv_obj_add_state` / `lv_obj_remove_state` update the widget appearance.
 
-### How the key code reaches the engine
+#### How the key code reaches the engine
 
 `doom_key()` puts the event into a 64-entry ring buffer, with `pressed` in bit 8 and the key code in the low 8 bits; the read and write pointers are atomic variables, so it can be called from any thread (`src/doom_port.c`):
 
@@ -532,7 +536,7 @@ Letter and number keys are their lowercase ASCII values (for example `'1'` to `'
 
 Note: the 12 buttons the example draws by default do <strong>not</strong> include SHIFT (run), TAB (map) or weapon-switch keys. Add them yourself as described in the next section if you need them.
 
-### Boards without a touchscreen
+#### Boards without a touchscreen
 
 With `!HAS_TOUCH`, each button gets an LVGL event callback and is driven by LVGL's pointer device:
 
@@ -554,7 +558,7 @@ static void key_event(lv_event_t *e)
 
 This path can only press one key at a time, and requires the board to configure an LVGL pointer input device itself (a mouse or trackpad, for example); the example does not configure one.
 
-### How to change the button layout
+#### How to change the button layout
 
 All the changes are in `pad.c`.
 
@@ -588,7 +592,9 @@ New buttons must not overlap existing ones, or one finger will hit two keys at o
 
 <strong>5. Removing buttons.</strong> Just delete the corresponding `key_add` line. Keyboard-type input (a USB keyboard, for example) is not wired up in the example; wiring it up also means calling `doom_key()`.
 
-## Features and where to change them
+## Configuration and codebase
+
+### Features and where to change them
 
 | Feature | Location | How to change |
 | --- | --- | --- |
@@ -603,9 +609,9 @@ New buttons must not overlap existing ones, or one finger will hit two keys at o
 
 Each main-loop pass: `doom_run_frame()` has the engine process input and run the game tics that are due (if none are due it waits, and the wait calls `k_msleep()` through `DG_SleepMs()`), and then does sound and picture. The engine keeps time with `DG_GetTicksMs()` (`k_uptime_get_32()`).
 
-## Configuration options
+### Configuration options
 
-### Component (`zephyr-components/doom/Kconfig`)
+#### Component (`zephyr-components/doom/Kconfig`)
 
 | Option | Default | Notes |
 | --- | --- | --- |
@@ -613,7 +619,7 @@ Each main-loop pass: `doom_run_frame()` has the engine process input and run the
 | `CONFIG_DOOM_ZONE_SIZE_MB` | 6 | Size of the engine's memory zone in MiB, range 4–32 |
 | `CONFIG_DOOM_SOUND` | y | Mixes sound effects; depends on `I2S` and `AUDIO_CODEC`; music is not played |
 
-### Example (`samples/doom_player/Kconfig`)
+#### Example (`samples/doom_player/Kconfig`)
 
 | Option | Default | Notes |
 | --- | --- | --- |
@@ -626,7 +632,7 @@ How to change them:
 west build -b yuzukineko -d build/doom-app zephyr-components/doom/samples/doom_player -- -DCONFIG_SAMPLE_DOOM_WAD='"/SD:/freedoom1.wad"'
 ```
 
-### Main options in `prj.conf`
+#### Main options in `prj.conf`
 
 | Option | Effect |
 | --- | --- |
@@ -657,7 +663,7 @@ west build -b yuzukineko -d build/doom-app zephyr-components/doom/samples/doom_p
 
 The touchscreen options in `boards/yuzukineko.conf` (`CONFIG_I2C`, `CONFIG_INPUT`, `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS=5` and the input thread's priority and queue length) are covered in the earlier "How a touch becomes a key code" section.
 
-## Code structure
+### Code structure
 
 | File | Contents |
 | --- | --- |

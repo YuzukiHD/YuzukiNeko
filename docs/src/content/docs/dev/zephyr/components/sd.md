@@ -15,7 +15,9 @@ Source locations (all under `~/f101-zephyr/`):
 
 A few prerequisites on `yuzukineko`: the `SD` disk has only `SDMMC_STACK` enabled, not the MMC (eMMC) stack; the SDIO stack is used by the WiFi/Bluetooth chip, see [AIC8800 WIFI](aic8800-wifi.md). The bus is 4 bit, and the 1.8 V UHS mode and SPI mode are not supported. The filesystem is FAT12/16/32, plus exFAT when `CONFIG_FS_FATFS_EXFAT` is enabled, with long file name support. The disk name `SD` corresponds to the FatFs mount point `/SD:`.
 
-## Architecture
+## Architecture and configuration
+
+### Architecture
 
 ```mermaid
 flowchart TB
@@ -46,9 +48,9 @@ The arrows in the diagram above are the direction of function calls, and each of
 
 An application can use any one of the layers: if it only wants files, use `fs_*`; to manage partitions itself and do raw read and write, use `disk_access_*`; to hold a `struct sd_card` and decide itself when to initialize (for example, not through the disk node in the devicetree), use `sd_init` directly. `fs_*` goes down to `disk_access_*`, and `disk_access_*` goes down to `sdmmc_*`; the three layers can be used at the same time, but each records the card state on its own: `disk_access_*` uses the `struct sd_card` inside the disk driver, while one the application initializes itself with `sd_init` is another, and neither knows about the other.
 
-## Data flow
+### Data flow
 
-### Initializing the card
+#### Initializing the card
 
 ```mermaid
 flowchart TB
@@ -65,7 +67,7 @@ flowchart TB
 
 The initialization uses the same commands demonstrated under "manual CMD" on the SDHC page; the difference is that here the protocol stack does it automatically, and handles the various retries and the SDSC/SDHC differences. On `yuzukineko` the whole `sd_init` takes about 1016 ms, of which 1000 ms is the two 500 ms power-on delays (`power-up delay`, from the controller's `power_delay`); the actual command interaction is only a dozen milliseconds.
 
-### Reading and writing data
+#### Reading and writing data
 
 ```mermaid
 flowchart LR
@@ -91,7 +93,7 @@ flowchart LR
 * Read and write failure: when a data transfer fails, the stack retries `SD_DATA_RETRIES` (default 3) times.
 * Concurrency: there is a mutex in `struct sd_card`, and both `sdmmc_*` and `sdmmc_ioctl` take it; when it cannot be taken, they return `-EBUSY` after `SD_DATA_TIMEOUT`.
 
-## Devicetree
+### Devicetree
 
 The SD protocol stack has no device of its own; it hangs below the node of the SDHC host controller. The `smhc0` node of `yuzukineko` is already written, and the application does not need to change it.
 
@@ -102,7 +104,7 @@ The SD protocol stack has no device of its own; it hangs below the node of the S
 | `dts/bindings/sdhc/allwinner,sunxi-smhc.yaml` | The binding of the host controller, see [SDHC](../drivers/sdhc.md) |
 | `boards/yuzukihd/yuzukineko/yuzukineko.dts` | The board devicetree: the pins, bus width and card detect of `smhc0`, and the `sdmmc` disk child node |
 
-### Board devicetree: yuzukineko.dts
+#### Board devicetree: yuzukineko.dts
 
 ```c
 &smhc0 {
@@ -132,7 +134,7 @@ The SD protocol stack has no device of its own; it hangs below the node of the S
 
 The driver `sdmmc_subsys.c` does three things for each `zephyr,sdmmc-disk` node: it keeps its own `struct sd_card` (`sdmmc_data.card`), finds the parent node (the host controller) with `DT_INST_PARENT`, and registers the disk name with `disk_access_register` during system initialization (priority `CONFIG_SD_INIT_PRIORITY`, 90). Registration does not access the card; the first `disk_access_init` is what actually initializes the card.
 
-### Binding: zephyr,sdmmc-disk.yaml
+#### Binding: zephyr,sdmmc-disk.yaml
 
 ```yaml
 description: |
@@ -160,11 +162,11 @@ properties:
 | `disk-name` | Yes | Disk name. `disk_access_*` uses it to look up the disk; with FatFs it must also equal the string between `/` and `:` in the mount point |
 | `status` | No | The disk device is created only when `okay` |
 
-## Kconfig
+### Kconfig
 
 The Kconfig of all three parts, the SD protocol stack, the disk and FatFs, is upstream. The table below is in the order "which layer to enable, how each layer is tuned", one option per row; the default values are the values actually in effect for the build on `yuzukineko`, and options that are not listed are not selected.
 
-### SD protocol stack
+#### SD protocol stack
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -185,7 +187,7 @@ The Kconfig of all three parts, the SD protocol stack, the disk and FatFs, is up
 | `CONFIG_MMC_RCA` | 2 | Relative address of the MMC card; has no effect when `MMC_STACK` is off |
 | `CONFIG_SDHC_BUFFER_ALIGNMENT` | 1 | Number of buffer alignment bytes required by the host driver; sunxi uses the default 1 |
 
-### Disk
+#### Disk
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -196,7 +198,7 @@ The Kconfig of all three parts, the SD protocol stack, the disk and FatFs, is up
 | `CONFIG_SDMMC_LOG_LEVEL` | 3 | Disk driver log level, module name `sdmmc` |
 | `CONFIG_DISK_LOG_LEVEL` | 3 | Disk interface log level, module name `disk` |
 
-### Filesystem
+#### Filesystem
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -232,7 +234,7 @@ The Kconfig of all three parts, the SD protocol stack, the disk and FatFs, is up
 | `CONFIG_FS_FATFS_FSTAB_AUTOMOUNT` | `n` | Mount automatically according to the fstab node in the devicetree |
 | `CONFIG_FS_LOG_LEVEL` | 3 | Filesystem layer log level, module name `fs`. On errors it prints `<err> fs: ...`, see the logs below |
 
-## Configuration needed to mount a FAT card
+### Configuration needed to mount a FAT card
 
 When `fs_mount` fails, check the items below. They are all already written in `sd_api`, and a different one missing gives a different symptom.
 
@@ -1666,7 +1668,9 @@ static void demo_fs_speed(void)
 [speed] read it back, 0 piece(s) differ, 59 ms
 ```
 
-## Verification items
+## Verification and limits
+
+### Verification items
 
 Below, item by item: what was verified, how it was verified, and what was seen on the board. All the output is in the full log below.
 
@@ -1689,7 +1693,7 @@ Below, item by item: what was verified, how it was verified, and what was seen o
 | File read and write speed and data consistency | Writing 1 MiB (64 KiB at a time) and reading it back for a byte by byte comparison | Write 90 ms, read 59 ms, 0 pieces differ |
 | Object initialization | `fs_file_t_init`, `fs_dir_t_init` on an object filled with 0xff | The pointers and flags are all cleared |
 
-## Scope and limits
+### Scope and limits
 
 | Item | Note |
 | --- | --- |
@@ -1701,7 +1705,9 @@ Below, item by item: what was verified, how it was verified, and what was seen o
 | 1.8 V UHS mode, SPI mode | Not supported by the controller driver; the related protocol stack code is not compiled in |
 | Other filesystems such as LittleFS | Only FAT on the SD card is covered here |
 
-## Full demonstration program
+## Full demo and logs
+
+### Full demonstration program
 
 ```text
 sd_api/
@@ -1711,7 +1717,7 @@ sd_api/
     └── main.c
 ```
 
-### CMakeLists.txt
+#### CMakeLists.txt
 
 ```cmake
 cmake_minimum_required(VERSION 3.20.0)
@@ -1721,7 +1727,7 @@ project(sd_api)
 target_sources(app PRIVATE src/main.c)
 ```
 
-### prj.conf
+#### prj.conf
 
 ```ini
 # SD protocol stack: the sdmmc disk node of the board pulls in SDMMC_STACK
@@ -1745,7 +1751,7 @@ CONFIG_LOG_PRINTK=n
 
 Lines such as `CONFIG_SDHC=y` and `CONFIG_DISK_ACCESS=y` are selected automatically when the board devicetree has a `zephyr,sdmmc-disk` node; they are written out here to make the dependencies obvious at a glance. `CONFIG_MAIN_STACK_SIZE=8192` is because long file names are on the stack (`FS_FATFS_LFN_MODE_STACK`) and the `fs_*` calls are fairly deep.
 
-### src/main.c
+#### src/main.c
 
 ```c
 /*
@@ -2462,7 +2468,7 @@ int main(void)
 }
 ```
 
-### Build and run
+#### Build and run
 
 ```sh
 . ~/f101-zephyr/env.sh
@@ -2474,7 +2480,7 @@ west build -b yuzukineko -d build/sd-api examples/sd_api
 
 For how to download and run, see [Build and run](../zephyr-build-run.md). Insert the TF card into the card slot before running. When there is no card in the slot, after `sd_is_card_present` the program prints `no card in the slot, nothing more to do` and exits.
 
-## Full log on the board
+### Full log on the board
 
 The complete output on the console UART1, starting from the Zephyr boot banner:
 

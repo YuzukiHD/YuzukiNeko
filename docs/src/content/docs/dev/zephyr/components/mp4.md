@@ -10,9 +10,11 @@ The file is accessed through a caller-supplied read callback, `mp4_read_t`, and 
 
 This page covers the library itself only. For the complete player built with it see [MP4 player](../apps/mp4-player.md).
 
-## Architecture and data flow
+## Architecture and configuration
 
-### Architecture
+### Architecture and data flow
+
+#### Architecture
 
 The library has one source file and six public functions. The layer above abstracts the file into a read callback; inside, the library is a recursive box parser that puts its results into `struct mp4_track`; the iterator `struct mp4_iter` is just a cursor that owns no memory.
 
@@ -27,7 +29,7 @@ flowchart TB
     APP -->|"reads with sample.offset and size itself"| FILE
 ```
 
-### Data flow
+#### Data flow
 
 `mp4_open()` reads only the sample tables inside `moov` (the movie box) and does not read `mdat` (the media data). During playback the flow for each sample is: the iterator computes the sample's position from the in-memory tables, the caller reads the file at that position, and then hands the data to the decoder.
 
@@ -43,7 +45,7 @@ flowchart LR
     X -.-> A
 ```
 
-## Box structure
+### Box structure
 
 An MP4 is a tree of boxes; each box header is a 4-byte size plus a 4-byte type (a size of 1 is followed by an 8-byte 64-bit size, and a size of 0 means the box extends to the end of its parent). The library cares only about the boxes below and skips the others by reading their headers. The offsets and sizes in the diagram are the real values for `clip.mp4` (301652 bytes) used in this page's demo:
 
@@ -84,7 +86,7 @@ The audio track has the same structure, except that its `stbl` has no `stss` or 
 | `stsc` | Under `stbl` | `stsc[]` (only `first_chunk` and `samples_per_chunk` are kept), `stsc_count` |
 | `stss` | Under `stbl` | `stss[]`, `stss_count`; without this box every sample is a keyframe (which is the case for audio) |
 
-### How a sample's position in the file is computed
+#### How a sample's position in the file is computed
 
 The sample tables exist to compute a position from "sample number n". `mp4_next()` does not look the tables up each time but recurs in the iterator, O(1) per step:
 
@@ -102,11 +104,11 @@ flowchart LR
 
 Inside `mp4_next()`: when the samples in a chunk run out it moves to the next chunk and takes the offset from `chunk_offset[chunk]`; within a chunk the next sample's offset is the previous offset plus its size; `stts` and `ctts` each carry a "how many of the current entry are left" counter; the `stss` index only moves forward.
 
-## Devicetree
+### Devicetree
 
 Not involved. This library is pure software; it needs no devicetree node and has no binding.
 
-## Kconfig
+### Kconfig
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -114,9 +116,11 @@ Not involved. This library is pure software; it needs no devicetree node and has
 | `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE` | From libc | The library uses `malloc()` for the sample tables and `extra`, so it needs a libc heap; the demo sets it to `-1`, giving all remaining memory to the libc heap |
 | `CONFIG_MAIN_STACK_SIZE` | From the kernel | The library's own stack use is small (`stsd` parsing uses a 1 KiB local buffer and box recursion is at most 6 levels deep); the demo sets it to 4096 |
 
-## Data structures
+## Data structures and API
 
-### struct mp4_sample
+### Data structures
+
+#### struct mp4_sample
 
 One sample as handed out by `mp4_next()`:
 
@@ -129,7 +133,7 @@ One sample as handed out by `mp4_next()`:
 | `index` | Sample number, starting at 0, in decode order |
 | `sync` | 1 means a keyframe (always 1 for audio) |
 
-### struct mp4_track
+#### struct mp4_track
 
 One track; `struct mp4` holds two, `video` and `audio`. When the track does not exist, `codec` is `MP4_CODEC_NONE` and the other fields are 0.
 
@@ -153,15 +157,15 @@ One track; `struct mp4` holds two, `video` and `audio`. When the track does not 
 
 The fields from `sizes` on are for the library's internal use; applications read them but do not modify them.
 
-### struct mp4_iter
+#### struct mp4_iter
 
 The sample cursor. It must be initialized with `mp4_iter_init()`; do not fill it in yourself. It is an ordinary struct, so an assignment saves and restores the position (which is what `mp4_seek_sync()` does internally). The `next` field is the number of the next sample and the remaining fields are internal state.
 
-### struct mp4
+#### struct mp4
 
 One open file: `read`, `ctx` and `size` are the read callback, callback argument and file size recorded by `mp4_open()` (a caller can also read sample data directly with `m->read(m->ctx, ...)`), and `video` and `audio` are the two tracks.
 
-## Interface reference
+### Interface reference
 
 The demo data is a 3-second clip, `clip.mp4` (cut from `video540p.mp4`, with the video re-encoded to one keyframe every 15 frames and B-frames kept, and the audio copied as is), linked into the firmware and read by the read callback from a memory array. Each interface gets a small heading, followed by its prototype, behaviour, a complete example function and the output on the board.
 
@@ -210,7 +214,7 @@ static void print_track(const char *name, const struct mp4_track *t)
 }
 ```
 
-### mp4_read_t
+#### mp4_read_t
 
 ```c
 typedef int (*mp4_read_t)(void *ctx, uint64_t offset, void *buf, size_t len);
@@ -248,7 +252,7 @@ static int bad_read(void *ctx, uint64_t offset, void *buf, size_t len)
 
 The effect of these two callbacks is in the outputs of the following sections: `mem_read` makes `mp4_open()` succeed, and `bad_read` makes it return `-5` (`-EIO`).
 
-### mp4_open
+#### mp4_open
 
 ```c
 int mp4_open(struct mp4 *m, mp4_read_t read, void *ctx, uint64_t file_size);
@@ -292,7 +296,7 @@ audio: codec=AAC timescale=44100 duration=134144 (3041 ms) media_start=1024
 
 `profile_idc=77` is Main and `level_idc=31` is 3.1; the AudioSpecificConfig's `12 10` is AAC-LC, 44100 Hz, two channels. The video has a `ctts` (there are B-frames), so `media_start` is 1024: the first sample's `pts` is 1024, and subtracting it gives playback time 0.
 
-#### Example: input it cannot open
+##### Example: input it cannot open
 
 ```c
 /* mp4_open() on input it cannot use: the error codes */
@@ -332,7 +336,7 @@ zeros: ret=-2
 
 A length of 4 cannot hold a box header, so there is no `moov`, giving `-ENOENT` (-2); at length 16 the `ftyp` box claims 32 bytes, which exceeds the file, giving `-EINVAL` (-22); a failing read callback's `-EIO` (-5) is passed through; all-zero data has no `moov`, giving `-ENOENT`.
 
-### mp4_close
+#### mp4_close
 
 ```c
 void mp4_close(struct mp4 *m);
@@ -367,7 +371,7 @@ after close: video sizes=NULL samples=0 codec=NONE
 closed twice without trouble
 ```
 
-### mp4_iter_init
+#### mp4_iter_init
 
 ```c
 int mp4_iter_init(const struct mp4_track *t, struct mp4_iter *it);
@@ -397,7 +401,7 @@ next=0 chunk=0 in_chunk=0 chunk_pos=4629 stts_left=90 dts=0
 
 The first sample is at file offset 4629, inside the data area of `mdat` (@4621); `stts_left=90` is the count of the first `stts` entry, and this track has only one entry (every frame has the same interval, and in the next section `dts` increases by 512 each time).
 
-#### Example: a track that does not exist
+##### Example: a track that does not exist
 
 ```c
 /* mp4_iter_init() on a track the file does not have */
@@ -424,7 +428,7 @@ NULL track: ret=-22
 
 All three cases give `-EINVAL` (-22).
 
-### mp4_next
+#### mp4_next
 
 ```c
 int mp4_next(const struct mp4_track *t, struct mp4_iter *it, struct mp4_sample *s);
@@ -490,7 +494,7 @@ Points of interest:
 - Video and audio are interleaved in the file: video #0 is at 4629, audio #0 at 14966 and video #2 at 15304.
 - Audio #0's presentation time is -23 ms: this is AAC encoder delay, and the edit list skips the first 1024 samples, so samples whose `pts - media_start` is negative need not be played.
 
-#### Example: walking a whole track
+##### Example: walking a whole track
 
 ```c
 /* mp4_next() until it returns -ENODATA: totals of a whole track */
@@ -520,7 +524,7 @@ audio: ret=-61 samples=131 sync=131 bytes=48673 last dts=133120 pts=133120
 
 What it returns at the end is `-ENODATA` (-61). The video has 90 samples, 6 keyframes and 248350 bytes in all; the audio has 131 samples, all keyframes.
 
-### mp4_seek_sync
+#### mp4_seek_sync
 
 ```c
 int mp4_seek_sync(const struct mp4_track *t, struct mp4_iter *it, uint32_t index);
@@ -570,7 +574,7 @@ seek sample 66: ret=0, restart from sample 66
 
 The video keyframes are at samples 0, 15, 30, 45, 60 and 75. Sample 47 goes back to 45, sample 89 to 75, and 1000, out of range, also lands on 75. Every audio sample is a keyframe, so sample 66 stops at 66.
 
-### mp4_seek_time
+#### mp4_seek_time
 
 ```c
 int mp4_seek_time(const struct mp4_track *t, struct mp4_iter *it, int64_t time);
@@ -626,41 +630,43 @@ seek 1500 ms (66150 ticks): ret=0, restart from sample 66
 
 `ret=-34` is `-ERANGE`. The "ffprobe pts" on each line is `pts - media_start`, used to check against ffprobe on the host; see the verification below.
 
-## About the edit list
+### About the edit list
 
 The library does not change `dts` or `pts`; it hands out the values from `mdhd`/`ctts` unchanged while keeping the first non-empty edit entry's `media_start` separately in the track. There are two reasons: the decoder and B-frame reordering need the original `dts`/`pts` order, and changing it would only mean having to restore it; and subtracting `media_start` is just one line, `pts - t->media_start`. Where a "playback time starting from 0" is needed (as in `mp4_seek_time()`), the library handles it itself, and elsewhere the caller subtracts it. The library uses only the first non-empty edit list entry; multi-segment edits (splicing, silent segments) are not handled.
 
-## Verification
+## Verification and full demo
+
+### Verification
 
 Each item below states what was verified, how it was verified and what was seen on the board. The data is the `clip.mp4` above, and the host-side reference is ffprobe (`ffprobe -show_entries stream=...`, `-show_entries packet=...`, plus a script `mp4-seekcheck.py` that computes from ffprobe's packet table which keyframe a seek should land on); the output is given at the end.
 
-### Track information
+#### Track information
 
 Verifies that the codec, resolution, duration and sample count read out by `mp4_open()` match ffprobe. On the board `demo_open` prints: video H264, 960x540, timescale 15360, duration 46080 (3000 ms), 90 samples, profile_idc 77 (Main), level_idc 31; audio AAC, 2 channels, 44100 Hz, 131 samples, AudioSpecificConfig `12 10`. ffprobe gives h264 Main level 31, 960x540, time_base 1/15360, duration_ts 46080, nb_frames 90, and aac LC, 44100 Hz, 2 channels, nb_frames 131. They agree.
 
 The audio duration differs: the library gives 134144 (3041 ms) from `mdhd`, while ffprobe's `duration_ts` is 133094, computed from the edit list as the actually presented duration. This is not an error; `mp4_track.duration` is the `mdhd` value.
 
-### Sample positions and sizes
+#### Sample positions and sizes
 
 Verifies the `offset` and `size` computed by `mp4_next()`. On the board video #0..#7 are 4629/7604, 12233/2733, 15304/1542, 17587/1138, 19087/2503, 22308/1294, 23961/1109, 25811/2641; audio #0..#3 are 14966/338, 16846/408, 17254/333, 18725/362. ffprobe's `pos`/`size` are exactly the same. In addition `demo_next` reads the first 8 bytes of video #0 through the read callback: `00 00 02 bc 06 ...`, which is a 4-byte length plus a SEI NAL, matching the length-prefixed format of H.264 in MP4.
 
-### Total samples, bytes and keyframes
+#### Total samples, bytes and keyframes
 
 Verifies walking a whole track (`demo_next_all`). On the board the video is 90 samples, 6 keyframes and 248350 bytes, and the audio 131 samples and 48673 bytes, and both finally return `-ENODATA`. ffprobe's totals are the same: video 90/6/248350, audio 131/48673; the keyframes are at packet numbers 0 15 30 45 60 75.
 
-### Timestamps and the edit list
+#### Timestamps and the edit list
 
 Verifies `dts`, `pts` and `media_start`. On the board video #0 is `dts=0 pts=1024`, #1 is `pts=2560` and #2 is `pts=1536`, with `media_start=1024`; ffprobe's are `dts=-1024 pts=0`, `pts=1536` and `pts=512`. The difference is always 1024, which is `media_start`. The video `dts` increases by 512 per frame while `pts` is not monotonic; these are B-frames. Audio #0 is `pts=0` on the board and -1024 in ffprobe, again a difference of 1024, which converts to -23 ms and is encoder delay.
 
-### Error paths
+#### Error paths
 
 Verifies the return values of `mp4_open()` and `mp4_iter_init()` with `demo_open_errors` and `demo_iter_init_errors`. On the board: length 4 returns `-2`, length 16 returns `-22`, a failing read callback returns `-5` and all-zero data returns `-2`; calling `mp4_iter_init()` on a closed track, an all-zero track and a `NULL` track all return `-22`. These are the expected return values of the library code, with nothing in ffprobe to compare against. Closing twice with `mp4_close()` is also fine (`demo_close`).
 
-### seek
+#### seek
 
 Verifies that `mp4_seek_sync()` and `mp4_seek_time()` land on the keyframes ffprobe computed. For each target time, `mp4-seekcheck.py` finds in ffprobe's packet table the smallest `pts` not earlier than the target, then looks back for the nearest keyframe. On the board `mp4_seek_time()` gives: 0 ms to sample 0, 1500 ms to 45, 2000 ms to 60, 2900 ms to 75, and 5000 ms returns `-ERANGE` and stops at 75; audio 1500 ms to 66. The script gives: 0, 45, 60, 75, past the end, audio 66. They agree exactly, and the `pts - media_start` of the keyframe found is also the same as ffprobe's `pts` (23040, 30720, …). `mp4_seek_sync()`'s samples 47, 89, 1000 and audio 66 land on 45, 75, 75 and 66 respectively, matching the keyframe list 0 15 30 45 60 75.
 
-### ffprobe output
+#### ffprobe output
 
 ```text
 $ ffprobe -hide_banner clip.mp4  (streams)
@@ -709,7 +715,7 @@ video 5000 ms (76800 ticks): past the end
 audio 1500 ms (66150 ticks): frame 66 pts 66560, key frame 66
 ```
 
-### Format limits
+#### Format limits
 
 | Item | Behavior |
 | --- | --- |
@@ -720,7 +726,7 @@ audio 1500 ms (66150 ticks): frame 66 pts 66560, key frame 66
 | Decoding the sample contents | The library demuxes only; the player decodes with the video engine |
 | Multi-segment edit lists | Only the first non-empty edit entry is used |
 
-## Complete demo program
+### Complete demo program
 
 Every example and log above comes from this one program. Create a directory, put the files below into it, and it builds like any other Zephyr application. `clip.mp4` is the clip linked into the firmware; this command cuts a segment out of any MP4 (the video is re-encoded to one keyframe every 15 frames and the audio is copied as is):
 
@@ -740,7 +746,7 @@ mp4_api/
 
 CMake's `generate_inc_file_for_target()` turns `clip.mp4` into a comma-separated byte list, `clip.inc`, which `main.c` `#include`s into a `const uint8_t` array. The demo needs no SD card and no file system. To read a file on an SD card, replace the read callback with `fs_seek()` plus `fs_read()`; for how, see [MP4 player](../apps/mp4-player.md).
 
-### CMakeLists.txt
+#### CMakeLists.txt
 
 ```cmake
 cmake_minimum_required(VERSION 3.20.0)
@@ -755,7 +761,7 @@ generate_inc_file_for_target(app ${CMAKE_CURRENT_SOURCE_DIR}/clip.mp4 ${CLIP_INC
 target_sources(app PRIVATE src/main.c)
 ```
 
-### prj.conf
+#### prj.conf
 
 ```ini
 CONFIG_MP4_DEMUX=y
@@ -768,7 +774,7 @@ CONFIG_SHELL=n
 CONFIG_DEVMEM_SHELL=n
 ```
 
-### src/main.c
+#### src/main.c
 
 ```c
 /*
@@ -1058,7 +1064,7 @@ int main(void)
 }
 ```
 
-### Build and run
+#### Build and run
 
 ```sh
 . ~/f101-zephyr/env.sh

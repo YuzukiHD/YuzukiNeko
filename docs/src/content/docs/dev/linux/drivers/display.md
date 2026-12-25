@@ -15,7 +15,9 @@ The F101 display path is one fixed chain: the display engine (DE, called a mixer
 | Kconfig | `CONFIG_DRM`, `CONFIG_DRM_SUN4I`, `CONFIG_DRM_SUN6I_DSI`, `CONFIG_PHY_SUN6I_MIPI_DPHY`, `CONFIG_DRM_PANEL_JADARD_JD9168S`, `CONFIG_PWM_SUNXI`, `CONFIG_BACKLIGHT_PWM`, `CONFIG_DRM_FBDEV_EMULATION`, `CONFIG_FRAMEBUFFER_CONSOLE` |
 | Userspace | `/dev/dri/card0` (modesetting), `/dev/fb0` (framebuffer console), `/sys/class/backlight/` |
 
-## The pipeline
+## Hardware and configuration
+
+### The pipeline
 
 ```mermaid
 flowchart LR
@@ -32,7 +34,7 @@ flowchart LR
 
 Only the DSI output exists in the F101 devicetree. Unlike the larger Allwinner SoCs there are no parallel RGB, LVDS or HDMI encoders to choose from: the TCON has a single output endpoint that points at the DSI host, and the DSI host has a single panel.
 
-### Display engine
+#### Display engine
 
 The F101 mixer identifies itself as a DE33 generation engine, the same family as the H616 mixer, with a different register layout at the top. It has one video (VI) channel and two UI channels, mapped to physical layer slots 0, 3 and 4. The first UI channel is the primary plane, so the framebuffer console is scanned out from a UI plane; the VI plane is an overlay that can take YUV and scaled content.
 
@@ -48,13 +50,13 @@ The F101 top block is not the generic DE33 layout. The driver sets `SUN252I_MIXE
 
 Each plane supports scaling through the DE33 scaler blocks. The UI plane accepts the packed RGB formats used by the console; the VI plane additionally accepts NV12, NV21, NV61, NV16, YUYV, YUV420 and the related packed formats. The driver does not expose a rotation property on any plane, so plane rotation is not available even though the hardware family has a rotation block on some other SoCs.
 
-### TCON TOP and TCON LCD0
+#### TCON TOP and TCON LCD0
 
 The TCON TOP is the clock and signal router between the mixer and the encoders. On the F101 it registers the DSI clock gate with `CLK_IS_CRITICAL`, because a DSI panel cannot recover if that gate closes while the link is running. Its F101 quirk also sets `clk_from_phy`, so the driver writes `TCON_TOP_CLK_SRC_LCD0_PHY | TCON_TOP_CLK_SRC_PHY0` into the clock source register and the LCD0 pixel clock is taken from the D-PHY rather than from a TCON PLL. It also has the mixer input port and the mixer-to-TCON output port.
 
 The TCON LCD0 generates the panel timing. On this SoC it is fed by the D-PHY: the pixel clock is not divided down from a TCON PLL but comes from the low-speed output of the D-PHY PLL. The devicetree assigns `CLK_PLL_VIDEO0_4X` as the parent of `CLK_TCONLCD`, and the F101 TCON quirk `dsi_phy_clock` makes the driver set the DCLK divider to 1 and program the full mode timing (horizontal and vertical total, back porch, sync widths) instead of only the visible size. The TCON is put in the CPU interface mode used for DSI (`SUN4I_TCON0_CTL_IF_8080`) and drives the DSI host through its DRQ/trigger interface.
 
-### DSI host and D-PHY
+#### DSI host and D-PHY
 
 The DSI host is a DesignWare-style Allwinner controller with an instruction engine. The driver runs it in video mode with sync pulses, four lanes and RGB888 pixels. For the F101 variant the driver sets `video_start_delay` to 1: the TCON starts the frame, so the DSI host must start sending video data immediately. The generic delay computed from the mode moves the whole picture down by one or more lines and leaves an empty line at the top; this is the fix in commit `9b4496973`.
 
@@ -75,7 +77,7 @@ The D-PHY is shared by DSI and LVDS in the hardware family. On the F101 its PLL 
 
 The D-PHY module clock is not fixed by the devicetree; the driver takes it exclusively and sets it to 150 MHz while the PHY is powered.
 
-### Panel and backlight
+#### Panel and backlight
 
 The panel is a Jadard JD9168S controller with a 1024x768 IPS glass, four DSI lanes and 24-bit RGB. The driver holds a fixed mode:
 
@@ -98,9 +100,9 @@ The reset sequence is high, low, high with 100 ms between the steps, followed by
 
 The backlight is a `pwm-backlight` on channel 2 of PWM0, routed to `PD22`. The PWM period is 1,000,000 ns, that is 1 kHz, and the output is inverted: a low level lights the LED string. The brightness table has twelve levels from 0 to 255, and the default index 6 selects 96, about 38 percent.
 
-## Devicetree
+### Devicetree
 
-### SoC nodes
+#### SoC nodes
 
 The display engine, mixer and TCON TOP:
 
@@ -288,7 +290,7 @@ pwm0: pwm@2000c00 {
 };
 ```
 
-### Board nodes
+#### Board nodes
 
 The board enables the chain and describes the panel, the backlight and the pins:
 
@@ -374,7 +376,7 @@ The DSI pins are `PD12` through `PD21` in the `dsi` function with 30 ohm drive s
 };
 ```
 
-### Bindings
+#### Bindings
 
 | Node | Binding |
 | --- | --- |
@@ -386,7 +388,7 @@ The DSI pins are `PD12` through `PD21` in the `dsi` function with 30 ohm drive s
 | D-PHY | `Documentation/devicetree/bindings/phy/allwinner,sun6i-a31-mipi-dphy.yaml` |
 | Panel | `Documentation/devicetree/bindings/display/panel/jadard,jd9168s.yaml` |
 
-## Kconfig
+### Kconfig
 
 The options are selected in `arch/riscv/configs/sun252i_f101_yuzukineko_defconfig`, which the Buildroot defconfig names with `BR2_LINUX_KERNEL_DEFCONFIG`:
 
@@ -409,15 +411,17 @@ CONFIG_SUN252I_F101_MBUS=y
 
 `CONFIG_DRM_SUN8I_MIXER` and `CONFIG_DRM_SUN8I_TCON_TOP` default to yes when `CONFIG_DRM_SUN4I` is enabled, so they do not appear in the defconfig. The panel option depends on `DRM_MIPI_DSI` and `BACKLIGHT_CLASS_DEVICE`; the DSI option selects `PHY_SUN6I_MIPI_DPHY` and `CRC_CCITT`.
 
-## Driver internals
+## Driver internals and userspace
 
-### Probe and component binding
+### Driver internals
+
+#### Probe and component binding
 
 The DRM driver is a component master. `sun4i_drv_bind()` allocates the `drm_device`, initialises the mode config and calls `component_bind_all()`, which binds the mixer, TCON TOP, TCON and DSI in whatever order the platform devices probe. The mixer registers itself as a `sunxi_engine` and as a CRTC; the TCON registers a CRTC encoder; the DSI host registers an encoder and a bridge; the panel registers a `drm_panel` through the MIPI DSI bus.
 
 The panel probe attaches to the DSI host with `mipi_dsi_attach()`. The DSI host refuses to attach until the DRM device is registered, so a missing panel or D-PHY shows up as `-EPROBE_DEFER` and the whole pipeline comes up later. The mixer claims its SRAM section before it maps its registers; if the section is already claimed the probe fails with `Couldn't claim the SRAM`.
 
-### Modeset
+#### Modeset
 
 A commit runs through the atomic helpers in this order:
 
@@ -427,23 +431,23 @@ A commit runs through the atomic helpers in this order:
 4. The D-PHY configures its PLL for the 324 Mbps lane rate, enables the four lanes and powers the PHY.
 5. The panel `prepare` sequence resets the controller, loads the init table and leaves sleep mode; `enable` sends display on.
 
-### Framebuffer and console
+#### Framebuffer and console
 
 Because `CONFIG_DRM_FBDEV_EMULATION` is set, the DRM client code creates a DMA framebuffer and an fbdev device. The console is bound to it, so kernel messages and the BusyBox prompt appear on the panel without any userspace program. The console buffer is a normal DRM GEM buffer with the XRGB8888 format, 1024 pixels wide and therefore a 4096-byte pitch. The fbdev emulation keeps a single buffer; there is no page-flip double buffering through `/dev/fb0`.
 
-### Clocks, SRAM and MBUS
+#### Clocks, SRAM and MBUS
 
 The mixer module clock is set from `CLK_DE`. The TCON channel clock is parented to `PLL_VIDEO0_4X`; the DSI module clock is set to 150 MHz; the D-PHY driver takes its module clock exclusively while powered. The display engine also needs its SRAM section: the mixer writes value 5 into bits 27:25 of the system control register at `0x03000004`, which hands the internal SRAM to the DE. The USB OTG controller later claims the same bits back to 0; the display keeps working because the section is only needed while the engine is being set up.
 
 The board raises MBUS master 16 to priority 3 and caps the CPU at 500 Mbps. Without the priority, a saturated bus can starve the display engine, which shows as a rolling or tearing picture.
 
-### Cache and DMA
+#### Cache and DMA
 
 The C906/C907 cores run Sv32, which has no PBMT, so a DMA mapping cannot be made uncached by attribute alone. The display engine reads the scanout buffer through the MBUS. DRM GEM buffers are allocated through the DMA API; if a buffer is mapped cached, a userspace program that draws into it with the CPU must clean the cache before the next scanout, because the DRM page-flip path does not do it. The shipped test programs avoid the question by letting G2D write the buffer, so the only writer is hardware. The DE itself has no cache to maintain.
 
-## Userspace
+### Userspace
 
-### fb0 and fbcon
+#### fb0 and fbcon
 
 The console is the simplest interface:
 
@@ -455,7 +459,7 @@ cat /sys/class/graphics/fb0/stride
 
 On this board the values are `1024,768`, `32` and `4096`. The framebuffer is XRGB8888: byte order B, G, R, X in memory. A program can `mmap()` `/dev/fb0` and write pixels, but it must respect the stride and the fact that the console owns the buffer.
 
-### The DRM device
+#### The DRM device
 
 `/dev/dri/card0` is the modesetting node. The image has no libdrm, so a program talks to the kernel with the raw ioctls and the structures from `<drm/drm.h>` and `<drm/drm_mode.h>`:
 
@@ -473,7 +477,7 @@ On this board the values are `1024,768`, `32` and `4096`. The framebuffer is XRG
 
 The PRIME export is the useful trick on a 32 MiB board: the fbcon framebuffer can be reused as a G2D output buffer instead of allocating a second 3 MiB scanout buffer. The G2D driver accepts it as `V4L2_MEMORY_DMABUF`.
 
-### A minimal DRM query program
+#### A minimal DRM query program
 
 The following program prints the connector, the CRTC and the console framebuffer. It is the same sequence used by `hplay.c` and `vplay.c` in `fel-stage/src/`.
 
@@ -548,7 +552,7 @@ connector <id> crtc <id> modes <n>
 fb 1024x768 pitch 4096 handle <handle>
 ```
 
-### Backlight
+#### Backlight
 
 The backlight is a standard LED class device under `/sys/class/backlight/`. The directory name comes from the devicetree node, so list it first rather than hard-coding it:
 
@@ -560,7 +564,9 @@ echo 128 > /sys/class/backlight/*/brightness
 
 `max_brightness` is 255 because the table is scaled to 255. Writing 0 turns the panel dark without stopping the DSI link.
 
-## Limitations
+## Limits, troubleshooting, and links
+
+### Limitations
 
 | Limitation | Detail |
 | --- | --- |
@@ -572,7 +578,7 @@ echo 128 > /sys/class/backlight/*/brightness
 | CPU cache | Sv32 has no PBMT; a CPU-written scanout buffer needs cache maintenance before scanout |
 | No hardware cursor | The pipeline has no cursor plane, so a compositor has to blend its own cursor |
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -585,7 +591,7 @@ echo 128 > /sys/class/backlight/*/brightness
 | Mixer probe fails with `Couldn't claim the SRAM` | Another driver owns the DE SRAM section | Check the SRAM users; the section is shared with the USB FIFO and must be claimed once |
 | Picture tears under load | The display engine loses MBUS arbitration | Keep MBUS master 16 at priority 3 and the CPU limit in place |
 
-## See also
+### See also
 
 - [Linux development](../index.md)
 - [MBUS and SRAM](mbus-sram.md)

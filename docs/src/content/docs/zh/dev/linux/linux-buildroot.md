@@ -10,7 +10,7 @@ BROM → SyterKit → OpenSBI → Linux → BusyBox
 
 按 CPU 模式有两个 defconfig：<strong>RV32</strong> 和 <strong>RV64I</strong>。根文件系统是 SquashFS，上面叠一层可写的 JFFS2 overlay。构建好的镜像怎么烧录、串口怎么接、怎么替换单个组件，见 [预编译镜像](linux-prebuilt.md)。从源码构建见 [手动构建](linux-manual.md)。
 
-## 从源码构建
+## defconfig 与源码准备
 
 两个镜像都由 [`YuzukiHD/buildroot-external-yuzukihd`](https://github.com/YuzukiHD/buildroot-external-yuzukihd) 这个外部树产出。Buildroot 本体直接用官方主线的 [`buildroot/buildroot`](https://github.com/buildroot/buildroot) 仓库。板级 defconfig、SyterKit 构建规则和后处理脚本都在外部树里。
 
@@ -28,6 +28,8 @@ mkdir -p ~/f101-linux/build && cd ~/f101-linux
 git clone https://github.com/buildroot/buildroot.git
 git clone https://github.com/YuzukiHD/buildroot-external-yuzukihd.git
 ```
+
+## 构建 RV32 与 RV64I 镜像
 
 RV32：
 
@@ -76,6 +78,8 @@ make O=../build/br-rv64i BR2_EXTERNAL=../buildroot-external-yuzukihd -j8
 == done: build/br-rv64i/images/yuzukineko-nor.img (16384 KiB on disk) ==
 ```
 
+## 构建产物与单组件大小
+
 首次构建要下载各组件的源码，并编译 Buildroot 自带的 musl 工具链，耗时较长。完成后镜像在 `build/br-rv32/images/yuzukineko-nor.img` 和 `build/br-rv64i/images/yuzukineko-nor.img`，都是 16,777,216 字节。同目录里还有各组件，可以直接用来[单独替换](linux-prebuilt.md#单独替换某个组件)：
 
 | 文件 | RV32 大小（字节） | RV64I 大小（字节） |
@@ -87,6 +91,8 @@ make O=../build/br-rv64i BR2_EXTERNAL=../buildroot-external-yuzukihd -j8
 | `rootfs.squashfs` | 1,282,048 | 1,253,376 |
 
 上表来自 Buildroot `2026.08-323-g45f1c387e0`（外部树 `1e250e5`）的一次构建。烧录方法见 [预编译镜像](linux-prebuilt.md#刷入完整镜像)。
+
+## 工具链与版本说明
 
 两个 defconfig 都用 x86_64 的 Xuantie-900 ELF/Newlib V3.2.0 工具链构建 SyterKit，因为 SyterKit 的 C907 专用编译选项需要它。根文件系统则用 Buildroot 自带的 musl 工具链。`*_xuantie_nor_defconfig` 变体的根文件系统也改用 Xuantie musl32 工具链。
 

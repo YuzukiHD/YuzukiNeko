@@ -10,9 +10,11 @@ AAC 解码器把 AAC 音频帧解成 16 位 PCM。它是 OpenCORE（Android 早�
 
 胶水层很薄。解码器的源文件是用 `.cpp` 扩展名写的 C 代码，`CMakeLists.txt` 把它们用 C 编译（`set_source_files_properties(... LANGUAGE C)`），排除掉 C++ 封装类 `decoder_aac.cpp`。`oscl_base.h` 提供原来来自 OpenCORE 基础库的整数类型和几个宏，`oscl_mem.h` 把 `oscl_memset` 等映射到标准 C 函数。
 
-## 架构与数据流
+## 架构与配置
 
-### 架构
+### 架构与数据流
+
+#### 架构
 
 接口是 7 个函数加一个结构体 `tPVMP4AudioDecoderExternal`，应用和解码器通过这个结构体交换所有输入输出。解码器内部的状态都在应用给的那块内存里（接口里的 `pMem`），所以同一时间可以有多个互不相干的解码器实例。
 
@@ -32,7 +34,7 @@ flowchart TB
     FB --> OUT["pOutputBuffer<br/>int16 交错 PCM"]
 ```
 
-### 数据流
+#### 数据流
 
 一帧 AAC 数据进，1024 个样本（每声道）的 PCM 出。解码是同步的，在调用者的线程里完成，没有回调也没有内部线程。
 
@@ -52,11 +54,11 @@ flowchart LR
 
 虚线部分是接 I2S 播放的路径，演示里的 `demo_play()` 走了这条路径，见后面的验证项“播放”。MP4 解封装后逐个样本解码再播放的完整例子是 `zephyr/samples/drivers/mp4_player`，I2S 和 codec 的用法见 [AUDIO - 音频驱动](../drivers/audio.md)，MP4 容器的解析见 [MP4 - MP4 解封装](mp4.md)。
 
-## 设备树
+### 设备树
 
 AAC 解码器是纯软件的库，没有设备树节点，也没有绑定。
 
-## Kconfig
+### Kconfig
 
 库自己只有一个选项，没有依赖项：
 
@@ -73,9 +75,11 @@ AAC 解码器是纯软件的库，没有设备树节点，也没有绑定。
 | `CONFIG_CRC` | `y` | 演示用 `crc32_ieee_update()` 算 PCM 的校验和，解码器本身不需要 |
 | `CONFIG_HEAP_MEM_POOL_SIZE` | 65536 | 内核堆（`k_malloc()`），演示没有直接用 |
 
-## 数据结构
+## 数据结构与接口
 
-### tPVMP4AudioDecoderExternal
+### 数据结构
+
+#### tPVMP4AudioDecoderExternal
 
 应用和解码器之间的所有参数都在这个结构体里。使用前先整个清零（`= {0}`）。
 
@@ -100,7 +104,7 @@ AAC 解码器是纯软件的库，没有设备树节点，也没有绑定。
 | `audioObjectType` | 输出 | 音频对象类型，AAC-LC 是 2（`MP4AUDIO_AAC_LC`） |
 | `extendedAudioObjectType` | 输出 | 扩展的音频对象类型，演示不用 |
 
-### 返回值
+#### 返回值
 
 `PVMP4AudioDecodeFrame()` 和 `PVMP4AudioDecoderConfig()` 的返回值：
 
@@ -112,7 +116,7 @@ AAC 解码器是纯软件的库，没有设备树节点，也没有绑定。
 | 30 | `MP4AUDEC_LOST_FRAME_SYNC` | ADTS 流里找不到帧头，或者帧解到一半出错 |
 | -1 | | 码流里出现不支持的语法元素（比如 LFE） |
 
-## 接口详解
+### 接口详解
 
 演示在 `yuzukineko` 上，用两段放进固件的 AAC 数据（`clips.h`）：`clip_a` 是 44.1 kHz 双声道、64 帧的 ADTS 数据（从本站 MP4 示例视频的音频轨里截出来的），`clip_b` 是 22.05 kHz 单声道、26 帧的 ADTS 数据。每个接口一个小标题，下面是它的原型、行为和一个完整的示例函数。
 
@@ -337,7 +341,7 @@ static void setup_ext(tPVMP4AudioDecoderExternal *ext, int desired)
 
 `index_adts()` 按 ADTS 帧头里 13 位的帧长把数据切成帧，用来取出不带帧头的原始帧。`account()` 把每帧的 PCM 累计成 CRC-32、峰值和绝对值之和，并和 ffmpeg 解出的参考帧比较。`HOST_CRC_*` 是在主机上用同一份解码器源码编译、解同一段数据得到的 CRC-32（见后面的验证项）。
 
-### PVMP4AudioDecoderGetMemRequirements
+#### PVMP4AudioDecoderGetMemRequirements
 
 ```c
 UInt32 PVMP4AudioDecoderGetMemRequirements(void);
@@ -363,7 +367,7 @@ static void demo_get_mem_requirements(void)
 [mem] PVMP4AUDIODECODER_INBUFSIZE = 1536 bytes
 ```
 
-### PVMP4AudioDecoderInitLibrary
+#### PVMP4AudioDecoderInitLibrary
 
 ```c
 Int PVMP4AudioDecoderInitLibrary(tPVMP4AudioDecoderExternal *pExt, void *pMem);
@@ -400,7 +404,7 @@ static void demo_init_library(void)
 [init] PVMP4AudioDecoderInitLibrary = 0: samplingRate 0, encodedChannels 0, bitRate 0, used 0, upsampling 1
 ```
 
-### PVMP4AudioDecodeFrame
+#### PVMP4AudioDecodeFrame
 
 ```c
 Int PVMP4AudioDecodeFrame(tPVMP4AudioDecoderExternal *pExt, void *pMem);
@@ -419,7 +423,7 @@ Int PVMP4AudioDecodeFrame(tPVMP4AudioDecoderExternal *pExt, void *pMem);
 
 下面分两个示例。
 
-#### 示例：解一段 ADTS 流
+##### 示例：解一段 ADTS 流
 
 `clip_a` 双声道，`desiredChannels` 设 2。整段数据交给解码器，循环到 `inputBufferUsedLength` 到达末尾。`clip_b` 是单声道的流，分别设 `desiredChannels` 为 1 和 2：1 时输出单声道，2 时每个样本在左右声道各写一份。
 
@@ -472,7 +476,7 @@ static void demo_decode_frame(void)
 
 `desiredChannels` 只处理单声道的流（复制到两个声道）。双声道的流把它设成 1 时，源码里没有下混的代码，输出仍然是两声道交错的数据，所以不支持立体声到单声道的转换。要单声道自己对左右声道取平均。
 
-#### 示例：出错的输入
+##### 示例：出错的输入
 
 ```c
 static void demo_decode_errors(void)
@@ -545,7 +549,7 @@ static void demo_decode_errors(void)
 [error] used length beyond the end  = MP4AUDEC_INVALID_FRAME (10)
 ```
 
-### PVMP4AudioDecoderConfig
+#### PVMP4AudioDecoderConfig
 
 ```c
 Int PVMP4AudioDecoderConfig(tPVMP4AudioDecoderExternal *pExt, void *pMem);
@@ -650,7 +654,7 @@ static void demo_config(void)
 
 去掉 ADTS 帧头后用原始帧解码，得到的 PCM 和直接解 ADTS 的完全相同。
 
-### PVMP4SetAudioConfig
+#### PVMP4SetAudioConfig
 
 ```c
 Int PVMP4SetAudioConfig(tPVMP4AudioDecoderExternal *pExt, void *pMem, Int upsamplingFactor,
@@ -710,7 +714,7 @@ static void demo_set_audio_config(void)
 [setcfg] object type CELP            = -1
 ```
 
-### PVMP4AudioDecoderResetBuffer
+#### PVMP4AudioDecoderResetBuffer
 
 ```c
 void PVMP4AudioDecoderResetBuffer(void *pMem);
@@ -772,7 +776,7 @@ static void demo_reset_buffer(void)
 [reset] frame 32: CRC-32 5cfa3406 without reset, 5cfa3406 with reset before frame 30 (same)
 ```
 
-### PVMP4AudioDecoderDisableAacPlus
+#### PVMP4AudioDecoderDisableAacPlus
 
 ```c
 void PVMP4AudioDecoderDisableAacPlus(tPVMP4AudioDecoderExternal *pExt, void *pMem);
@@ -819,11 +823,13 @@ static void demo_disable_aac_plus(void)
 [plus] 8 frames decoded = 0, 44100 Hz
 ```
 
-## 验证项
+## 验证与限制
+
+### 验证项
 
 下面每一项写验证了什么、怎么验证的、板上看到的输出。输出行引自后面的完整日志。
 
-### 解码结果和主机一致
+#### 解码结果和主机一致
 
 输入是 `clip_a`（44.1 kHz 双声道，64 帧，24172 字节）和 `clip_b`（22.05 kHz 单声道，26 帧，5202 字节）。做法：把同一份解码器源码在主机上编译（`host_decode.c` 和 `build_host.sh`，见完整演示程序），解同一段数据，算 PCM 的 CRC-32。板子上边解边累计同样的 CRC-32，打印时和写在源码里的主机值比较。板上输出：
 
@@ -835,7 +841,7 @@ static void demo_disable_aac_plus(void)
 
 三项都一致（第三项是 `clip_b` 用 `desiredChannels` 2 解），说明 RISC-V 上的编译结果和主机逐位相同。
 
-### 解码结果和 ffmpeg 接近
+#### 解码结果和 ffmpeg 接近
 
 输入同上。做法：用 ffmpeg 解同一段数据（`ffmpeg -i a.aac -f s16le -acodec pcm_s16le a_ref.pcm`），把其中两帧（`clip_a` 的第 20、21 帧，`clip_b` 的第 10、11 帧）放进固件，板子上算最大的样本差。OpenCORE 是定点的，ffmpeg 是浮点的，所以不要求逐位相同。板上输出：
 
@@ -846,7 +852,7 @@ static void demo_disable_aac_plus(void)
 
 另外在主机上把两段数据整段和 ffmpeg 比较（没有上板）：`clip_a` 最大差 3，`clip_b` 最大差 14，单位是 16 位样本的最低位。
 
-### 原始帧解码
+#### 原始帧解码
 
 输入是去掉 ADTS 帧头的 `clip_a`、`clip_b`，配置分别用 `PVMP4AudioDecoderConfig()`（`AudioSpecificConfig` 的两个字节）和 `PVMP4SetAudioConfig()`（数字参数）。做法：解出的 PCM 的 CRC-32 和直接解 ADTS 的比较。板上输出：
 
@@ -856,11 +862,11 @@ static void demo_disable_aac_plus(void)
 [setcfg] 64 frames, CRC-32 145b0881, same as the ADTS decode (145b0881): yes
 ```
 
-### 单声道流的声道处理
+#### 单声道流的声道处理
 
 输入是单声道的 `clip_b`。做法：`desiredChannels` 设 1 和设 2 各解一遍，设 1 时输出 26624 个样本，设 2 时 53248 个样本，两者的 CRC-32 都和主机的对应结果一致（见上面第一项）。
 
-### 出错的输入
+#### 出错的输入
 
 输入是四种坏数据：乱码、切掉一半的 ADTS 帧、切掉一半的原始帧、`inputBufferUsedLength` 超过缓冲区。做法：看返回值。板上输出：
 
@@ -873,15 +879,15 @@ static void demo_disable_aac_plus(void)
 
 `Config` 和 `PVMP4SetAudioConfig()` 的错误输入同样看返回值：1 字节的 `AudioSpecificConfig` 返回 `MP4AUDEC_INCOMPLETE_FRAME`，全零的返回 `MP4AUDEC_INVALID_FRAME`，3 声道和 CELP 对象类型返回 -1。
 
-### 复位叠加缓冲区
+#### 复位叠加缓冲区
 
 输入是 `clip_a` 的第 0 到 32 帧。做法：连续解，和在第 30 帧前调用 `PVMP4AudioDecoderResetBuffer()` 再解，比较第 30、31、32 帧的 CRC-32。板上输出：第 30 帧不同，第 31、32 帧相同，和叠加缓冲区被清零的预期一致（输出见 `PVMP4AudioDecoderResetBuffer` 一节）。
 
-### 关闭 SBR 开关
+#### 关闭 SBR 开关
 
 输入是 `aacPlusEnabled` 设为 true 的解码器。做法：调用 `PVMP4AudioDecoderDisableAacPlus()` 前后读这个标志，再配置并解 8 帧。板上输出标志从 1 变成 0，`aacPlusUpsamplingFactor` 是 1，采样率仍是 44100 Hz。这里只验证了标志位，因为这个构建没有 SBR。
 
-### 播放
+#### 播放
 
 输入是 `clip_a`，循环解 3 遍（每遍 64 帧，约 1.49 秒）。做法：每解出一帧，复制到 `k_mem_slab` 的块里，用 `i2s_write()` 送给片上 codec 的 I2S（44100 Hz、16 位、2 声道），预填 4 块后 `I2S_TRIGGER_START`，最后 `I2S_TRIGGER_DRAIN`。检查三项：`i2s_write()` 都返回 0、没有欠载（`-EIO`）、从第一块到播完的时间和音频长度（4458 毫秒）相当，说明 I2S 是按 44.1 kHz 在消费数据。板上输出：
 
@@ -894,7 +900,7 @@ static void demo_disable_aac_plus(void)
 
 192 块全部写入，没有写入错误和欠载，4487 毫秒对 4458 毫秒的音频，数据是按 44.1 kHz 被消费的。
 
-## 编解码器限制
+### 编解码器限制
 
 | 项 | 行为 |
 | --- | --- |
@@ -904,7 +910,9 @@ static void demo_disable_aac_plus(void)
 | HE-AAC（SBR、PS）流 | 这个构建没有定义 `AAC_PLUS` |
 | 解码一帧的栈用量 | 演示使用 16384 字节栈 |
 
-## 完整演示程序
+## 完整示例与集成
+
+### 完整演示程序
 
 
 
@@ -920,7 +928,7 @@ aac_api/
     └── clips.h
 ```
 
-### CMakeLists.txt
+#### CMakeLists.txt
 
 ```cmake
 cmake_minimum_required(VERSION 3.20.0)
@@ -930,7 +938,7 @@ project(aac_api)
 target_sources(app PRIVATE src/main.c)
 ```
 
-### prj.conf
+#### prj.conf
 
 ```ini
 CONFIG_OPENCORE_AAC=y
@@ -949,7 +957,7 @@ CONFIG_DMA=y
 CONFIG_GPIO=y
 ```
 
-### src/clips.h
+#### src/clips.h
 
 测试数据，用 `gen_clips.py` 生成，一共约 218 KB 的文本，里面是四个数组：`clip_a`（24172 字节）、`clip_b`（5202 字节）、`ref_a`（ffmpeg 解出的 `clip_a` 第 20、21 帧）、`ref_b`（`clip_b` 第 10、11 帧）。开头部分：
 
@@ -984,7 +992,7 @@ static const uint8_t clip_a[24172] = {
 	0x17, 0xab, 0xf7, 0xbf, 0x62, 0xed, 0x2e, 0x91, 0xe6, 0xee, 0xc1, 0xe6, 0x2e, 0x23, 0xa2, 0xa8,
 ```
 
-### gen_clips.py
+#### gen_clips.py
 
 用法：`python3 gen_clips.py video540p.mp4 > src/clips.h`。需要主机上有 ffmpeg。
 
@@ -1062,7 +1070,7 @@ out += "#endif /* CLIPS_H_ */\n"
 sys.stdout.write(out)
 ```
 
-### src/main.c
+#### src/main.c
 
 ```c
 /*
@@ -1700,7 +1708,7 @@ int main(void)
 }
 ```
 
-### host_decode.c
+#### host_decode.c
 
 ```c
 /*
@@ -1787,7 +1795,7 @@ int main(int argc, char **argv)
 }
 ```
 
-### build_host.sh
+#### build_host.sh
 
 用法：`./build_host.sh /tmp/aac-host`，之后 `/tmp/aac-host/host_decode a.aac 2 a_host.pcm`。
 
@@ -1810,7 +1818,7 @@ gcc -std=gnu99 -O2 -w -I"$AAC/include" -I"$INC" -I"$AAC/src" "$(dirname "$0")/ho
 	"$OUT"/obj/*.o -o "$OUT/host_decode"
 ```
 
-### 编译和运行
+#### 编译和运行
 
 ```sh
 . ~/f101-zephyr/env.sh
@@ -1870,7 +1878,7 @@ AAC decoder demo: clip_a 24172 bytes, 64 ADTS frames; clip_b 5202 bytes, 26 ADTS
 done
 ```
 
-## 在自己的应用里使用
+### 在自己的应用里使用
 
 1. `prj.conf`：`CONFIG_OPENCORE_AAC=y`，栈给足（`CONFIG_MAIN_STACK_SIZE` 或解码线程的栈至少 16384），解码器状态内存用 `malloc()`（要设 `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE`）或静态数组。
 2. 流程：`GetMemRequirements` 分配内存，`InitLibrary`，有 `AudioSpecificConfig` 就 `Config`，然后每帧 `DecodeFrame`，把 `pOutputBuffer` 里的数据交给 I2S。

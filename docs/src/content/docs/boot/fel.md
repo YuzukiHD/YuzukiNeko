@@ -2,39 +2,41 @@
 title: "FEL download mode and tools"
 ---
 
-F101's BROM contains a USB download mode called <strong>FEL</strong>. Under FEL, the host can read and write SPI NOR over USB, and load a program into memory and run it. Every download method for this board (xfel, rfel, booting the UF2 loader from FEL) is based on it.
+The F101 BROM includes a USB download mode called **FEL**. While in FEL, your host can read and write the onboard SPI NOR flash or load images straight into RAM over USB. `xfel`, `rfel`, and launching the UF2 bootloader all build on it.
 
 :::tip
-<strong>xfel and rfel both communicate with the board through FEL.</strong><strong>Choose one for the required platform and features</strong>. They share basic operations such as `version` and `spinor read/write`, but RAM initialization, architecture selection and execution commands depend on the tool version's `--help`; do not mechanically replace every xfel command with rfel.
+Both `xfel` (C) and `rfel` (Rust) speak FEL—pick whichever you prefer. Basic commands like `version` and `spinor read/write` exist in both, but RAM init, architecture switching, and `exec` flags differ by version; check `--help` instead of mechanically swapping `xfel` for `rfel`.
 :::
 
 ## Entering FEL
 
-1. Hold down the <strong>FEL</strong> button on the board.
-2. Connect the USB data cable (or reset while the board is already powered).
+1. Hold the **FEL** button on the board.
+2. Plug in the USB data cable (or reset while holding FEL if already powered).
 3. Release the FEL button.
 
-Confirm with the tool:
+Confirm the connection from a terminal:
 
 ```sh
 xfel version
 ```
 
-You should see output like `AWUSBFEX ID=0x00193700(F101)`. The USB device's VID/PID is `1f3a:efe8`.
+Expected output includes `AWUSBFEX ID=0x00193700(F101)` and `scratchpad=0x00020000` (USB VID/PID `1f3a:efe8`).
 
 :::caution
-<strong>Once the board has already booted from Flash, it will not enter FEL on its own.</strong> As soon as a valid bootloader is present in SPI NOR, the board runs it directly on power-up, and you must hold the FEL button to enter download mode. Conversely, when the first sector of Flash is empty, the BROM falls into FEL on every power-up.
+Once SPI NOR holds a valid bootloader, the board boots straight from flash and stops entering FEL on its own—you must hold FEL at power-on every time you want download mode. Conversely, an empty first sector drops straight into FEL on every boot.
 :::
+
+If multiple Allwinner boards are plugged into your host, verify chip ID **`0x00193700`** and scratchpad **`0x00020000`** before writing (`0x00191800 (V881)` with `0x0011fc00` is a different chip). When in doubt, unplug the target board and make sure the USB device disappears before flashing.
 
 ## Installing xfel
 
-xfel repository: <https://github.com/xboot/xfel>. Use <strong>v1.4.0</strong> or newer — v1.4.0 adds the F101 `xfel extra exec riscv64` command.
+Repository: <https://github.com/xboot/xfel>. Use **v1.4.0** or newer (v1.4.0 adds `xfel extra exec riscv64` for F101).
 
 ### Windows
 
-Download `xfel-windows-v1.4.0.7z` from the repository's [v1.4.0 release page](https://github.com/xboot/xfel/releases/tag/v1.4.0), <strong>extract the whole archive</strong>, add the directory containing `xfel.exe` to `PATH`, and reopen PowerShell. The bundled DLLs must sit alongside `xfel.exe`. Without setting `PATH`, you can use `./xfel.exe` in the tool directory instead of `xfel`.
+Download `xfel-windows-v1.4.0.7z` from the [v1.4.0 release](https://github.com/xboot/xfel/releases/tag/v1.4.0), **extract the entire archive** so the DLLs stay next to `xfel.exe`, add that folder to `PATH`, and reopen PowerShell. Without `PATH`, run `.\xfel.exe` from inside the folder.
 
-### Linux (Debian / Ubuntu example)
+### Linux (Debian / Ubuntu)
 
 ```sh
 sudo apt update
@@ -46,7 +48,7 @@ sudo make install
 sudo udevadm control --reload-rules
 ```
 
-Replug the FEL device so the installed udev rule takes effect.
+Replug the board once so the installed udev rules take effect.
 
 ### macOS
 
@@ -59,11 +61,11 @@ make
 sudo install -m 755 xfel /usr/local/bin/xfel
 ```
 
-If `/usr/local/bin` does not exist, run `sudo mkdir -p /usr/local/bin` first and make sure it is in `PATH`. macOS does not use udev rules.
+If `/usr/local/bin` does not exist yet, create it with `sudo mkdir -p /usr/local/bin` and ensure it is in `PATH`. macOS does not use udev rules.
 
 ## Installing rfel
 
-rfel is part of [rustsbi/allwinner-hal](https://github.com/rustsbi/allwinner-hal/tree/main/rfel), written in Rust, with the same commands on all three platforms. It requires [Rust and Cargo](https://www.rust-lang.org/tools/install) and Git. Windows also needs the C++ toolchain from Visual Studio Build Tools; Linux needs a C compiler and linker (`build-essential` on Debian / Ubuntu); macOS needs the Xcode Command Line Tools.
+`rfel` lives in [rustsbi/allwinner-hal](https://github.com/rustsbi/allwinner-hal/tree/main/rfel) and uses the same install command on all three platforms. You need [Rust and Cargo](https://www.rust-lang.org/tools/install), Git, and a C toolchain (Visual Studio Build Tools on Windows, `build-essential` on Linux, Xcode Command Line Tools on macOS):
 
 ```sh
 git clone https://github.com/rustsbi/allwinner-hal.git
@@ -73,55 +75,55 @@ cargo +stable install --path rfel
 rfel --help
 ```
 
-The source must include commit `11544b3` (`feat(rfel): support F101 chip`) or newer F101 support. Update older checkouts before reinstalling. Cargo normally installs the executable to `%USERPROFILE%\.cargo\bin` on Windows or `~/.cargo/bin` on Linux / macOS; make sure it is in `PATH`.
+Make sure your checkout includes commit `11544b3` (`feat(rfel): support F101 chip`) or later. Cargo installs to `%USERPROFILE%\.cargo\bin` on Windows or `~/.cargo/bin` on Linux/macOS—check that it is on `PATH`, then verify with `rfel version`.
 
-`rfel version` queries the chip version of a connected device.
-
-## USB driver and permissions
+## USB drivers and permissions
 
 ### Windows
 
-If the tool cannot open the FEL device, use [Zadig](https://zadig.akeo.ie/) to install the <strong>WinUSB</strong> driver for the <strong>FEL USB device (VID `1f3a`, PID `efe8`)</strong>. Check the VID/PID before selecting the device, and <strong>do not change the driver of your USB serial adapter</strong>.
+If the tool cannot open the FEL device, use [Zadig](https://zadig.akeo.ie/) to install **WinUSB** for the **FEL USB device (VID `1f3a`, PID `efe8`)**. Always verify VID/PID first—**never touch your USB-to-serial adapter's driver**—and replug after installing.
 
-![Zadig installing the WinUSB driver for the FEL USB device](figures/zadig.webp)
+![Installing WinUSB for the FEL USB device in Zadig](figures/zadig.webp)
 
 ### Linux
 
-When rfel reports insufficient USB permissions, you can run it with an absolute path and administrator privileges, or configure a udev rule. On a desktop system using systemd-logind, create `/etc/udev/rules.d/70-allwinner-fel.rules`:
+If `rfel` or `xfel` reports permission denied on a desktop system (`systemd-logind`), create `/etc/udev/rules.d/70-allwinner-fel.rules`:
 
 ```text
 SUBSYSTEM=="usb", ATTR{idVendor}=="1f3a", ATTR{idProduct}=="efe8", TAG+="uaccess"
 ```
 
-Then run `sudo udevadm control --reload-rules` and replug the device. On a system without a desktop session, configure USB permissions through the local user group.
+Run `sudo udevadm control --reload-rules` and replug the board. On headless servers without a desktop session, grant `0660` permissions to a local group or run with `sudo` and the full binary path.
 
 ### macOS
 
-Neither WinUSB nor udev rules are needed.
+No driver or udev rule needed.
 
 ## Common commands
 
-| Command | Purpose |
+| Command | Action |
 | --- | --- |
-| `xfel version` | Query the chip and confirm the FEL connection |
-| `xfel spinor` | Identify the SPI NOR and its capacity |
-| `xfel spinor read <addr> <len> <file>` | Read Flash |
-| `xfel spinor write <addr> <file>` | Write Flash (erases the required sectors automatically) |
+| `xfel version` | Query chip ID and confirm FEL connection |
+| `xfel spinor` | Probe SPI NOR flash and size (expect 16777216 bytes) |
+| `xfel spinor read <addr> <len> <file>` | Read from flash |
+| `xfel spinor write <addr> <file>` | Write to flash (erases sectors automatically) |
 | `xfel reset` | Reset the board |
 
-For the shared Flash operations above, use the corresponding rfel command after checking the installed version's help.
+Equivalent flash subcommands exist in `rfel`; check `rfel --help` before running.
 
 :::caution
-<strong>Limits of some commands</strong>: `xfel ddr f101-s3` only carries F101S3 memory parameters and cannot initialize the 32 MiB PSRAM of F101S4. For loading a program into RAM, build the SyterKit PSRAM helper for the board (S3 and S4 use different parameter tables; see [PSRAM initialization and RAM boot](psram-init.md)), write it to `0x20000` and execute it; the helper initializes PSRAM and returns to FEL. Then write and execute the program at `0x40000000`. This workflow requires <strong>re-entering FEL on every power-up</strong>, because FEL is no longer available after `exec`. The Flash-writing workflow (flashing firmware on this site) <strong>does not</strong> need any of this.
+**Do not use `xfel ddr f101-s3` for F101S4 (32 MiB)**: it only embeds the S3 table. To boot an image from RAM, run the matching SyterKit PSRAM helper first (see [PSRAM initialization and RAM boot](psram-init.md)) at `0x20000`—it returns to FEL—then write your image to `0x40000000` and `exec`. Once the target image runs, FEL exits and you must power-cycle back into FEL for the next run. Flashing SPI NOR images does not need this step.
 :::
 
 ## Common errors
 
-| Message | Cause and handling |
+| Error or symptom | Cause and fix |
 | --- | --- |
-| `unsupported chip` | The tool version does not support F101; upgrade xfel / rfel |
-| Device not found | Not in FEL; whether the cable carries data; whether WinUSB is installed on Windows |
-| `usb bulk send/recv error` | If it happens after `exec`: the ROM USB link may have disconnected after the jump; check the current image’s serial log to establish execution |
-| Insufficient permissions (Linux) | Configure a udev rule, see above |
+| `unsupported chip` | Tool predates F101 support; upgrade `xfel` (≥ v1.4.0) or update `rfel` |
+| Device not found | Not in FEL, charge-only cable, or missing WinUSB driver on Windows |
+| `xfel` not recognized | Not in `PATH` on Windows; run `.\xfel.exe` from its directory |
+| `No such file` | Wrong directory or typo in filename; check with `dir` / `ls` |
+| `usb bulk send/recv error` | Right after `exec`, this usually just means the ROM USB dropped when your code started—check serial logs; mid-transfer, it means a loose cable or weak USB port—re-enter FEL and swap cables |
+| Permission denied (Linux) | Install the udev rule above and replug |
 
-Some xfel failures still return exit code 0. Check command output as well, then read back the same length and compare SHA-256 before starting. A disappearing USB interface does not establish successful execution.
+Do not rely solely on exit codes—some `xfel` failures still return 0. Always read back the written length and verify SHA-256 before resetting, and confirm RAM boots from actual serial logs rather than the USB device disappearing.

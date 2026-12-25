@@ -10,7 +10,9 @@ This page describes the mechanism, the tree layout, the six YuzukiNeko defconfig
 The external tree is at commit `1e250e5` (2026-09-22). The Buildroot checkout in this repository reports `2026.08-1413-g302f5b6a2f` and `BR2_VERSION` `2026.11-git`; the prebuilt images referenced in the documentation were produced with `2026.08-323-g45f1c387e0`. Buildroot's package infrastructure is stable across these revisions, but the exact set of options and the generated image sizes differ.
 :::
 
-## What BR2_EXTERNAL is
+## External tree layout and configuration
+
+### What BR2_EXTERNAL is
 
 Buildroot is a single build system. `BR2_EXTERNAL` is the official way to add boards, packages and configuration to it without forking the Buildroot tree. A directory used as an external tree must contain `external.desc`, and normally carries the other two files below:
 
@@ -37,7 +39,7 @@ include $(sort \
 
 Because the globs are recursive only one level under `boot/` and `package/`, a new component must be placed at `boot/<name>/<name>.mk` or `package/<name>/<name>.mk`; a deeper directory would not be picked up. The root `Config.in` currently sources only `boot/syterkit/Config.in`; the toolchain package is a host package pulled in as a dependency and has no menu entry.
 
-## Tree layout
+### Tree layout
 
 ```text
 buildroot-external-yuzukihd/
@@ -61,7 +63,7 @@ buildroot-external-yuzukihd/
 
 `board/yuzukihd/yuzukineko/bin/` is empty in the current tree. Earlier revisions kept prebuilt `spinor-boot_spi.bin` there; commit `1e250e5` removed them and made Buildroot build SyterKit from source instead.
 
-## The six defconfigs
+### The six defconfigs
 
 All six target the same SoC and differ in architecture, toolchain and output.
 
@@ -86,7 +88,7 @@ The two internal-musl NOR defconfigs set `BR2_TARGET_SYTERKIT_USE_XUANTIE_TOOLCH
 
 The RV64I NOR defconfig also changes the OpenSBI variables: it adds `PLATFORM_RISCV_XLEN=64`, `PLATFORM_RISCV_ABI=lp64` and an ISA string without the vector extension, while the RV32 defconfigs pass only `PLATFORM_DEFCONFIG`, `FW_JUMP_ADDR` and `FW_JUMP_FDT_ADDR`.
 
-## Key defconfig options
+### Key defconfig options
 
 The NOR defconfigs are small but every line matters. The table lists the options that decide what is built and where the pieces come from; the values shown are the RV32 internal-musl case unless noted.
 
@@ -118,7 +120,9 @@ The NOR defconfigs are small but every line matters. The table lists the options
 
 The RV64I NOR defconfig changes the architecture options, the kernel defconfig and DTS, and the OpenSBI variables, which is why the same post-image script can assemble two different images.
 
-## Building
+## Building, partitions, and toolchain
+
+### Building
 
 The build directory is outside the source tree, and `BR2_EXTERNAL` must be an absolute path or a path relative to the directory where `make` runs:
 
@@ -144,13 +148,13 @@ build/br-rv32/images/spinor-boot_spi.bin
 
 The first build downloads the kernel, OpenSBI, SyterKit and BusyBox, and compiles the musl toolchain, so it takes a while. Subsequent builds reuse the output directory. The image sizes and the full build report are on [Linux + Buildroot](../linux-buildroot.md).
 
-## Board directory
+### Board directory
 
-### readme.txt
+#### readme.txt
 
 `board/yuzukihd/yuzukineko/readme.txt` is the in-tree reference for the board. It documents the ramdisk and NOR defconfigs, the defconfig/arch/bootloader/DTB matrix, the fact that the internal-musl defconfigs use the Xuantie ELF toolchain while the Xuantie musl32 defconfig reuses its rootfs toolchain, the exact NOR layout, and the console setting (UART1 / `ttyS1`, 115200). It predates the RV64I ramdisk variant and lists only two ramdisk defconfigs; the tree has three. It also records the contract for `BR2_TARGET_SYTERKIT_DEFCONFIG` and `BR2_TARGET_SYTERKIT_IMAGE`: the parent directory of the image path names the SyterKit make target, and the basename is installed under `images/`.
 
-### post-image-nor.sh
+#### post-image-nor.sh
 
 The script is called by Buildroot as a post-image script. It takes exactly three arguments, `<images-dir> --arch <rv32|rv64i>`, and derives the bootloader and DTB names from the architecture. It checks that all five inputs exist, creates a 16 MiB image prefilled with `0xFF`, and writes each component at its fixed offset.
 
@@ -194,7 +198,7 @@ The script does not erase the physical flash. It builds a file whose gaps and ov
 
 The last step prints a table with `REGION`, `OFFSET`, `SIZE`, `LIMIT` and `CONTENT`, followed by `done` and the on-disk size. That output is the one quoted on [Linux + Buildroot](../linux-buildroot.md).
 
-### The rootfs overlay
+#### The rootfs overlay
 
 `overlay/` is merged into the root filesystem by `BR2_ROOTFS_OVERLAY`. It contains three things: the custom `/sbin/init`, the `/etc/init.d/S40network` stub, and two empty mount directories (`/mnt/overlay`, `/mnt/root`) kept by `.gitkeep`.
 
@@ -243,7 +247,7 @@ exit 0
 
 Without it, BusyBox's network init script would try to configure interfaces that the kernel does not have and print `ENOSYS` noise on every boot.
 
-### Kernel and BusyBox fragments
+#### Kernel and BusyBox fragments
 
 `linux-nor.fragment` is merged into the board kernel defconfig. It enables exactly what the NOR boot needs:
 
@@ -267,7 +271,7 @@ CONFIG_PIVOT_ROOT=y
 
 The `pivot_root` applet is required by `/sbin/init`. Without it the overlay mounts but the root cannot be switched.
 
-## Partitions and persistence
+### Partitions and persistence
 
 The kernel devicetree defines the same layout as fixed MTD partitions, so the overlay can find its upper by name:
 
@@ -284,7 +288,7 @@ Partitions 0 to 4 are marked `read-only` in the devicetree. Partition 5 is the o
 
 The overlay is not a copy of the root filesystem. The SquashFS stays the lower layer and is never modified; every file created or changed after boot lands in the JFFS2 `upper` directory, and the overlayfs `work` directory holds the copy-up state. Deleting a file recorded in the lower layer creates a whiteout in the upper, not a deletion in the SquashFS.
 
-## Pinned component versions
+### Pinned component versions
 
 The external tree pins some components by commit and others by branch. That distinction matters when a rebuild produces different binaries.
 
@@ -300,7 +304,7 @@ The external tree pins some components by commit and others by branch. That dist
 
 SyterKit is the only firmware component pinned to a commit. The OpenSBI and Linux branches are fetched by name, so two builds at different times can produce different `fw_jump.bin` and `Image`. The hashes in the documentation describe one build, not a guarantee.
 
-## The SyterKit boot integration
+### The SyterKit boot integration
 
 `boot/syterkit/` is a normal Buildroot package with a Kconfig menu. It has three user-visible choices and two paths:
 
@@ -332,7 +336,7 @@ The configure step runs the SyterKit defconfig, then disables `CONFIG_RUST_FFI` 
 
 The build step invokes the parent directory of `BR2_TARGET_SYTERKIT_IMAGE` as the make target. That is why the variable must point at a concrete binary, for example `build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin`: the parent directory `spinor-boot` is the target name. The install step copies the binary to `$(BINARIES_DIR)` under its original basename, where `post-image-nor.sh` expects it.
 
-## The Xuantie toolchain package
+### The Xuantie toolchain package
 
 `package/xuantie-riscv-toolchain/` downloads a prebuilt Xuantie-900 GCC 14 ELF/Newlib toolchain and installs it into the host directory. It is a `host-generic-package`, so it is not visible in the menu; `boot/syterkit` pulls it in as a dependency.
 
@@ -347,7 +351,9 @@ The install step copies `bin`, `include`, `lib`, `lib64`, `libexec`, `riscv64-un
 
 The same toolchain is available separately as `Xuantie-900-gcc-elf-newlib-x86_64-V3.2.0` in the repository root and is what the manual SyterKit build uses. The Buildroot package and the manual toolchain must be the same release; mixing them produces different code generation for the C907 options.
 
-## Adding a board
+## Extending boards and packages
+
+### Adding a board
 
 A new board follows the same shape as YuzukiNeko:
 
@@ -359,7 +365,7 @@ A new board follows the same shape as YuzukiNeko:
 
 No change to `external.mk` is needed for a board, because board files are referenced by path. A new bootloader package under `boot/<name>/<name>.mk` is picked up by the existing glob.
 
-## Adding a package
+### Adding a package
 
 A target package goes under `package/<name>/` with a `<name>.mk` and, if it should appear in the menu, a `Config.in`:
 

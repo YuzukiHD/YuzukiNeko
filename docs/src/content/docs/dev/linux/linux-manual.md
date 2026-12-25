@@ -10,7 +10,9 @@ The boot chain is the same as the Buildroot version:
 BROM → SyterKit → OpenSBI → Linux → BusyBox
 ```
 
-## Preparation
+## Preparation and step-by-step build
+
+### Preparation
 
 The host needs `gcc`, `make`, `bison`, `flex`, `bc`, `git`, `squashfs-tools`, and the other common host build dependencies for the kernel and SyterKit.
 
@@ -20,7 +22,7 @@ All commands below run in the same working directory `~/f101-linux`; where a sou
 mkdir -p ~/f101-linux/build && cd ~/f101-linux
 ```
 
-### Toolchain
+#### Toolchain
 
 Two Xuantie toolchains are needed:
 
@@ -52,7 +54,7 @@ tar -xzf Xuantie-900-gcc-elf-newlib-x86_64-V3.2.0-20250627.tar.gz -C toolchain
 tar -xzf Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V3.2.0-20250627.tar.gz -C toolchain
 ```
 
-### Sources
+#### Sources
 
 ```sh
 git clone https://github.com/YuzukiHD/SyterKit.git
@@ -67,7 +69,7 @@ BusyBox is downloaded from [busybox.net](https://busybox.net/downloads/) and ext
 
 The versions used when this page was built: SyterKit `main` (`6ef3f27ab`), OpenSBI `08cbbe0b`, Linux `95cd7466c`, BusyBox 1.38.0.
 
-## Building SyterKit
+### Building SyterKit
 
 SyterKit is the first-stage bootloader after BROM, and it also reads the devicetree, OpenSBI and the kernel from the SPI NOR. It uses the elf-newlib toolchain, and its output goes into `build/` under the working directory:
 
@@ -82,7 +84,7 @@ cd ..
 
 The artifact is `build/syterkit/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin`, 49,152 bytes; the reserved area is 64 KiB (65,536 bytes), so it fits.
 
-## Building OpenSBI
+### Building OpenSBI
 
 The OpenSBI repository ships a `build.sh` with the F101 parameters already written in (`sun252i-f101.defconfig`, `FW_JUMP`, `FW_TEXT_START=0x40f80000`, `FW_JUMP_ADDR=0x40000000`). `--arch rv32` selects 32-bit, and the output goes under `build/` in the repository:
 
@@ -103,7 +105,7 @@ The artifact is `opensbi/build/sun252i-f101/platform/generic/firmware/fw_jump.bi
 Do not run `make PLATFORM=generic ...` directly and skip the `PLATFORM_RISCV_XLEN` and other parameters that `build.sh` passes, or the toolchain default will produce a 64-bit `fw_jump.elf` even though it is named RV32.
 :::
 
-## Building the kernel
+### Building the kernel
 
 The kernel uses the RV32 defconfig, then merges `linux-nor.fragment` from the external tree. This fragment enables MTD, OverlayFS and JFFS2, which are needed for a SquashFS root filesystem with a JFFS2 overlay on top.
 
@@ -127,11 +129,11 @@ The artifacts are in `build/kernel-rv32/arch/riscv/boot/`:
 
 The RV32 kernel is determined by the 32-bit options in the kernel configuration; the toolchain does not need to change, and the `riscv64-unknown-linux-gnu-` prefix is still used.
 
-## Building the root filesystem
+### Building the root filesystem
 
 Buildroot is not used here; BusyBox is compiled directly, the necessary directories and files are added, and the result is packed into a SquashFS. BusyBox is statically linked, so no C library is needed in the root filesystem.
 
-### BusyBox
+#### BusyBox
 
 Four things are changed from the default config: static linking, enabling `flash_eraseall`, and the architecture-specific compile and link options. `pivot_root` is already enabled by default, and `/sbin/init` uses it to switch to the overlay root.
 
@@ -154,7 +156,7 @@ cd ..
 
 `file build/busybox-rv32/busybox` should report 32-bit, statically linked. The `CONFIG_PREFIX` of the final `install` is relative to the output directory, so it is written as `../rootfs-rv32` and installs into `build/rootfs-rv32/`.
 
-### Directories and configuration files
+#### Directories and configuration files
 
 The following fills in what is missing in `build/rootfs-rv32/`. `/sbin/init` and `S40network` come from the overlay directory of the external tree. After `install`, `/sbin/init` is a symbolic link to BusyBox, so it must be deleted before copying; otherwise the copy overwrites the BusyBox binary itself.
 
@@ -205,7 +207,7 @@ chmod 755 build/rootfs-rv32/usr/sbin/flash_erase build/rootfs-rv32/etc/init.d/rc
 
 The `root` password is empty, the same as the Buildroot version. The console is UART1 (`ttyS1`), and `getty` runs at 115200 baud.
 
-### Packaging SquashFS
+#### Packaging SquashFS
 
 xz compression is used. The device nodes `/dev/console` and `/dev/null` are written into the image directly with `-p`, so no root privileges are needed:
 
@@ -218,7 +220,9 @@ ls -l build/rootfs-rv32.squashfs
 
 The artifact is 1,089,536 bytes; the reserved area is `0x6d0000` to `0xf00000` (8,585,216 bytes).
 
-## Flash layout
+## Flash layout and sectional flashing
+
+### Flash layout
 
 The position of each component on the SPI NOR is fixed and the same as in the Buildroot image:
 
@@ -235,7 +239,7 @@ The position of each component on the SPI NOR is fixed and the same as in the Bu
 On every boot SyterKit reads fixed lengths: a 256 KiB devicetree, a 512 KiB `fw_jump`, and a 6 MiB kernel. Each component must fit inside its reserved area and cannot be moved to a different offset.
 :::
 
-## Flashing in sections
+### Flashing in sections
 
 First install xfel as described in [FEL download mode and tools](../../boot/fel.md), put the board into FEL, and back up the whole flash as described in [SPI NOR layout and backup](../../boot/flash-layout.md). Flashing in sections only changes the corresponding areas and leaves the overlay partition untouched:
 
@@ -262,7 +266,9 @@ Finally, reset:
 xfel reset
 ```
 
-## Packaging into a full image
+## Full image packaging and flashing
+
+### Packaging into a full image
 
 Flashing in sections is suitable for debugging. To get a single 16 MiB file that can be written in one go, first confirm that no component exceeds the reserved area above (use `ls -l` to check the sizes), then write each at its offset onto an all-`0xFF` base:
 
@@ -281,7 +287,7 @@ sha256sum build/yuzukineko-manual-rv32.img
 
 The file should be exactly 16,777,216 bytes, with everything after `0xf00000` set to `0xFF`, that is, an empty overlay partition.
 
-## Flashing the whole flash
+### Flashing the whole flash
 
 Writing the whole flash <strong>overwrites the entire flash</strong>, including the changes on the board in the overlay partition; back up first.
 

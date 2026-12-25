@@ -1,55 +1,46 @@
 ---
-title: "零基础入门"
+title: "入门总览"
 ---
 
-这一章带第一次接触 YuzukiNeko 的人把板子跑起来：认出板子，接好线，进入 FEL，备份 NOR，写入镜像，再回读校验。
+如果你刚拿到 YuzukiNeko，还没接过串口或烧过固件，按这一组六篇走一遍就行：认清手里的板子、接好线、进 FEL 下载模式、备份原 Flash、把第一个系统镜像写进去并校验通过。
 
-## 你需要准备
+## 开始前准备
 
-- 一块 YuzukiNeko 核心板，或已焊好核心板的 YuzukiCube-M 底板。
-- 一根 USB-C 数据线。纯充电线不行。
-- 一台 Windows、Linux 或 macOS 主机。
-- xfel 或 rfel，安装方法见 [安装 xfel](xfel.md)。
-- 可选：3.3 V USB 转 TTL 串口，用来看启动日志。
+- 一块 YuzukiNeko 核心板，或已经焊好核心板的 YuzukiCube-M 底板
+- 一根支持数据传输的 USB-C 线（纯充电线不行）
+- 一台 Windows、Linux 或 macOS 电脑
+- 下载工具 xfel（或 rfel），后面[安装 xfel 与进入 FEL](xfel.md)会一步步装好
+- 可选：一个 3.3 V USB 转 TTL 串口模块，用来看串口启动日志
 
-## 阅读顺序
+## 六步顺序
 
-1. [认识板子](hardware.md)：核心板、底板、接口和版本。
-2. [核心板接线](core-board.md)：USB-C 供电、microSD、串口和排针。
-3. [底板接线](base-board.md)：屏幕、音频、天线、按键和串口。没有底板可以跳过。
-4. [安装 xfel](xfel.md)：Windows/Linux 安装、驱动、FEL 和命令。
-5. [NOR 烧录](nor-flash.md)：备份、写入、回读、校验和恢复。
-
-## 整体流程
+1. [认识板子](hardware.md)：分清核心板和底板，找到板子版本号和主要接口。
+2. [核心板接线](core-board.md)：接 USB-C 供电/下载线、microSD 卡和串口线。
+3. [底板接线](base-board.md)：接屏幕排线、喇叭、天线、CAN 和串口；如果你只有核心板，这一篇跳过。
+4. [安装 xfel 与进入 FEL](xfel.md)：装好烧录工具和驱动，让电脑认出 F101。
+5. [首次烧录 NOR Flash](nor-flash.md)：完整走一遍备份、写入、回读校验、复位和恢复。
 
 ```mermaid
 flowchart LR
     A["认识板子"] --> B["接线"]
-    B --> C["安装 xfel"]
+    B --> C["装 xfel"]
     C --> D["进入 FEL"]
     D --> E["备份 NOR"]
-    E --> F["烧录镜像"]
+    E --> F["写入镜像"]
     F --> G["回读校验"]
-    G --> H["复位"]
+    G --> H["复位启动"]
 ```
 
-## 完成标志
+## 做到哪一步算走通
 
-- 主机能识别板子的 USB 设备，`xfel version` 能看到 F101。
-- 能按住 `FEL` 键上电，进入 FEL 模式。
-- 能备份整片 NOR Flash，得到 16,777,216 字节的文件。
-- 能写入 7,143,424 字节的 `yuzukineko-rustsbi-asterinas.img`。
-- 能回读 0x6d0000 字节，SHA-256 与官方值一致。
-- 需要时能用备份恢复原内容。
+- 按住 `FEL` 键插 USB 后，电脑能认出板子，`xfel version` 打印 F101。
+- 成功备份出整片 16 MiB 的 `neko-backup.bin`（16,777,216 字节）。
+- 写入 `yuzukineko-rustsbi-asterinas.img`（7,143,424 字节），回读 `0x6d0000` 字节后 SHA-256 与官方值一致。
+- 知道怎么用备份文件把 Flash 恢复回去。
 
-## 遇到问题时
+## 卡住去哪查
 
-- 主机找不到 USB 设备：先看[核心板接线](core-board.md)，再看[安装 xfel](xfel.md)。
-- 串口没有输出：检查[核心板接线](core-board.md)里的 TX/RX 和共地。
-- 屏幕不亮：看[底板接线](base-board.md)。
-- xfel 报错：看[安装 xfel](xfel.md)的常见错误。
-- 写入后无法启动：看 [NOR 烧录](nor-flash.md)和[常见问题](../faq.md)。
-
----
-
-下一页：[认识板子](hardware.md)
+- 电脑完全没反应或认不到 USB 设备：先查[核心板接线](core-board.md)，再查[安装 xfel 与进入 FEL](xfel.md)。
+- 串口没输出或乱码：核对[核心板接线](core-board.md)里的 TX/RX 交叉和共地。
+- 底板屏幕不亮：查[底板接线](base-board.md)。
+- 烧录报错或复位进不了系统：查[首次烧录 NOR Flash](nor-flash.md)和[常见问题](../faq.md)。

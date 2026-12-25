@@ -18,7 +18,9 @@ flowchart LR
     SQ --> IMG
 ```
 
-## What the root filesystem contains
+## System contents and configuration
+
+### What the root filesystem contains
 
 The shipped image is assembled from these pieces. Versions are the ones recorded in the tree at the time of writing.
 
@@ -45,7 +47,7 @@ There is no `opkg`, `apk`, `dpkg` or `rpm`. A command that is not in the image c
 
 The tree in this repository has 74 regular files and 302 symbolic links, and those two numbers are almost the whole story: one large BusyBox binary, the handful of MTD utilities, the C library, and links that give each applet its name.
 
-### What is not in the image
+#### What is not in the image
 
 | Absent | Consequence on the board |
 | --- | --- |
@@ -58,7 +60,7 @@ The tree in this repository has 74 regular files and 302 symbolic links, and tho
 
 The absence of `zlib` and `libdrm` is not an oversight: the board programs in this documentation are static binaries cross-compiled on the host and copied in, so they do not need target libraries.
 
-## The external tree
+### The external tree
 
 All board support lives in `buildroot-external-yuzukihd`, outside the upstream Buildroot checkout. `BR2_EXTERNAL` is the official Buildroot mechanism for this.
 
@@ -94,7 +96,7 @@ buildroot-external-yuzukihd/
 
 The `external.desc` file gives the tree its name, `YUZUKIHD`, which becomes the `BR2_EXTERNAL_YUZUKIHD_PATH` variable used by every defconfig.
 
-## The six defconfigs
+### The six defconfigs
 
 The tree has three families: RV32, RV32 with the Xuantie rootfs toolchain, and RV64I. Each family has a NOR build and a ramdisk build.
 
@@ -121,7 +123,7 @@ Notes on the choices:
 - All three NOR defconfigs select OpenSBI `fw_jump` from `YuzukiHD/opensbi` branch `sun252i-f101`, with `FW_JUMP_ADDR=0x40000000` and `FW_JUMP_FDT_ADDR=0x40f40000`.
 - The ramdisk defconfigs are for bring-up and debugging. They build BusyBox and a login prompt on `ttyS1`, but no kernel, bootloader, or storage image. Load `rootfs.cpio` as an initrd, or link it into a kernel as an initramfs.
 
-## Linux and BusyBox configuration fragments
+### Linux and BusyBox configuration fragments
 
 Buildroot applies kconfig fragments on top of the base configuration. The external tree has one fragment for each.
 
@@ -153,7 +155,7 @@ The fragment mechanism is the same for both packages: the defconfig names the fr
 
 Several of the kernel symbols in the fragment are also in the base defconfig. The duplicate is intentional: the RV64I defconfig is smaller, and the fragment makes the NOR requirements explicit for every arch.
 
-## What a NOR build produces
+### What a NOR build produces
 
 The post-image script writes a fixed layout. Every region except the last is followed by erased space, and the whole image starts as `0xFF`.
 
@@ -182,9 +184,11 @@ A successful RV32 build ends with a report like this (the sizes are from one rec
 == done: build/br-rv32/images/yuzukineko-nor.img (16384 KiB on disk) ==
 ```
 
-## Adding a package
+## Adding packages and rebuilding
 
-### Selecting an existing package
+### Adding a package
+
+#### Selecting an existing package
 
 Every Buildroot package has a `BR2_PACKAGE_<NAME>` symbol. The reliable way to find the right one is `menuconfig`, not guessing the spelling.
 
@@ -211,7 +215,7 @@ Then rebuild. Buildroot notices the changed configuration, builds only the new p
 A package that needs `CONFIG_NET` is useless even if it builds: the kernel has no network stack. The same applies to packages that expect a package manager, Python, Perl, or glibc-only features.
 :::
 
-### Writing a package in the external tree
+#### Writing a package in the external tree
 
 A custom package lives under `package/<name>/` with a `Config.in` and a `.mk`. The external `Config.in` must source the menu; `external.mk` already includes every `package/*/*.mk`.
 
@@ -256,7 +260,7 @@ source "$BR2_EXTERNAL_YUZUKIHD_PATH/package/hello-f101/Config.in"
 
 Enable `BR2_PACKAGE_HELLO_F101=y` and rebuild. The package installs into `output/target/usr/bin/hello`, so it ends up in the SquashFS and consumes part of the 8.2 MiB rootfs budget.
 
-## Inspecting the built root filesystem
+### Inspecting the built root filesystem
 
 Before flashing, check what actually landed in the image. The staging tree is a normal directory, and the SquashFS can be listed without mounting it:
 
@@ -279,7 +283,7 @@ The file has one `<package>,<path>` line per installed file. The matching `packa
 
 If a file is in `output/target` but not in the SquashFS listing, the image was not regenerated after the last install; run `make rootfs-squashfs`.
 
-## Rebuilding
+### Rebuilding
 
 All commands below run in the Buildroot source directory with the same `O=` and `BR2_EXTERNAL=` as the original build; those two arguments are omitted for brevity. For example, the first row is really `make O=../build/br-rv32 BR2_EXTERNAL=../buildroot-external-yuzukihd busybox-rebuild`.
 
@@ -300,7 +304,9 @@ All commands below run in the Buildroot source directory with the same `O=` and 
 
 The `*-menuconfig` targets edit the package's own `.config`. On this board the kernel uses an in-tree defconfig and BusyBox uses Buildroot's base config, so the matching `-update-config` target would write into the upstream Buildroot or kernel tree, not into the external tree. The durable place for a change is the fragment under `board/yuzukihd/yuzukineko/scripts/`; add the symbols there and rebuild.
 
-## Where the outputs land
+## Outputs, kernel modules, and limits
+
+### Where the outputs land
 
 | Path | Contents |
 | --- | --- |
@@ -311,7 +317,7 @@ The `*-menuconfig` targets edit the package's own `.config`. On this board the k
 
 `output/target` is the place to look when checking whether a package really installed a file. `THIS_IS_NOT_YOUR_ROOT_FILESYSTEM` at its top is a Buildroot marker, not a file for the board.
 
-## Kernel modules
+### Kernel modules
 
 The kernel is built with `CONFIG_MODULES=y`, but almost everything is built in. The only loadable module in the image is `rng-core.ko`:
 
@@ -328,7 +334,7 @@ lsmod
 
 Two limits matter. First, a module must match the running kernel's version and configuration; the vermagic here is `7.2.0 preempt riscv`. Second, the RV64I kernel in this tree is built without `CONFIG_MODULE_UNLOAD`, so `rmmod` cannot remove a module once loaded.
 
-## Size limits and the overlay
+### Size limits and the overlay
 
 The rootfs partition is the tightest constraint. A SquashFS is compressed once at build time and mounted read-only, so there is no way to free space on the board. If a package pushes the image past 8.2 MiB, the post-image script fails before writing anything usable. A rootfs one byte over the limit would print:
 

@@ -15,7 +15,9 @@ F101 的视频引擎（VE）是硬件视频解码器。在这颗芯片上它能�
 | Kconfig | `CONFIG_MEDIA_SUPPORT`、`CONFIG_VIDEO_DEV`、`CONFIG_VIDEO_SUNXI_CEDRUS`、`CONFIG_MEDIA_CONTROLLER`、`CONFIG_SUNXI_SRAM`、`CONFIG_VIDEOBUF2_DMA_CONTIG` |
 | 用户空间 | `/dev/video1`（V4L2 mem2mem 解码器）、`/dev/media0`（media request） |
 
-## 硬件
+## 硬件与配置
+
+### 硬件
 
 引擎分成顶部块、解码器段和转换块。顶部块选择解码器并管理 SRAM 端口。解码器段包含 JPEG/MPEG VLD 块、H.264 解码器和它们共用的存储。转换块把平铺的宏块图像变成捕获队列暴露的线性 NV12。
 
@@ -33,7 +35,7 @@ flowchart LR
     SRAM["VE SRAM 44 KiB<br/>参考列表、权重、缩放矩阵"] -.-> HBLK
 ```
 
-### 顶部块与解码器编号
+#### 顶部块与解码器编号
 
 寄存器窗口的顶部由所有解码器共用。`0x00` 的 `VE_MODE` 选择解码器、图像宽度标志和内存写模式。F101 变体带 `CEDRUS_CAPABILITY_MODE_INVERTED`：解码器字段的低三位被反相，所以驱动把值异或上 `VE_MODE_INVERT`。
 
@@ -47,7 +49,7 @@ F101 变体只使能 JPEG 和 H.264，所以只有前两行可达。JPEG 使用 
 
 `0x50` 的 `VE_BUF_CTRL` 选择 H.264 行缓冲放在哪里。F101 写 `0x0a`，即 `VE_BUF_CTRL_INTRAPRED_EXT_RAM | VE_BUF_CTRL_DBLK_EXT_RAM`：帧内预测和去块的行缓冲都在外部 RAM。地址写到 `VE_DBLK_DRAM_BUF_ADDR`（`0x54`）和 `VE_INTRAPRED_DRAM_BUF_ADDR`（`0x58`）。这个设置是 H.264 在这个引擎版本上能解码的前提。内部 SRAM 没有交给解码器。
 
-### SRAM 段
+#### SRAM 段
 
 VE SRAM 是系统控制器下的 `mmio-sram` 子节点，44 KiB，位于 `0x00020000`。申请这段会把系统控制寄存器 `0x03000004` 的 bit 24 写成 0。写 1 则把区域交给 CPU。启动引导程序也从 `0x00020000` 运行，所以这块区域要等 Linux 启动后才空出来给解码器用。H.264 解码器用它放参考图像列表、参考列表 0 和 1、8x8 和 4x4 缩放矩阵以及预测权重表。驱动通过 SRAM 端口写这些结构：
 
@@ -56,7 +58,7 @@ VE SRAM 是系统控制器下的 `mmio-sram` 子节点，44 KiB，位于 `0x0002
 
 偏移是固定的：预测权重在 `0x000`，帧缓冲列表在 `0x100`，参考列表 0 在 `0x190`，参考列表 1 在 `0x199`，8x8 缩放矩阵在 `0x200` 和 `0x210`，4x4 矩阵在 `0x220`。
 
-### JPEG 块
+#### JPEG 块
 
 JPEG 解码器是 baseline JPEG 熵解码器。软件解析标记段（DQT、DHT、SOF0、SOS），按引擎要求的格式构造 Huffman 表，并通过 `JPEG_HUFF_ADDR`/`JPEG_HUFF_DATA` 加载。然后引擎把扫描数据解码成平铺宏块，写到 `JPEG_RECON_Y` 和 `JPEG_RECON_C`。
 
@@ -78,7 +80,7 @@ JPEG 解码器是 baseline JPEG 熵解码器。软件解析标记段（DQT、DHT
 
 驱动只接受 4:2:0 图像，而且只在 32 对齐的源尺寸和捕获尺寸一致时接受。其它采样方式会被解析，但在 setup 阶段拒绝。Huffman 表可以省略，这时使用标准表。支持重启间隔。
 
-### H.264 块
+#### H.264 块
 
 H.264 解码器是无状态解码器：用户空间解析码流，把 SPS、PPS、slice 参数、解码参数、缩放矩阵和预测权重作为挂在 media request 上的 V4L2 控制项传进来。驱动把它们转换成引擎自己的寄存器：
 
@@ -95,7 +97,7 @@ H.264 解码器是无状态解码器：用户空间解析码流，把 SPS、PPS�
 
 输入格式是 `V4L2_PIX_FMT_H264_SLICE`，配合 `V4L2_STATELESS_H264_DECODE_MODE_SLICE_BASED` 和 `V4L2_STATELESS_H264_START_CODE_NONE`。`START_CODE_NONE` 表示缓冲区从 NAL 头开始，而不是从 `00 00 01` 起始码开始。测试程序自己剥掉起始码，每个 request 排一个 slice NAL。
 
-### 转换块
+#### 转换块
 
 JPEG 和 H.264 共用转换块。它读平铺图像，写两个线性平面：亮度写到目标地址，色度写到 `destination + width * height`。驱动通过一组固定寄存器来编程：
 
@@ -113,7 +115,7 @@ JPEG 和 H.264 共用转换块。它读平铺图像，写两个线性平面：�
 
 启动转换块之前，驱动把 `VE_MODE` 写成 2，即选择转换通路的 "top mode"，并复位顶部块。转换是同一个作业的第二阶段，不是独立的 V4L2 缓冲区。
 
-## 设备树
+### 设备树
 
 SoC 节点和它的 SRAM 段：
 
@@ -163,7 +165,7 @@ syscon: syscon@3000000 {
 
 绑定文件是 `Documentation/devicetree/bindings/media/allwinner,sun4i-a10-video-engine.yaml`，其中列出了 F101 兼容字符串和必需的 `allwinner,sram` 属性。
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_MEDIA_SUPPORT=y
@@ -181,9 +183,11 @@ CONFIG_VIDEOBUF2_DMA_CONTIG=y
 
 这些选项在 `arch/riscv/configs/sun252i_f101_yuzukineko_defconfig` 里设置。`CONFIG_VIDEO_SUNXI_CEDRUS` 是 tristate，会选中 `MEDIA_CONTROLLER`、`SUNXI_SRAM`、`VIDEOBUF2_DMA_CONTIG` 和 `V4L2_MEM2MEM_DEV`。驱动在 staging 里，所以还需要 `CONFIG_STAGING` 和 `CONFIG_STAGING_MEDIA`。
 
-## 驱动内部
+## 驱动实现与用户接口
 
-### 变体与探测
+### 驱动内部
+
+#### 变体与探测
 
 F101 变体声明三个能力，模块时钟 300 MHz：
 
@@ -200,7 +204,7 @@ static const struct cedrus_variant sun252i_f101_cedrus_variant = {
 
 视频设备用 `VFL_TYPE_VIDEO` 注册，media 设备用 `v4l2_m2m_register_media_controller()` 注册。media 设备是无状态 request 的前提：`MEDIA_IOC_REQUEST_ALLOC` 创建 request 文件描述符，控制项和缓冲区挂到它上面，`MEDIA_REQUEST_IOC_QUEUE` 原子地提交它们。
 
-### 队列与缓冲区
+#### 队列与缓冲区
 
 两个队列都是单平面，使用 `vb2_dma_contig_memops`。`queue_setup` 从当前格式取大小并接受一个平面。`buf_prepare` 检查大小，对捕获缓冲区把 payload 设成 `sizeimage`。
 
@@ -213,7 +217,7 @@ static const struct cedrus_variant sun252i_f101_cedrus_variant = {
 
 `cedrus_s_fmt_vid_out_p()` 对除 JPEG 以外的所有格式把 `vq->requires_requests` 设为 true，并安装对应的解码器操作。任一队列忙时，改变输出格式会被拒绝。
 
-### 捕获格式与对齐
+#### 捕获格式与对齐
 
 在 F101 上两个解码器都是 "converted"：`cedrus_cap_converted()` 对 JPEG 为真，对带 `CEDRUS_CAPABILITY_MODE_INVERTED` 的变体上的 H.264 也为真。对 converted 解码器，捕获队列上只有 `V4L2_PIX_FMT_NV12` 可用，`try_fmt` 强制宏块对齐：
 
@@ -233,7 +237,7 @@ static const struct cedrus_variant sun252i_f101_cedrus_variant = {
 
 拷贝图像的播放器必须用 compose 的宽高和捕获缓冲区的 stride，而不是捕获缓冲区的宽高。
 
-### JPEG 作业
+#### JPEG 作业
 
 JPEG 路径是有状态的，不需要 media request。一个作业分两个阶段，每个阶段以一次中断结束：
 
@@ -244,7 +248,7 @@ JPEG 路径是有状态的，不需要 media request。一个作业分两个阶�
 
 tile 缓冲区在 `cedrus_jpeg_start()` 里每个流式会话分配一次，亮度平面大小为 `width * height`，色度平面为 `2 * ALIGN((width + 1) / 2, 16) * ALIGN((height + 1) / 2, 32)`。输出缓冲区就是 V4L2捕获缓冲区。
 
-### H.264 作业
+#### H.264 作业
 
 H.264 路径是无状态的。`cedrus_device_run()` 把 request 控制项复制进每上下文的控制项处理器，然后 `cedrus_h264_setup()` 编程引擎：
 
@@ -264,7 +268,7 @@ H.264 路径是无状态的。`cedrus_device_run()` 把 request 控制项复制�
 
 picture info 缓冲区从 `18 * 0x1000` 字节起，按 `source_height * 2 * 64` 增长，且不小于 130 KiB。neighbour info 缓冲区是 32 KiB。
 
-### 中断与看门狗
+#### 中断与看门狗
 
 唯一的中断线由解码器和转换块共用。`cedrus_irq()` 取消看门狗，向当前解码器查询状态，处理三种情况：
 
@@ -274,13 +278,13 @@ picture info 缓冲区从 `18 * 0x1000` 字节起，按 `source_height * 2 * 64`
 
 看门狗在 2 秒后触发，打印 `frame processing timed out!`，复位引擎并把作业当成错误完成。JPEG 路径的两个阶段也用同一个看门狗。
 
-### Cache 与 PBMT
+#### Cache 与 PBMT
 
 C906/C907 核运行 Sv32，没有 PBMT，所以 DMA 缓冲区不会自动变成非缓存。解码器在硬件里写捕获缓冲区。测试用的是 DMA 分配器的 MMAP 缓冲区，在这个队列上不会被标记为非一致性。dma-buf 导入会被标记为非一致性，`vb2_dma_contig` 的 prepare 和 finish memop 会在作业前后同步它。H.264 行缓冲和 tile 缓冲用 `dma_alloc_attrs()` 分配，并有意建立内核映射好让内核清零，因为解码器要求行缓冲从零开始。
 
-## 用户空间
+### 用户空间
 
-### 设备
+#### 设备
 
 `/dev/video1` 是解码器。G2D 在 `/dev/video0`，两个视频节点按探测顺序分配。用下面的命令确认：
 
@@ -290,7 +294,7 @@ cat /sys/class/video4linux/video*/name
 
 解码器报告的 driver 是 `cedrus`，card 是 `cedrus`。`/dev/media0` 是同一设备的 media controller。它只用于 request 的分配和排队。
 
-### 无状态控制项
+#### 无状态控制项
 
 H.264 控制项是标准的 V4L2 无状态 H.264 集合：
 
@@ -307,7 +311,7 @@ H.264 控制项是标准的 V4L2 无状态 H.264 集合：
 
 `cedrus_try_ctrl()` 拒绝不是 4:2:0、亮度与色度位深不一致、或位深不是 8 的 SPS。profile 控制项接受 Baseline、Main 和 High。Extended 被屏蔽。
 
-### 示例：解码 JPEG
+#### 示例：解码 JPEG
 
 下面的程序把一张 baseline JPEG 解码成线性 NV12。它走有状态路径：不需要 media request，一个输出缓冲区和一个捕获缓冲区。输出格式必须带图像的真实宽高，因为捕获格式由它推导。示例假设 1920x1080 的 JPEG，换图时改这两个数。
 
@@ -444,7 +448,7 @@ int main(int argc, char **argv)
 
 程序打印驱动选择的、对齐后的捕获格式。源宽高本来就是 32 的倍数时，打印的就是源尺寸，stride 等于宽度。否则两者都向上取整。
 
-### 示例：用 request 解码 H.264
+#### 示例：用 request 解码 H.264
 
 测试程序 `fel-stage/src/h264t.c` 是完整的无状态客户端。关键顺序是：
 
@@ -458,7 +462,7 @@ int main(int argc, char **argv)
 
 控制项集合挂在 request 上，而不是上下文上，所以两个 request 可以同时在途，一个的参数不会覆盖另一个。驱动的 request 校验器每次 request 只接受一个缓冲区，所以测试每个 request 发一个 slice。
 
-### 完整示例：CRC 测试
+#### 完整示例：CRC 测试
 
 在主机上编译程序：
 
@@ -498,7 +502,7 @@ H264 PASS
 
 `H264 PASS` 表示每一帧的亮度 CRC 都和主机上由 ffmpeg 生成的值一致。已验证的集合是 Baseline、Main CABAC 和 High 8x8dct，使用 I 帧和 P 帧。B 帧、每图像多 slice、MBAFF 和加权预测还没有测过。
 
-### 播放管线
+#### 播放管线
 
 `fel-stage/src/hplay.c` 把解码器接到显示上：
 
@@ -516,7 +520,9 @@ PLAY DONE
 
 `vplay.c` 对 MJPEG 走同样的模式。
 
-## 限制
+## 限制、排错与参考
+
+### 限制
 
 | 限制 | 说明 |
 | --- | --- |
@@ -531,7 +537,7 @@ PLAY DONE
 | 时钟 | 300 MHz；512 MHz 会让引擎挂死 |
 | 尺寸 | 驱动最大 4096 x 2304，最小 16 x 16 |
 
-## 故障排查
+### 故障排查
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
@@ -543,7 +549,7 @@ PLAY DONE
 | Request 超时 | 挂了不止一个缓冲区，或 request 没有排队 | 只排一个缓冲区，并调用 `MEDIA_REQUEST_IOC_QUEUE` |
 |捕获缓冲区有彩色噪声 | 解码器和消费者之间的 cache 没有同步 | 用 `vb2_dma_contig` 会同步的 MMAP 路径，或用带 begin/end CPU access 的 dma-buf 消费者 |
 
-## 另见
+### 另见
 
 - [Linux 开发](../index.md)
 - [显示 - DE、TCON、DSI 与面板](display.md)

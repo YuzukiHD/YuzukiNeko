@@ -16,7 +16,9 @@ BROM → SyterKit → RustSBI → Asterinas → BusyBox shell
 SyterKit 的 PSRAM 初始化仍链接其仓库附带的预编译 `libpsram.a`，默认还使用仓库附带的 `dt2c` 主机工具。这里重建启动加载器、SBI 固件、内核和用户态，不表示这些外部依赖也全部从源码重建。
 :::
 
-## 1. 准备 Linux 构建主机
+## 从源码构建与刷写步骤
+
+### 1. 准备 Linux 构建主机
 
 使用 **x86_64 Linux** 主机，以下依赖命令以 Ubuntu 24.04 为例。普通用户执行构建，只有安装系统软件包时使用 `sudo`。刷机可以在另一台 Windows、Linux 或 macOS 主机上进行。
 
@@ -38,7 +40,7 @@ mkdir -p "$NEKO_WORK/toolchain" "$NEKO_WORK/build" "$NEKO_WORK/tools"
 export PATH="$NEKO_WORK/tools/bin:$PATH"
 ```
 
-### 工具链与版本
+#### 工具链与版本
 
 | 组件 | 本教程使用的版本或配置 |
 | --- | --- |
@@ -53,7 +55,7 @@ export PATH="$NEKO_WORK/tools/bin:$PATH"
 
 RustSBI 使用 ILP32 软浮点 ABI，BusyBox 使用 RV32GC / ILP32D。它们分别用于固件和用户态，不能混用构建配置。Buildroot 会获取用户态所需的工具链，不需要用 Xuantie 的 Linux/glibc 工具链代替。
 
-### 安装 Rust
+#### 安装 Rust
 
 尚未安装 rustup 时，先按 [Rust 官方安装说明](https://www.rust-lang.org/tools/install)安装，并确保 `rustup`、`cargo` 在 `PATH` 中。安装两套固定工具链，以及 SyterKit 使用的 RV32 标准库：
 
@@ -72,7 +74,7 @@ cargo +nightly-2026-05-11 install cargo-binutils --version 0.4.0 \
     --locked --root "$NEKO_WORK/tools"
 ```
 
-### 安装 Xuantie ELF/Newlib 工具链
+#### 安装 Xuantie ELF/Newlib 工具链
 
 SyterKit 使用 C907 专用编译选项，需要以下 x86_64 工具链。下载地址与校验值来自 [YuzukiHD Buildroot 外部树](https://github.com/YuzukiHD/buildroot-external-yuzukihd/tree/main/package/xuantie-riscv-toolchain)：
 
@@ -86,7 +88,7 @@ export XUANTIE_ROOT="$NEKO_WORK/toolchain/Xuantie-900-gcc-elf-newlib-x86_64-V3.2
 cd "$NEKO_WORK"
 ```
 
-## 2. 获取源码
+### 2. 获取源码
 
 Asterinas 直接从 `rustsbi/asterinas` 的 `feat/neko-rv32` 分支获取，RV32 适配和 Neko 构建脚本均在源码中。本仓库的 [`02_Firmware/RustSBI-Asterinas/sources/`](https://github.com/YuzukiHD/YuzukiNeko/tree/main/02_Firmware/RustSBI-Asterinas/sources) 仅提供 SyterKit 交接补丁，以及 RustSBI 的去色补丁、target 和配置。
 
@@ -121,7 +123,7 @@ git -C asterinas checkout --detach a38ffafb1b138bdd6b3095665acc0465e2f750da
 
 此时 `asterinas/tools/yuzuki-neko/` 应包含 `build.sh`、`build-initramfs.sh`、`build-nor.py`、`check_image.py` 和 `buildroot/`。若没有这些文件，先确认克隆的是 `rustsbi/asterinas` 的 `feat/neko-rv32` 分支。
 
-## 3. 构建 SyterKit
+### 3. 构建 SyterKit
 
 SyterKit 初始化 PSRAM，再按固定 NOR 布局加载后续组件。交接补丁保留 Asterinas 所需的缓存状态。不要用 Linux 教程的加载器替换它。
 
@@ -145,7 +147,7 @@ build/syterkit/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin
 
 使用带 `_spi.bin` 后缀的镜像，它包含 BROM 所需的 eGON 启动头。对应的 `spinor-boot_bin.elf` 留作调试和检查，不直接写入 Flash。
 
-## 4. 构建 RustSBI
+### 4. 构建 RustSBI
 
 使用配套 JSON target 构建 RV32 标量固件。配置固定入口地址 `0x40f80000`、跳转地址 `0x40000000` 和 WARN 日志等级。设备树由加载器通过 `a1` 传递。
 
@@ -167,7 +169,7 @@ rustsbi/target/riscv32-neko-scalar-none-elf/release/rustsbi-prototyper-jump.elf
 
 `.bin` 用于打包。`.elf` 用于确认入口和内存占用。运行时的 BSS、栈和堆也必须位于 `0x40f80000..0x41000000` 的保留区域内，不能只检查 `.bin` 是否小于 512 KiB。
 
-## 5. 构建 BusyBox 与 initramfs
+### 5. 构建 BusyBox 与 initramfs
 
 使用 Asterinas 源码中的 Buildroot 外部树。脚本自动下载并校验 Buildroot `2025.02.6`，获取 Bootlin RV32 ILP32D/musl 工具链和 BusyBox `1.37.0`，构建静态 BusyBox、三个 C 示例并安装其余 shell 示例。
 
@@ -180,7 +182,7 @@ JOBS="$(nproc)" bash tools/yuzuki-neko/build-initramfs.sh
 
 根文件系统由配套 overlay 配置启动流程和 `ttyS0` 控制台，包含 `/root/run-demos.sh`。不要直接替换成 Linux 教程的 SquashFS 或 `ttyS1` 启动脚本。
 
-## 6. 构建 Asterinas 内核与设备树
+### 6. 构建 Asterinas 内核与设备树
 
 首先从刚克隆的 Asterinas 工作区构建 OSDK。`OSDK_LOCAL_DEV=1` 会将当前工作区路径用于内核开发，因此需要使用这个工作区安装的工具：
 
@@ -209,7 +211,7 @@ asterinas/target/yuzuki-neko-rv32/yuzuki-neko.dtb
 本 NOR 布局的 initramfs 载入地址必须是 `0x40500000`。移植源码中的部分 RAM 启动示例使用 `0x40d00000`，不能将那个地址直接用于本教程。内核仍从 `0x40000000` 启动。
 :::
 
-## 7. 合成 NOR 镜像
+### 7. 合成 NOR 镜像
 
 使用 Asterinas 源码中的打包脚本，从内核 ELF 生成包含段间空隙和 BSS 零填充的 `Image`，更新设备树中的 initramfs 地址和长度，并按下表组合镜像。输出目录与输入目录分开：
 
@@ -241,7 +243,7 @@ SyterKit 固定将 NOR `0x0d0000` 起的 6 MiB 加载到 RAM `0x40000000`，其�
 
 重新编译的哈希可能与预编译包不同。保存本次构建的 `manifest.json` 和 SHA-256，烧录后以本次产物作为回读校验的基准。
 
-## 8. 刷写与验证
+### 8. 刷写与验证
 
 先按[接线与串口说明](rustsbi-asterinas.md#连接串口)打开 UART1 控制台，再按 [FEL 下载模式与工具](../../boot/fel.md)进入 FEL，并[备份原 Flash](../../boot/flash-layout.md#备份整片-flash)。以下命令在连接开发板的刷机主机上执行，目录应包含本次构建的 `images/`：
 
@@ -267,7 +269,9 @@ xfel reset
 
 成功完成时应看到 `All 9 Asterinas examples completed.`。启动日志、九个示例和串口输入延时的说明也见[预编译镜像教程](rustsbi-asterinas.md)。
 
-## 修改代码后的重建
+## 增量重建、排错与版本范围
+
+### 修改代码后的重建
 
 - 修改 RustSBI：重跑第 4 步，再重新打包镜像；如果单独替换，仍需检查运行时内存占用。
 - 修改内核：重跑第 6、7 步，打包时使用新的 ELF 和设备树。
@@ -293,7 +297,7 @@ make -C target/neko-buildroot/buildroot-2025.02.6 \
     BR2_EXTERNAL="$NEKO_WORK/asterinas/tools/yuzuki-neko/buildroot" clean
 ```
 
-## 常见问题
+### 常见问题
 
 | 现象 | 检查与处理 |
 | --- | --- |
@@ -305,7 +309,7 @@ make -C target/neko-buildroot/buildroot-2025.02.6 \
 | Buildroot 下载失败 | 检查网络、下载地址和脚本输出；不要跳过校验或直接替换为其他 ABI 的工具链 |
 | 打包提示镜像或内存区域越界 | 根据实际 ELF、根文件系统大小检查布局，不能只扩大 Flash 槽位而忽略 RAM 中的重叠 |
 
-## 版本与验证范围
+### 版本与验证范围
 
 Neko RV32 源码分支及配套固件配置对应 2026-09-12 的固件构建资料。该预编译包已有 Flash 回读、BusyBox 启动和九个实板示例的验证记录。自行重建或修改后的产物需要按第 8 步重新验证，不能直接沿用原镜像的校验值和通过结论。
 

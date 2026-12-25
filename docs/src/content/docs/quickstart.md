@@ -3,78 +3,70 @@ title: "Quickstart"
 ---
 
 :::tip
-New to development boards? Start with the [beginner's guide](beginner/index.md) to meet the board and wire it up first.
+New to development boards, serial adapters, or FEL flashing? Start with the [Beginner's guide](beginner/index.md) for a step-by-step walkthrough from wiring to your first flash.
 :::
 
-This page gets your board running by the shortest path. Pick either of the two routes; <strong>both require you to be able to get the board into FEL download mode</strong>.
+The shortest path for experienced embedded developers: check your board revision, enter FEL, and pick a stack to boot.
 
 ## What you need
 
-- A YuzukiNeko and a <strong>USB data cable</strong> (not a charge-only cable). The board has only one USB-C port, which both supplies power and serves as the FEL download port and the USB device/host port.
-- A <strong>USB-to-serial adapter</strong> (3.3 V logic) to view the console output. The serial port defaults to 115200 8N1 with no flow control.
-- A Windows / Linux / macOS host machine.
-- The <strong>xfel</strong> or <strong>rfel</strong> download tool, see [FEL download mode and tools](boot/fel.md).
+- A YuzukiNeko board and a **USB-C data cable** (charge-only cables cannot enumerate FEL; the single USB-C port handles power, FEL download, and USB data).
+- A **3.3 V USB-to-UART adapter** (115200 8N1, no flow control, wired to UART1 `PB0` TX / `PB1` RX and `GND`). All header GPIOs are 3.3 V logic—do not connect 5 V signals.
+- **xfel** (v1.4.0 or newer) or **rfel** installed on your host. Setup and drivers are in [FEL download mode and tools](boot/fel.md).
 
-:::tip
-All external interfaces are designed for <strong>3.3 V logic</strong>; the `5V` pin is power only, so do not connect a 5 V signal to a GPIO.
-:::
+## Check your board revision first
 
-## Identify your board revision
+Look for `V1.3`, `V1.4`, `V1.5`, or `V1.6` on the PCB silkscreen before wiring anything:
 
-The silkscreen and the PCB carry the revision number. Pin labels and some components differ between revisions, so take a look before you start:
+- **V1.3**: Silkscreen labels from `PD10` upward are off by −2 compared to the real SoC GPIOs. Use the [errata conversion table](hardware/errata.md#v13-pd-silkscreen-numbering-error) when configuring pinmux.
+- **V1.4 and earlier**: microSD card-detect pull-down `R11` is 10 kΩ and can miss card insertion (swap to 1 kΩ or lower `PF6` drive strength in software).
+- **V1.5 / V1.6**: Adds a dedicated PSRAM LDO for 32 MiB PSRAM (F101S4); V1.6 increases VCC-PSRAM decoupling capacitors for stable 252 MHz operation.
 
-| Revision | Points to note |
-| --- | --- |
-| V1.3 | PD pin silkscreen is wrong (from `PD10` onwards each label is 2 lower than the real GPIO), so <strong>convert using the [errata table](hardware/errata.md)</strong>; the microSD detect pull-down is too large |
-| V1.4 | Silkscreen corrected; the microSD detect pull-down `R11` is still 10 kΩ, change it to 1 kΩ |
-| V1.6 | VCC-PSRAM C7 increased from 2.2 µF to 10 µF (C8/C9/C10/C13 to 4.7 µF) for stable 252 MHz 32 MiB PSRAM |
-| V1.5 | Added a dedicated PSRAM LDO, enabling 32 MiB PSRAM; `R11` is already 1 kΩ |
+Full details are in [Errata and revision differences](hardware/errata.md).
 
-See [Errata and revision differences](hardware/errata.md) for details.
+## Enter FEL and back up flash
 
-## Route A: flash RustSBI + Asterinas and boot into a BusyBox shell
+Before writing anything to NOR flash (prebuilt systems or Arduino), run these three steps:
 
-This suits you if you want to see an interactive system straight away. The image is already in the repository under `02_Firmware/RustSBI-Asterinas/`.
-
-1. Hold the <strong>FEL</strong> button, connect the USB cable, then release the button.
-2. Check the FEL connection:
+1. Hold **FEL**, plug in the USB-C cable, and release the button.
+2. Verify that the F101 (`0x00193700`) and its 16 MiB flash show up:
    ```sh
    xfel version
    xfel spinor
    ```
-   It should identify the F101 (chip ID `0x00193700`) and 16 MiB of Flash.
-3. (Strongly recommended) back up the existing Flash first:
+3. Back up the entire 16 MiB flash and keep the file safe:
    ```sh
    xfel spinor read 0x0 0x1000000 neko-backup.bin
    ```
-4. Write, then read back to verify:
-   ```sh
-   xfel spinor write 0x0 yuzukineko-rustsbi-asterinas.img
-   xfel spinor read 0x0 0x6d0000 readback.img
-   sha256sum yuzukineko-rustsbi-asterinas.img readback.img
-   ```
-   The image is 7,143,424 bytes, which is exactly `0x6d0000`, so the read-back range is the same length as the image; the two digests should match, and should also match the record in `SHA256SUMS`. See the [firmware page](dev/asterinas/rustsbi-asterinas.md) for details.
-5. Release the FEL button and reset:
-   ```sh
-   xfel reset
-   ```
-6. Open a serial terminal at 115200 8N1 and you will be in a BusyBox shell.
 
-For the full instructions, including how to replace each component individually, see [RustSBI + Asterinas](dev/asterinas/rustsbi-asterinas.md).
-
-:::tip
-If you want your changes to persist (a writable root filesystem that survives a reboot), or you need an RV64I build, use the Linux image from the [prebuilt images](dev/linux/linux-prebuilt.md) instead. The procedure is the same, but that image covers the whole 16 MiB, so writing it also overwrites the data persisted on the board.
+:::caution
+Once a valid bootloader is in NOR flash, the board boots straight into it and stops entering FEL automatically. Hold **FEL** while powering on whenever you need download mode again.
 :::
 
-## Route B: develop with Zephyr
+## Pick a route
 
-This suits users who need a full RTOS, drivers and multimedia features. Zephyr's `yuzukineko` board support lives in the F101 workspace, see [Zephyr](dev/zephyr/index.md).
+### Route 1: Flash a prebuilt system image
 
-Zephyr 4.2.2 and 4.5.0 remain available together; choose matched branches using the [version guide](dev/zephyr/zephyr-4-5.md). Develop through RAM downloads or the XIP loader flow preserving an empty boot area; standalone images and UF2 installation change automatic FEL entry. Application entry points include [NekoBox](dev/zephyr/apps/nekobox.md), [Miracast](dev/zephyr/apps/miracast.md) and [DLNA](dev/zephyr/components/dlna.md).
+If you just want a working shell without setting up a toolchain, `02_Firmware/` includes two ready-made images (both built for F101S3 16 MiB):
+
+- **Linux + Buildroot (RV32 / RV64I)**: Includes a writable JFFS2 overlay so changes survive reboot; writes the entire 16 MiB flash. See [Prebuilt Linux images](dev/linux/linux-prebuilt.md).
+- **RustSBI + Asterinas (RV32)**: Rust kernel + BusyBox initramfs; writes only the first 7 MiB (`0x000000`–`0x6d0000`). See [Run prebuilt image](dev/asterinas/rustsbi-asterinas.md).
+
+### Route 2: Write sketches in Arduino IDE
+
+Install via Boards Manager to drive GPIO, display, audio, USB, and video decoding with `setup()` / `loop()`, without building an RTOS from source. Follow [Install and upload sketches](dev/arduino/install.md).
+
+### Route 3: Develop on Zephyr, RT-Thread, or ESP-IDF
+
+For fast edit-compile-test loops, load images into RAM over FEL with a PSRAM helper so NOR flash stays untouched:
+
+- Broadest drivers, NekoBox, screen mirroring, emulators, and RVV → [Zephyr](dev/zephyr/index.md) (4.2.2 and 4.5.0 run in parallel; see [version notes](dev/zephyr/zephyr-4-5.md))
+- Familiar with RT-Thread or ESP-IDF → [RT-Thread](dev/rt-thread/index.md) · [ESP-IDF](dev/esp-idf/index.md)
+- Compare all seven stacks first → [Choosing a system](dev/index.md)
 
 ## Next steps
 
-- Want to attach peripherals → [Pinout](hardware/pinout.md)
-- Want the schematic or an enclosure → [Hardware downloads](hardware/download.md), [3D-printed enclosures](shell.md)
-- Want drag-and-drop `.uf2` flashing → [UF2 drag-and-drop flashing](dev/zephyr/zephyr-uf2.md)
-- Hitting problems → [FAQ](faq.md)
+- Pin reference: [Pinout](hardware/pinout.md), [Pin multiplexing (MUX)](hardware/mux.md), [Common peripheral groups](hardware/groups.md)
+- Schematics, Gerbers, and enclosures: [Hardware downloads](hardware/download.md), [3D-printed enclosures](hardware/shell.md)
+- RAM boot and multi-OS bootloaders: [PSRAM initialization and RAM boot](boot/psram-init.md), [Bootloader configuration and systems](boot/bootloader.md)
+- Something broke: [FAQ](faq.md)

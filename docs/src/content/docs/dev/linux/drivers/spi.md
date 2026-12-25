@@ -19,7 +19,9 @@ This chapter covers the register set and the transfer path, the devicetree for b
 | Kconfig | `CONFIG_SPI`, `CONFIG_SPI_SUN6I`, `CONFIG_DMADEVICES`, `CONFIG_DMA_SUN6I` |
 | Userspace | None directly; the flash appears as `/dev/mtd*` |
 
-## How the controller works
+## Hardware and configuration
+
+### How the controller works
 
 The controller is a byte-oriented engine with separate transmit and receive FIFOs. A transfer is set up by writing the transfer control register, the FIFO trigger levels and the counts, pushing the first bytes into the transmit FIFO, and setting the exchange bit. The controller then shifts bits out on SCK according to the clock phase and polarity, and fills the receive FIFO with whatever came back. Completion raises the transfer-complete interrupt; the FIFO interrupts keep the pipeline fed and drained.
 
@@ -54,7 +56,7 @@ The names are the driver's own. The board asks for 100 MHz, so if the CCU can pr
 
 The chip select is driven by the controller. `num_chipselect` is 4 and `use_gpio_descriptors` makes the core look for `cs-gpios` first; the board declares none, so the native CS output is used. `sun6i_spi_set_cs()` only selects the chip-select number and raises or lowers `CS_LEVEL`; it does not toggle a GPIO. `XCH` is set once per transfer, so CS stays asserted for the whole message, address and dummy phases included.
 
-### FIFO and interrupt behaviour
+#### FIFO and interrupt behaviour
 
 The FIFO depth is 64 bytes for the F101 variant (`SUN8I_FIFO_DEPTH`, the same value as the H3 and R329). The trigger level depends on the path:
 
@@ -63,7 +65,7 @@ The FIFO depth is 64 bytes for the F101 variant (`SUN8I_FIFO_DEPTH`, the same va
 
 The interrupt handler is `sun6i_spi_handler()`. On transfer complete it clears the bit and completes `sspi->done`. On receive-ready it drains the whole receive FIFO with `sun6i_spi_drain_fifo()` and clears the bit afterwards, so a byte arriving between the drain and the clear does not get lost. On transmit-empty it refills from the buffer with `sun6i_spi_fill_fifo()` and disables the interrupt once nothing is left. The order — service first, clear after — is deliberate and is repeated in the comments.
 
-### Clocking
+#### Clocking
 
 The module clock `mod` is produced by the CCU at `0x0940` for SPI0 and `0x0944` for SPI1. It is a mux over `dcxo24M`, `pll-peri-1x`, `pll-peri-2x` and two audio PLL dividers, followed by an `M` divider (1 to 16) and a `P` divider (1, 2, 4, 8), with a gate in bit 31. The driver does not touch the divider register at all: `has_clk_ctl = false` means it calls `clk_set_rate(sspi->mclk, tfr->speed_hz)` and then reads back `clk_get_rate()` into `tfr->effective_speed_hz`. The clock framework picks the parent and dividers, and the sample mode is chosen from the rate that came back, not from the rate that was asked for.
 
@@ -75,7 +77,7 @@ Because the rate is set per transfer, two devices on the same controller with di
 
 A single transfer is limited to `SUN6I_MAX_XFER_SIZE - 1`, that is 16 MiB minus one byte.
 
-## The DMA engine
+### The DMA engine
 
 The `sun6i-dma` block at `0x03002000` is a descriptor-based engine with 12 channel registers and 64 request lines, of which the devicetree exposes eight channels:
 
@@ -104,7 +106,7 @@ The F101 configuration differs from the H3 in two ways, both in `sun6i_enable_cl
 
 The capabilities the driver registers are memory-to-memory copy, slave SG and cyclic transfers; `copy_align` is 4 bytes, the maximum segment is 32 MiB minus one, and the supported address widths are 1, 2, 4 and 8 bytes with burst lengths of 1, 4, 8 and 16.
 
-### How SPI uses it
+#### How SPI uses it
 
 `spi-sun6i.c` requests the `"rx"` and `"tx"` channels by name in probe. Both DT entries point at request 22 for SPI0, and 23 for SPI1: one request line per controller, used for either direction. `sun6i_spi_can_dma()` hands a transfer to the engine only when `xfer->len > fifo_depth`, so anything up to 64 bytes stays in PIO mode.
 
@@ -112,11 +114,11 @@ The capabilities the driver registers are memory-to-memory copy, slave SG and cy
 
 If either descriptor cannot be prepared, the driver terminates the receive channel if it had already been submitted, returns an error, and `transfer_one()` logs "prepare DMA failed". If the wait times out it logs the transfer size, rate and elapsed milliseconds, terminates both channels and returns `-ETIMEDOUT`.
 
-### Cache coherency
+#### Cache coherency
 
 The SoC bus is declared `dma-noncoherent`, so the buffer mappings matter. The SPI core maps the transfer buffers with `dma_map_sg()` before the driver is called, and unmaps them afterwards; the mapping calls are what perform the cache maintenance on this part. The DMA engine's descriptor list lives in memory from a DMA pool, and the SPI controller's own register accesses are posted writes; the driver does not need a flush between writing FIFO data and setting `XCH`. When changing the DMA setup, keep the descriptor submission before `dma_async_issue_pending()`, which is what the existing code does.
 
-## Devicetree
+### Devicetree
 
 The two controllers are the same template:
 
@@ -188,7 +190,7 @@ The flash node is `jedec,spi-nor`, and the six partitions are included from `sun
 
 The bindings are `Documentation/devicetree/bindings/spi/allwinner,sun6i-a31-spi.yaml` for the controller and `Documentation/devicetree/bindings/mtd/jedec,spi-nor.yaml` for the flash. The controller binding requires `reg`, `interrupts`, `clocks` and `clock-names`, and the F101 compatible is listed together with `allwinner,sun50i-r329-spi` as its fallback.
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_SPI=y
@@ -201,9 +203,11 @@ CONFIG_DMA_SUN6I=y
 
 `CONFIG_SPI_SPIDEV` is *not* enabled, so there is no `/dev/spidev*` even if a node had a spidev-compatible string.
 
-## Driver internals
+## Driver internals, interface, and examples
 
-### Probe path
+### Driver internals
+
+#### Probe path
 
 `sun6i_spi_probe()`:
 
@@ -217,23 +221,23 @@ CONFIG_DMA_SUN6I=y
 
 The `use_gpio_descriptors` flag means the core looks for `cs-gpios`; the board declares none, so the controller's native chip-select output is used and `sun6i_spi_set_cs()` drives `CS_LEVEL` in the transfer control register.
 
-### Transfer path
+#### Transfer path
 
 `sun6i_spi_transfer_one()` is the whole data path. It clears pending interrupts, resets both FIFOs, programs the trigger levels, sets the mode bits, programs the counts, fills the FIFO or prepares DMA, enables the interrupts, and starts with `XCH`. It then waits on `sspi->done` for a timeout computed by `spi_controller_xfer_timeout()`. On completion it drains the FIFO (PIO) or waits for the receive DMA callback (DMA), disables the interrupts, and returns.
 
 The clock is set inside the same function: either `clk_set_rate()` plus the sample-mode bits, or the CDR1/CDR2 divider when `has_clk_ctl` is true. The F101 uses the first branch.
 
-### Error paths
+#### Error paths
 
 A transfer longer than 16 MiB minus one is rejected with `-EINVAL` before anything is programmed. A DMA preparation failure logs a warning and returns the error; the caller sees a failed SPI message. A timeout logs the size, rate and duration, terminates any DMA channels and returns `-ETIMEDOUT`; the SPI core then fails the message. `sun6i_spi_runtime_suspend()` asserts the reset and disables both clocks, and resume reverses the order, so a device that fails to resume fails the next transfer rather than touching an unclocked block.
 
 The driver does not perform a controller reset on a failed transfer. The next `transfer_one()` starts by writing both FIFO resets, so a retried message begins from a clean FIFO; if the failure was a bus problem rather than a FIFO problem, the retry will fail the same way.
 
-### Runtime power management
+#### Runtime power management
 
 The controller is autosuspended after two seconds of idleness. The first transfer after a suspend goes through `sun6i_spi_runtime_resume()`, which re-enables both clocks, deasserts the reset and writes `GBL_CTL` with master mode and transmit pause set. The FIFO and transfer registers are programmed afresh for every transfer, so nothing else needs restoring.
 
-## Userspace interface
+### Userspace interface
 
 There is no character device for the bus itself. The flash is an MTD device and the useful interfaces are:
 
@@ -247,9 +251,9 @@ There is no character device for the bus itself. The flash is an MTD device and 
 
 `spi0` is the bus number because the SoC devicetree has `spi0 = &spi0;` in the aliases. The device name is the controller name plus the chip select, hence `spi0.0`. The same alias is why the MTD master is named `spi0.0`.
 
-## Worked examples
+### Worked examples
 
-### Example 1: the partition table at boot
+#### Example 1: the partition table at boot
 
 ```sh
 dmesg | grep -A7 'MTD partitions'
@@ -277,7 +281,7 @@ mtd5: 00100000 00001000 "overlay"
 
 The first block comes from `add_mtd_partitions()` in `drivers/mtd/mtdpart.c`, which prints each partition's offset and label as it registers it. The second is `/proc/mtd`, formatted by `mtd_proc_show()` as label, size and erase size. The erase size is 4 KiB because `CONFIG_MTD_SPI_NOR_USE_4K_SECTORS` defaults to yes and the P25Q128H supports the 4 KiB sector erase.
 
-### Example 2: inspect and read a partition
+#### Example 2: inspect and read a partition
 
 ```sh
 mtd_debug info /dev/mtd5
@@ -305,7 +309,7 @@ Copied 4096 bytes from address 0x00000000 in flash to /tmp/head.bin
 
 `mtd_debug` prints sizes with its own quirk: `printsize()` divides until the value falls below 1024 and prints the last quotient with a binary suffix, so one megabyte shows as `1048576 (1K)` and 4096 as `4096 (4K)`. The flags line says `MTD_CAP_NORFLASH` because `mtd5` is the one partition without the `read-only` property. Reading `mtd0` works the same way; the content is whatever the SyterKit image starts with, and the command's own output is the "Copied" line.
 
-### Example 3: where the controller and device live in sysfs
+#### Example 3: where the controller and device live in sysfs
 
 ```sh
 ls /sys/bus/spi/devices/
@@ -321,7 +325,9 @@ spi:spi-nor
 
 The device directory name is `spi0.0`, controller 0 chip select 0. The `modalias` is `spi:spi-nor`, derived from the `jedec,spi-nor` compatible, which is how the MTD driver binds to it.
 
-## Limitations
+## Limits, troubleshooting, and links
+
+### Limitations
 
 | Limitation | Detail |
 | --- | --- |
@@ -334,7 +340,7 @@ The device directory name is `spi0.0`, controller 0 chip select 0. The `modalias
 | Quad TX not used on the flash | The stock flash node declares `spi-tx-bus-width = <1>`, so quad-address reads are not offered |
 | PIO below 65 bytes | Transfers of at most 64 bytes never use DMA |
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -346,7 +352,7 @@ The device directory name is `spi0.0`, controller 0 chip select 0. The `modalias
 | Garbage from the flash at 100 MHz | Sample mode or board timing | Reduce the frequency to 50 MHz and compare |
 | SPI0 works but SPIF does not | Both pin groups claim `PC0`-`PC5` | Enable exactly one of `&spi0` and `&spif` |
 
-## Related pages
+### Related pages
 
 - [SPIF - SPI NOR flash](spif-nor.md): the dedicated controller and the sample-point tuning.
 - [Flash layout](../../../boot/flash-layout.md): what the partitions contain and how they are written.

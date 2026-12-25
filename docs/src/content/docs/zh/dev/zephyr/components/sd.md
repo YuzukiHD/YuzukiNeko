@@ -15,7 +15,9 @@ SD 组件是 SD 主机控制器驱动（[SDHC](../drivers/sdhc.md)）之上的�
 
 `yuzukineko` 上的几个前提：`SD` 磁盘只打开了 `SDMMC_STACK`，没有 MMC（eMMC）协议栈。SDIO 协议栈由 WiFi/蓝牙芯片使用，见 [AIC8800 WIFI](aic8800-wifi.md)。总线是 4 位，不支持 1.8 V 的 UHS 模式和 SPI 模式。文件系统是 FAT12/16/32，打开 `CONFIG_FS_FATFS_EXFAT` 后还有 exFAT，支持长文件名。磁盘名 `SD` 和 FatFs 的挂载点 `/SD:` 对应。
 
-## 架构
+## 架构与配置
+
+### 架构
 
 ```mermaid
 flowchart TB
@@ -46,9 +48,9 @@ flowchart TB
 
 应用可以用其中任意一层：只想要文件就用 `fs_*`。要自己管分区、做裸读写就用 `disk_access_*`。要持有 `struct sd_card`、自己决定什么时候初始化（比如不通过设备树里的磁盘节点）就直接用 `sd_init`。`fs_*` 往下走 `disk_access_*`，`disk_access_*` 往下走 `sdmmc_*`，三层可以同时使用，但它们各自记录卡的状态：`disk_access_*` 用的是磁盘驱动里的那个 `struct sd_card`，应用自己 `sd_init` 的是另一个，两个互不知道对方。
 
-## 数据流
+### 数据流
 
-### 初始化卡
+#### 初始化卡
 
 ```mermaid
 flowchart TB
@@ -65,7 +67,7 @@ flowchart TB
 
 初始化过程中用的都是 SDHC 页里“手动 CMD”演示过的那些命令，区别在于这里由协议栈自动完成，并且处理了各种重试和 SDSC/SDHC 的差异。`yuzukineko` 上整个 `sd_init` 约 1016 ms，其中 1000 ms 是两次 500 ms 的上电延时（`power-up delay`，来自控制器的 `power_delay`），真正的命令交互只有十几毫秒。
 
-### 读写数据
+#### 读写数据
 
 ```mermaid
 flowchart LR
@@ -91,7 +93,7 @@ flowchart LR
 * 读写失败：数据传输失败时协议栈按 `SD_DATA_RETRIES`（默认 3）重试。
 * 并发：`struct sd_card` 里有一把互斥锁，`sdmmc_*` 和 `sdmmc_ioctl` 都会取它，取不到时 `SD_DATA_TIMEOUT` 之后返回 `-EBUSY`。
 
-## 设备树
+### 设备树
 
 SD 协议栈本身没有自己的设备，它挂在 SDHC 主机控制器的节点下面。`yuzukineko` 的 `smhc0` 节点已经写好，应用不需要改。
 
@@ -102,7 +104,7 @@ SD 协议栈本身没有自己的设备，它挂在 SDHC 主机控制器的节�
 | `dts/bindings/sdhc/allwinner,sunxi-smhc.yaml` | 主机控制器的绑定，见 [SDHC](../drivers/sdhc.md) |
 | `boards/yuzukihd/yuzukineko/yuzukineko.dts` | 板级设备树：`smhc0` 的引脚、位宽、卡检测，以及 `sdmmc` 磁盘子节点 |
 
-### 板级设备树：yuzukineko.dts
+#### 板级设备树：yuzukineko.dts
 
 ```c
 &smhc0 {
@@ -132,7 +134,7 @@ SD 协议栈本身没有自己的设备，它挂在 SDHC 主机控制器的节�
 
 驱动 `sdmmc_subsys.c` 对每个 `zephyr,sdmmc-disk` 节点做三件事：一份自己的 `struct sd_card`（`sdmmc_data.card`）、用 `DT_INST_PARENT` 找到父节点（主机控制器）、在系统初始化阶段（优先级 `CONFIG_SD_INIT_PRIORITY`，90）用 `disk_access_register` 把磁盘名注册进去。注册时并不访问卡。第一次 `disk_access_init` 才会真正初始化卡。
 
-### 绑定：zephyr,sdmmc-disk.yaml
+#### 绑定：zephyr,sdmmc-disk.yaml
 
 ```yaml
 description: |
@@ -160,11 +162,11 @@ properties:
 | `disk-name` | 是 | 磁盘名。`disk_access_*` 用它查找磁盘；用 FatFs 时它还要等于挂载点里 `/` 与 `:` 之间的字符串 |
 | `status` | 否 | `okay` 时才会创建磁盘设备 |
 
-## Kconfig
+### Kconfig
 
 SD 协议栈、磁盘、FatFs 三部分的 Kconfig 都是上游的。下表按“打开哪层、各层怎么调”的顺序，一个选项一行。默认值是 `yuzukineko` 上构建时实际生效的值，没有写出的选项没有被选中。
 
-### SD 协议栈
+#### SD 协议栈
 
 | 选项 | 默认 | 含义 |
 | --- | --- | --- |
@@ -185,7 +187,7 @@ SD 协议栈、磁盘、FatFs 三部分的 Kconfig 都是上游的。下表按�
 | `CONFIG_MMC_RCA` | 2 | MMC 卡的相对地址；`MMC_STACK` 关闭时没有作用 |
 | `CONFIG_SDHC_BUFFER_ALIGNMENT` | 1 | 主机驱动要求的缓冲区对齐字节数，sunxi 用默认的 1 |
 
-### 磁盘
+#### 磁盘
 
 | 选项 | 默认 | 含义 |
 | --- | --- | --- |
@@ -196,7 +198,7 @@ SD 协议栈、磁盘、FatFs 三部分的 Kconfig 都是上游的。下表按�
 | `CONFIG_SDMMC_LOG_LEVEL` | 3 | 磁盘驱动日志级别，模块名 `sdmmc` |
 | `CONFIG_DISK_LOG_LEVEL` | 3 | 磁盘接口日志级别，模块名 `disk` |
 
-### 文件系统
+#### 文件系统
 
 | 选项 | 默认 | 含义 |
 | --- | --- | --- |
@@ -232,7 +234,7 @@ SD 协议栈、磁盘、FatFs 三部分的 Kconfig 都是上游的。下表按�
 | `CONFIG_FS_FATFS_FSTAB_AUTOMOUNT` | `n` | 按设备树里的 fstab 节点自动挂载 |
 | `CONFIG_FS_LOG_LEVEL` | 3 | 文件系统层日志级别，模块名 `fs`。错误时会打印 `<err> fs: ...`，见后面的日志 |
 
-## 挂载一张 FAT 卡需要的配置
+### 挂载一张 FAT 卡需要的配置
 
 `fs_mount` 失败时，对照下面几项。它们都是 `sd_api` 里已经有的写法，缺哪一项现象不同。
 
@@ -1666,7 +1668,9 @@ static void demo_fs_speed(void)
 [speed] read it back, 0 piece(s) differ, 59 ms
 ```
 
-## 验证项
+## 验证与限制
+
+### 验证项
 
 下面按验证项列出：验证了什么，怎么验证的，板上看到了什么。所有输出都在后面的完整日志里。
 
@@ -1689,7 +1693,7 @@ static void demo_fs_speed(void)
 | 文件读写速度和数据一致 | 写 1 MiB（64 KiB 一次），读回逐字节比较 | 写 90 ms，读 59 ms，0 块不同 |
 | 对象初始化 | `fs_file_t_init`、`fs_dir_t_init` 对填 0xff 的对象初始化 | 指针和标志都被清零 |
 
-## 范围与限制
+### 范围与限制
 
 | 项目 | 说明 |
 | --- | --- |
@@ -1701,7 +1705,9 @@ static void demo_fs_speed(void)
 | 1.8 V UHS 模式、SPI 模式 | 控制器驱动不支持，协议栈相关代码没有编进来 |
 | LittleFS 等其他文件系统 | 这里只讲 SD 卡上的 FAT |
 
-## 完整演示程序
+## 完整示例与日志
+
+### 完整演示程序
 
 
 
@@ -1713,7 +1719,7 @@ sd_api/
     └── main.c
 ```
 
-### CMakeLists.txt
+#### CMakeLists.txt
 
 ```cmake
 cmake_minimum_required(VERSION 3.20.0)
@@ -1723,7 +1729,7 @@ project(sd_api)
 target_sources(app PRIVATE src/main.c)
 ```
 
-### prj.conf
+#### prj.conf
 
 ```ini
 # SD protocol stack: the sdmmc disk node of the board pulls in SDMMC_STACK
@@ -1747,7 +1753,7 @@ CONFIG_LOG_PRINTK=n
 
 `CONFIG_SDHC=y`、`CONFIG_DISK_ACCESS=y` 之类的行在板子的设备树有 `zephyr,sdmmc-disk` 节点时会被自动选中，这里写出来是为了让依赖一目了然。`CONFIG_MAIN_STACK_SIZE=8192` 是因为长文件名放在栈上（`FS_FATFS_LFN_MODE_STACK`），`fs_*` 调用比较深。
 
-### src/main.c
+#### src/main.c
 
 ```c
 /*
@@ -2464,7 +2470,7 @@ int main(void)
 }
 ```
 
-### 编译和运行
+#### 编译和运行
 
 ```sh
 . ~/f101-zephyr/env.sh
@@ -2476,7 +2482,7 @@ west build -b yuzukineko -d build/sd-api examples/sd_api
 
 下载运行的方法见[编译与运行](../zephyr-build-run.md)。运行前把 TF 卡插进卡槽。卡槽里没有卡时，程序在 `sd_is_card_present` 之后打印 `no card in the slot, nothing more to do` 就退出。
 
-## 板子上的完整日志
+### 板子上的完整日志
 
 控制台 UART1 上的完整输出，从 Zephyr 的启动横幅开始：
 

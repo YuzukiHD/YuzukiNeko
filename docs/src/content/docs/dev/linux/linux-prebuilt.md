@@ -1,5 +1,5 @@
 ---
-title: "Prebuilt images"
+title: "Prebuilt Linux images"
 ---
 
 The repository's `02_Firmware/Linux-Buildroot/` provides SPI NOR boot images built with Buildroot for the YuzukiNeko <strong>F101-S3</strong>. The boot chain is:
@@ -66,10 +66,10 @@ Connect the board's UART with <strong>115200 baud, 8N1, no flow control</strong>
 console=ttyS1,115200n8 earlycon=uart8250,mmio32,0x02500400 loglevel=8 printk.time=1 root=/dev/mtdblock4 rootfstype=squashfs ro
 ```
 
-The console is UART1 / `ttyS1`. At boot the SquashFS root is first mounted read-only, then `/sbin/init` sets up overlayfs on top of it, and the login prompt appears. No root password is set in the configuration, so Buildroot's default applies: log in as `root` with an empty password.
+The console runs on UART1 (`PB0` TX / `PB1` RX, `ttyS1` in Linux). At boot the SquashFS root mounts read-only and `/sbin/init` layers the writable overlayfs on top. No root password is set—log in as `root` with an empty password.
 
 :::tip
-The documentation in this package does not specify which header pin group the console is wired to. Check the serial port pins against the [schematic](../../hardware/download.md).
+Verify header pins against your revision's [schematic](../../hardware/download.md) before wiring (see [Errata](../../hardware/errata.md) for V1.3 silkscreen offsets).
 :::
 
 :::tip

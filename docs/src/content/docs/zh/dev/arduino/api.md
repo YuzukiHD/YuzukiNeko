@@ -4,7 +4,9 @@ title: "Arduino API 与引脚"
 
 核心在 Zephyr 之上实现常用的 Arduino API。引脚命名为 `PA0` … `PF31`（bank × 32 + pin），`A0` … `A11` 是 GPADC 输入（伪引脚号 200–211）。超出核心 API 的外设以[库](libraries.md)的形式提供。
 
-## sketch 入口
+## 基础入口与 I/O
+
+### sketch 入口
 
 `setup()` 运行一次，`loop()` 一直运行，两者都在 Zephyr 的主线程里。`init()` 在 `setup()` 之前运行，用周期计数器给随机数生成器设种子。`initVariant()` 是给变体用的弱符号。`serialEvent()` 和 `serialEvent1()` 也是弱符号：每次 `loop()` 之后，`Serial` 或 `Serial1` 有数据时核心会调用它们。
 
@@ -17,7 +19,7 @@ void serialEvent() {
 }
 ```
 
-## 数字 I/O 与中断
+### 数字 I/O 与中断
 
 | API | 实现 |
 | --- | --- |
@@ -28,7 +30,7 @@ void serialEvent() {
 
 `pinMode()` 接受 `INPUT`、`OUTPUT`、`INPUT_PULLUP` 和 `INPUT_PULLDOWN`。已经路由到 PWM 输出的引脚再次调用 `pinMode()` 时会回到 GPIO。
 
-## 时间
+### 时间
 
 | API | 实现 |
 | --- | --- |
@@ -39,7 +41,7 @@ void serialEvent() {
 
 `clockCyclesPerMicrosecond()` 是 24。`pulseIn()` 由软件实现；长脉冲用 `pulseInLong()`，在这个核心上两者实现相同。
 
-## 模拟输入与输出
+### 模拟输入与输出
 
 | API | 实现 |
 | --- | --- |
@@ -54,7 +56,9 @@ void serialEvent() {
 
 包含 `Display` 库时，屏幕占用 PD0..PD22、PE6/PE7 和 PB0..PB3，四个 PWM 引脚都被占住。此时这些引脚上的 `analogWrite` 会退化为数字输出。
 
-## 串口
+## 通信总线
+
+### 串口
 
 `Serial` 是板子的控制台 UART，引脚来自板级设备树。它的引脚是固定的，`setPins()` 不会重新路由。YuzukiNeko 的控制台是 UART1（PB0/PB1），EVB 的控制台是 UART3（PE8/PE9）。其余 UART 是 `Serial1` … `Serial5`。
 
@@ -70,7 +74,7 @@ void serialEvent() {
 
 `Serial` 和 `Serial1`..`Serial5` 都有一个 256 字节的接收环形缓冲。`Serial.print` 是同步轮询发送，shell 和日志后端已关闭，控制台 UART 归 `Serial` 使用。`Serial.begin(baud, config)` 接受 `SERIAL_8N1` 这一族常量，波特率和帧格式会应用到 UART。
 
-## I²C 与 SPI
+### I²C 与 SPI
 
 `Wire` 使用 I2C1，PE0 是 SCL，PE1 是 SDA，只有控制器模式。`Wire.endTransmission(false)` 仍然以 STOP 结束；没有从机模式。缓冲为 128 字节。
 
@@ -84,7 +88,9 @@ void serialEvent() {
 - `PROGMEM`、`PSTR()`、`pgm_read_byte()` 等 `pgm_read_*` 都是空操作：没有独立的程序存储空间。
 - `String`、`Print`、`Stream`、`F()` 和 `printf` 由核心实现，`Serial.printf()` 可用。数学函数来自工具链的 libm。
 
-## 内存与限制
+## 内存限制与引脚冲突
+
+### 内存与限制
 
 - sketch 的代码和数据合计限制为 2 MiB。预编译核心约 0.9 MB，不计入这个限制；IDE 显示的大小只是 sketch 本身。
 - `setup()` 和 `loop()` 运行在 Zephyr 的主线程里，栈大小为 16 KiB。
@@ -92,7 +98,7 @@ void serialEvent() {
 - sketch 的编译参数关闭了 C++ 异常和 RTTI（`-fno-exceptions -fno-rtti`）。
 - `Wire` 没有从机模式，`Serial.print` 是同步发送，非 PWM 引脚上的 `analogWrite` 是数字输出。
 
-## 引脚冲突
+### 引脚冲突
 
 - `Display` 和 `DBI` 都使用 PD0..PD5，一个 sketch 只能用其中一个。两个头文件同时包含会报编译错误。
 - `Display.begin()` 会占用 PD0..PD22、PE6/PE7 和 PB0..PB3。PWM0 使用 PD6/PD7/PD8/PB3，所以 `Display` 工作时 `analogWrite` 退回数字输出。

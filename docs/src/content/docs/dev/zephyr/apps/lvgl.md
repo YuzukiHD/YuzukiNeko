@@ -19,7 +19,9 @@ This page covers, in order: preparation, building and running the hello program,
 
 Before you start, first complete [Setting up the development environment](../zephyr-setup-env.md) and [Getting the Zephyr source](../zephyr-get-source.md).
 
-## LVGL versions and the maintained example
+## Getting started
+
+### LVGL versions and the maintained example
 
 The 4.2.2 manifest pins LVGL 9.3; 4.5 pins LVGL 9.6. Existing 9.3 benchmark logs and screenshots below are retained unchanged. For 4.5, the display-pipeline class, text/image-cache interfaces and custom RVV blend hooks were adapted to 9.6. Use the headers and renderer from the matching branch rather than copying internal 9.3 hooks.
 
@@ -27,7 +29,7 @@ LVGL 4.5 changes are in the [version and migration guide](../zephyr-4-5.md).
 
 The maintained hello example is `zephyr-components/examples/lvgl_hello`. It and the upstream LVGL demo configurations passed the 4.5 build checks; fresh display/touch, scalar/vector comparison and performance results are still needed.
 
-## Preparation
+### Preparation
 
 | Item | Description |
 | --- | --- |
@@ -42,7 +44,7 @@ The maintained hello example is `zephyr-components/examples/lvgl_hello`. It and 
 The commands and logs in this page are for the `yuzukineko` board (carrier board, DSI panel). `f101_evb` is a 1024×600 RGB panel with no GT967.
 :::
 
-## Building
+### Building
 
 Run this in the workspace:
 
@@ -56,11 +58,11 @@ west build -b yuzukineko -d build/lvgl-hello zephyr-components/examples/lvgl_hel
 
 The output is `build/lvgl-hello/zephyr/zephyr.bin`, about 2.7 MB (2733692 bytes), linked at `0x40000000` as a RAM image. The 1.5 MiB framebuffer and the 64 KiB LVGL memory pool are static arrays and make up most of it.
 
-## Running
+### Running
 
 Download and run it with xfel (see [Building and running](../zephyr-build-run.md)); the console is UART1 (115200 8N1).
 
-### 1. Starting the hello program
+#### 1. Starting the hello program
 
 The commands:
 
@@ -107,7 +109,7 @@ lvgl hello: 1024 x 768
 
 The screen shows the title `Hello YuzukiNeko`, a blue `Click me` button in the middle, the click count `clicked 8 times` below the button, and a line of small text at the bottom showing the touch coordinates (`touch -, -` when there is no touch).
 
-### 2. Tapping the button
+#### 2. Tapping the button
 
 Tap the "Click me" button in the middle of the screen with your finger. Each tap increments "clicked N times" on the screen and adds a `button clicked` line on the serial port:
 
@@ -121,7 +123,7 @@ button clicked, count 5
 
 This chain is the GT967 interrupt, an I2C coordinate read, an input event, `lvgl_pointer`, LVGL hitting the button, `LV_EVENT_CLICKED`, and `btn_cb()`. Tapping empty space updates the "touch X, Y" label with the coordinates.
 
-### 3. Looking at the raw touch events
+#### 3. Looking at the raw touch events
 
 To see the raw touch coordinates, add `-DCONFIG_INPUT_LOG_LEVEL_DBG=y` to the build command and rebuild (this is for debugging; the build command above does not include it), then download and run again. The driver prints a line on each press and release:
 
@@ -140,7 +142,7 @@ To see the raw touch coordinates, add `-DCONFIG_INPUT_LOG_LEVEL_DBG=y` to the bu
 - This log is the output without touching the screen: about 0.44 seconds after bootup the driver reported two short touches of about 23 ms each, at coordinates (7, 752) and (11, 564), both at the far-left edge of the screen and outside the button (the button is in a 300×100 area in the middle of the screen); no further touch events appeared after that.
 - The driver (`gt967_work_handler()` in `input_gt967.c`) turns the state the controller reports into input events as-is.
 
-### 4. Running the benchmark
+#### 4. Running the benchmark
 
 The benchmark prints its summary table through the LVGL log. In `lvgl_log()` in `zephyr/modules/lvgl/lvgl.c`, for `LV_LOG_LEVEL_USER` the `[User] ` prefix is skipped only when the message starts with `[`; the bare message printed by `LV_LOG()` is printed as-is:
 
@@ -242,7 +244,7 @@ The table in the log (the FPS ceiling is 30, from the 33 milliseconds of `LV_DEF
 
 The first row of the summary table is the average over all scenes, and each row after that is one scene's CPU usage, frame rate, and time per frame (render + flush). The small labels in the top-left and bottom-right corners are LVGL's performance monitor, showing the current frame rate and CPU usage.
 
-### 5. Running the widgets demo
+#### 5. Running the widgets demo
 
 ```sh
 west build -b yuzukineko -d build/lvgl-widgets zephyr/samples/modules/lvgl/demos -- -DCONFIG_LV_Z_DEMO_WIDGETS=y
@@ -276,7 +278,7 @@ The memory pool is 262144 bytes; after the demo draws its first screen 46280 byt
 
 The screen shows the LVGL v9.3.0 widgets demo: the tabs Profile, Analytics, and Shop at the top, and below them an avatar with personal details, a text field, a drop-down, a slider, and a switch. The performance monitor is in the top-left and bottom-right corners.
 
-### 6. Other samples
+#### 6. Other samples
 
 | Sample | Command | Description |
 | --- | --- | --- |
@@ -285,9 +287,11 @@ The screen shows the LVGL v9.3.0 widgets demo: the tabs Profile, Analytics, and 
 | `samples/modules/lvgl/multi_display` | - | not applicable: it needs a `zephyr,displays` node in the devicetree, and the board has only one display |
 | `samples/modules/lvgl/accelerometer_chart` | - | not applicable: it needs an `accel0` alias, and the board has no accelerometer |
 
-## How LVGL connects to the display
+## Display, touch, and minimal UI
 
-### Data flow
+### How LVGL connects to the display
+
+#### Data flow
 
 LVGL itself does not touch the hardware. On the Zephyr side, `zephyr/modules/lvgl/lvgl.c` does these things during system startup (`LV_Z_AUTO_INIT`, on by default):
 
@@ -328,7 +332,7 @@ for (row = 0; row < desc->height; row++) {
 
 So every pixel exists twice in memory: one copy in the LVGL render buffer (temporary) and one in the framebuffer (long-lived). This is the standard approach of Zephyr's LVGL glue; on the F101 there is no mode that renders directly into the framebuffer.
 
-### Display buffers: how to choose
+#### Display buffers: how to choose
 
 Two areas of memory must be kept apart:
 
@@ -349,7 +353,7 @@ LVGL's render mode is fixed here at partial rendering (`LV_DISPLAY_RENDER_MODE_P
 
 The driver has no double buffering and does not wait for vertical sync: `display_write()` changes the memory that is being scanned, so fast scrolling can tear.
 
-### Two pixel formats: RGB565 and ARGB8888
+#### Two pixel formats: RGB565 and ARGB8888
 
 This is the most important item when choosing a configuration:
 
@@ -371,7 +375,7 @@ lv_obj_set_style_bg_opa(lv_screen_active(), LV_OPA_TRANSP, 0);
 
 nes's `pad.c` does exactly this: a transparent background and buttons that are white at 30% opacity. To cover only one corner, use `CONFIG_DISPLAY_SUNXI_FB_WINDOW_WIDTH/HEIGHT` to limit the framebuffer plane to the top-left corner; each refresh then reads much less memory and leaves bandwidth for the video plane, which is what the MP4 player does with 400×400.
 
-### Acceleration: G2D and RVV
+#### Acceleration: G2D and RVV
 
 <strong>On the F101, LVGL is entirely software-rendered (`LV_USE_DRAW_SW`); neither G2D nor RVV is connected.</strong>
 
@@ -381,7 +385,7 @@ nes's `pad.c` does exactly this: a transparent background and buttons that are w
 
 No acceleration means the fills, blends, and text are all computed pixel by pixel by the C907 core. The frame rates in the benchmark below reflect this.
 
-## How LVGL connects to the touchscreen
+### How LVGL connects to the touchscreen
 
 The whole touch chain is standard Zephyr parts, with no F101-specific code:
 
@@ -418,7 +422,7 @@ Limits:
 - LVGL's pointer device has <strong>only one finger</strong>. The GT967 driver reports only one point by default too (`CONFIG_INPUT_GT967_MAX_TOUCH_POINTS=1`), and LVGL does not support multi-touch. For multiple points (game buttons, say) you must read `input` events yourself as nes's `pad.c` does and raise `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS` to 5.
 - The touch driver's INT and RST are on PD2 and PD3, multiplexed in the same group as the LCD pins; check them when switching to another panel.
 
-## Creating a minimal UI
+### Creating a minimal UI
 
 Here is a complete hello program: a title, a button, a click counter, and a label showing the touch coordinates. The directory structure:
 
@@ -567,7 +571,9 @@ Key points (line numbers refer to the file above):
 
 Fonts: using `lv_font_montserrat_28` requires `CONFIG_LV_FONT_MONTSERRAT_28=y`; the build fails without it. The Montserrat fonts bundled with LVGL contain only ASCII and a few symbols, and <strong>no Chinese</strong>. To display Chinese you must generate a C font file with LVGL's font converter and add it to the project.
 
-## Configuration options
+## Configuration, layout, and scope
+
+### Configuration options
 
 The main LVGL-related options in `prj.conf`, one per row:
 
@@ -601,7 +607,7 @@ The main LVGL-related options in `prj.conf`, one per row:
 
 About `LV_FONT_MONTSERRAT_<size>`: LVGL's own default font is Montserrat 14, and it must be enabled explicitly in Zephyr's Kconfig. When you use `lv_obj_set_style_text_font()` to specify another size, the matching font must be enabled, otherwise the build reports an unresolved symbol.
 
-### Recommended configurations
+#### Recommended configurations
 
 | Scenario | Configuration |
 | --- | --- |
@@ -613,7 +619,7 @@ The last row comes straight from these players' `prj.conf`. `LV_Z_VDB_SIZE=4` is
 
 How to size the memory pool: start generous, then after running on the board look at the `free bytes / allocated bytes` that LVGL prints at startup (`lvgl_print_heap_info()`, which the demo calls), and shrink it if there is too much free. At benchmark startup it is 254184 bytes free and 7872 bytes allocated, and it grows with the scenes after that.
 
-## Code locations
+### Code locations
 
 | File | Contents |
 | --- | --- |
@@ -631,7 +637,7 @@ How to size the memory pool: start generous, then after running on the board loo
 | `samples/drivers/vdec/h264_player/src/overlay.c` | overlay usage: the MP4 player's statistics panel, a line chart |
 | `zephyr-components/nes/samples/nes_player/src/pad.c` | overlay usage: on-screen buttons |
 
-## Scope
+### Scope
 
 - G2D and RVV: LVGL is entirely software-rendered. LVGL 9.3 has no draw unit for the F101 G2D; when you need vector acceleration, set `LV_USE_DRAW_SW_ASM` to `CUSTOM` and supply the assembly yourself.
 - Touch: LVGL's pointer has only one finger. For multiple points (game buttons, say), read `input` events yourself as nes's `pad.c` does and raise `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS` to 5.

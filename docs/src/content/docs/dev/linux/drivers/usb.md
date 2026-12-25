@@ -25,9 +25,11 @@ flowchart TB
 | Kconfig | `CONFIG_USB_MUSB_SUNXI`, `CONFIG_PHY_SUN4I_USB`, `CONFIG_USB_CONFIGFS*` |
 | Userspace | MUSB `mode` attribute, `/sys/class/udc/`, configfs, `/dev/ttyGS0` |
 
-## Hardware
+## Hardware and configuration
 
-### Controllers and PHY
+### Hardware
+
+#### Controllers and PHY
 
 The OTG controller is a MUSB core with the Allwinner register translation. Its register window is only the generic control and endpoint blocks; the FIFO data, endpoint control, indexed bus control and configdata registers are at fixed offsets that the glue layer translates. The MUSB core is a high-speed device and can also act as a host, but the board uses it as the device side.
 
@@ -40,25 +42,25 @@ The EHCI controller handles high-speed host traffic and the OHCI controller hand
 | EHCI | `0x04101000` | 0x100 | 30 | `CLK_BUS_USBEHCI0`, `CLK_BUS_USB` | `RST_USB_EHCI0` |
 | OHCI | `0x04101400` | 0x100 | 31 | `CLK_BUS_USBOHCI0`, `CLK_BUS_USB` | `RST_USB_OHCI0` |
 
-### FIFO RAM ownership
+#### FIFO RAM ownership
 
 The MUSB core has 2 KiB of FIFO RAM selected by `SUNXI_MUSB_RAM_BITS` = 11. The RAM is not always wired to the USB controller: bits 27:25 of the system-control register at `0x03000004` select between the display engine (value 5) and the OTG FIFO (value 0). The `allwinner,sun252i-f101-sram-usb` section exists for exactly this, and the MUSB driver claims it through `allwinner,sram` when the core initializes, which clears the field to 0. With the field left at 5 the controller still answers register reads, but the gadget stays in the `default` state and never enumerates. See [MBUS and SRAM](mbus-sram.md) for the claim counting and the conflict with the display engine.
 
-### Register translation and endpoints
+#### Register translation and endpoints
 
 The glue layer reports `MUSB_INDEXED_EP`, translates the generic control registers at 0x40 to 0x57, keeps the endpoint control block at 0x80 with a two-byte hole before `MUSB_TXTYPE`, and places the bus control registers at 0x98. It reports no test mode and no ULPI block. The F101 configuration has `no_configdata`, so the configdata read returns `0xde` instead of a real register.
 
 The FIFO configuration table declares five endpoints, each with a 512-byte maximum packet size and single buffering. The core has 2 KiB of dynamic FIFO RAM (`dyn_fifo` in the HDRC config), so the RAM is packed at runtime rather than cut into a fixed 512-byte block per endpoint. `sunxi_musb_dma_controller_create()` returns `NULL`, so the MUSB core runs in PIO mode and the CPU moves every FIFO word. The `VEND0` register is written with the PIO mode value (0) during init.
 
-### Role selection
+#### Role selection
 
 There is no ID pin and no VBUS comparator on the board, so `sun4i_usb_phy` uses the force bits in `ISCR`: the ID force field is bits 15:14 and the VBUS force field is bits 13:12. In `USB_DR_MODE_OTG` with no `usb0_id_det-gpios`, the ID fallback returns 1, which means peripheral. In `USB_DR_MODE_HOST` it returns 0. Every `phy_set_mode()` call sets `data->dr_mode`, forces `id_det` to -1 and queues an immediate detection work item; the work item then forces the ID and VBUS comparators, notifies the extcon, enables PHY passby and calls `sun4i_usb_phy0_reroute()`.
 
 Both the MUSB controller and the two HCDs call `phy_set_mode()` when they start. The HCD core routes the `usb` PHY of each host controller through `usb_phy_roothub`, which calls `PHY_MODE_USB_HOST_SS` first and falls back to `PHY_MODE_USB_HOST`; the PHY rejects the SS mode and accepts the USB2 host mode. On this board the HCDs are the last to set the mode, so the PHY is left on the host side, which is the observed boot state. The comment in the board file says the port starts as a device; it does not match the behavior of the shared PHY on the board.
 
-## Devicetree
+### Devicetree
 
-### SoC nodes
+#### SoC nodes
 
 ```text
 usb_otg: usb@4100000 {
@@ -117,7 +119,7 @@ ohci0: usb@4101400 {
 
 The OTG node has one clock and one reset. The PHY node has two `reg` ranges, the control window and the PMU window, and takes the 24 MHz oscillator directly. The EHCI node lists three clocks without names, so the platform driver takes them by index 0, 1 and 2 in that order, and it lists both the OHCI and EHCI resets, so both lines are deasserted when EHCI probes.
 
-### Board enable
+#### Board enable
 
 ```text
 &usbphy {
@@ -147,7 +149,7 @@ The board supplies no `usb0_id_det-gpios`, no `usb0_vbus_det-gpios` and no `usb0
 | `Documentation/devicetree/bindings/usb/generic-ehci.yaml` | EHCI node; `sun20i-d1-ehci` is one of the compatibles |
 | `Documentation/devicetree/bindings/usb/generic-ohci.yaml` | OHCI node; `sun20i-d1-ohci` is one of the compatibles |
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_USB=y
@@ -174,25 +176,27 @@ CONFIG_USB_ACM=y
 
 The defconfig lists `CONFIG_USB_CONFIGFS_ECM=y`, but ECM depends on `CONFIG_NET` in `drivers/usb/gadget/Kconfig`. The board kernel is built with `CONFIG_NET` off (the generated `.config` has `# CONFIG_NET is not set`), so the ECM function is not built at all, not merely unusable. There is no RNDIS or NCM option in this defconfig either. `CONFIG_USB_ACM` and `CONFIG_USB_STORAGE` are the host-side class drivers, not gadget functions.
 
-## Driver internals
+## Driver internals, interface, and examples
 
-### MUSB glue probe
+### Driver internals
+
+#### MUSB glue probe
 
 `sunxi_musb_probe()` reads `dr_mode` from the devicetree and maps it to `MUSB_OTG`, `MUSB_HOST` or `MUSB_PERIPHERAL`. For this board it is `MUSB_OTG`, so `glue->phy_mode` starts at `PHY_MODE_USB_OTG`. The function then takes the clock, the reset, the extcon through the first phandle, the PHY through `phy-names = "usb"`, registers a generic USB PHY for the xceiv, and creates a child platform device named `musb-hdrc` with `PLATFORM_DEVID_AUTO`. That child is what appears as `musb-hdrc.1.auto`.
 
 The F101 configuration sets `has_sram`, `has_reset` and `no_configdata`. The probe itself does not claim the SRAM; the claim happens in `sunxi_musb_init()` when the MUSB core starts.
 
-### MUSB core init and exit
+#### MUSB core init and exit
 
 `sunxi_musb_init()` is the first place the hardware is touched. It claims the SRAM section, enables the clock, deasserts the reset, writes `VEND0` for PIO mode, registers the extcon notifier for `EXTCON_USB_HOST`, calls `phy_init()` and installs the interrupt handler. If any step fails it unwinds in reverse order, releasing the SRAM last. `sunxi_musb_exit()` powers the PHY off, calls `phy_exit()`, asserts the reset, disables the clock and releases the SRAM. The claim count is therefore balanced across a driver bind and unbind, but the register field is not restored on release.
 
 The interrupt handler reads `INTRUSB`, `INTRTX` and `INTRRX` from the translated addresses, clears them and calls `musb_interrupt()`. On a bus reset in device mode it selects endpoint 0 and writes `FADDR = 0` before handing control to the core.
 
-### HCD probe
+#### HCD probe
 
 EHCI and OHCI are generic platform drivers. `ehci_platform_probe()` takes the three clocks by index, deasserts the two resets as an array, calls `usb_add_hcd()`, and the HCD core then allocates the PHY roothub from `phy-names = "usb"`, calls `phy_init()`, sets `PHY_MODE_USB_HOST` and powers the PHY on. `ohci_platform_probe()` does the same with its two clocks and one reset. The result is two root hubs on the same PHY.
 
-### Role switch path
+#### Role switch path
 
 Switching to device mode is a chain through three drivers:
 
@@ -205,13 +209,13 @@ Switching to device mode is a chain through three drivers:
 
 Switching back to host is the same chain with `MUSB_HOST` and `PHY_MODE_USB_HOST`. The important consequence is that the `host` value gives the PHY back to the EHCI/OHCI pair; the MUSB controller itself is not the host used for USB devices on this board. Unbind the gadget before switching, otherwise the UDC is still bound when the PHY is routed away.
 
-### DMA and cache
+#### DMA and cache
 
 The MUSB glue has no DMA controller, so device transfers are PIO: the CPU reads and writes the FIFO, and there is no descriptor ring or cache maintenance on that path. The EHCI and OHCI controllers do use DMA. The SoC node is marked `dma-noncoherent`, and the RISC-V Sv32 page table format has no PBMT, so the DMA API performs cache maintenance for the HCD buffers. USB descriptors and data buffers are allocated by the HCD through the DMA API; do not hand a stack buffer to a gadget function and expect the cache maintenance to cover it.
 
-## Userspace interface
+### Userspace interface
 
-### The mode attribute
+#### The mode attribute
 
 The MUSB device exposes one read-write attribute:
 
@@ -223,7 +227,7 @@ echo host > /sys/devices/platform/soc/4100000.usb/musb-hdrc.1.auto/mode
 
 The read side prints the MUSB OTG state name. The write side accepts `host`, `peripheral` and `otg`; any other string returns `-EINVAL`. Writing a value calls `musb_platform_set_mode()` with a spinlock held, so the actual PHY work is deferred to a work item and the write returns before the role has changed.
 
-### UDC and configfs
+#### UDC and configfs
 
 The gadget side is the standard configfs interface. The UDC name is the child platform device name:
 
@@ -233,7 +237,7 @@ cat /sys/class/udc/musb-hdrc.1.auto/state
 
 The state is one of `not attached`, `attached`, `powered`, `reconnect`, `unauthorized`, `default`, `addressed` or `configured`. The gadget is built by creating a directory under `/sys/kernel/config/usb_gadget`, filling its strings and configuration, and linking a function into the configuration. Mount configfs first; the image does not mount it at boot.
 
-### Host side
+#### Host side
 
 When the PHY is routed to the HCDs, the two root hubs are visible in the normal USB sysfs tree:
 
@@ -244,9 +248,9 @@ ls /sys/bus/usb/devices/
 
 The kernel log shows the HCD registration and, when a device is plugged in, the enumeration messages.
 
-## Worked examples
+### Worked examples
 
-### ACM serial gadget
+#### ACM serial gadget
 
 This creates a CDC ACM port that Windows enumerates as a new COM port. It is the recipe that was verified on the board.
 
@@ -293,7 +297,7 @@ rmdir configs/c.1 functions/acm.usb0
 
 If the UDC write fails, the port is still in host mode; run the `echo peripheral` command first.
 
-### Mass storage gadget
+#### Mass storage gadget
 
 This exports a regular file as a USB disk. Windows sees a new disk and asks to format it, because the file is exported as a raw block device.
 
@@ -319,7 +323,7 @@ echo musb-hdrc.1.auto > UDC
 
 The backing file must not be modified by any other process while it is exported. Use `lun.0/ro` to make the disk read-only, and `lun.0/file` with an empty value to eject the medium of a removable LUN. The same mechanism accepts a block device instead of a regular file, but exporting the microSD card while the kernel is using it is not safe.
 
-### Switch back to host
+#### Switch back to host
 
 ```sh
 echo "" > /sys/kernel/config/usb_gadget/g1/UDC
@@ -329,7 +333,9 @@ lsusb -t
 
 Two root hubs appear: the EHCI high-speed hub and the OHCI full/low-speed hub. The same physical connector is used by FEL, so a Windows host sees the gadget when device mode is active and the FEL device only after a power cycle.
 
-## Limitations and troubleshooting
+## Limits, troubleshooting, and links
+
+### Limitations and troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -345,6 +351,6 @@ Two root hubs appear: the EHCI high-speed hub and the OHCI full/low-speed hub. T
 | `dmesg` shows `Changing dr_mode` repeatedly | two controllers are fighting over the PHY | leave the gadget unbound until the role is stable, then bind |
 | A device on the host port does not power up | the devicetree has no `usb0_vbus-supply`, so the PHY driver has no regulator to enable | check whether the port has permanent 5 V; otherwise power the device externally |
 
-## Related links
+### Related links
 
 See [MBUS and SRAM](mbus-sram.md) for the FIFO RAM claim and the shared bits, [CCU](clock.md) for the USB clocks and resets, and [Pin multiplexing and GPIO](pinctrl-gpio.md) for the pins used by the DSI panel that shares the display path. The [Linux introduction](../index.md) lists the other drivers, and [Prebuilt images](../linux-prebuilt.md) documents the FEL flow that uses the same physical port before Linux starts.

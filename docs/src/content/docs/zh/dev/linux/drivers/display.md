@@ -15,7 +15,9 @@ F101 的显示通路是一条固定的链：显示引擎（DE，Linux 驱动里�
 | Kconfig | `CONFIG_DRM`、`CONFIG_DRM_SUN4I`、`CONFIG_DRM_SUN6I_DSI`、`CONFIG_PHY_SUN6I_MIPI_DPHY`、`CONFIG_DRM_PANEL_JADARD_JD9168S`、`CONFIG_PWM_SUNXI`、`CONFIG_BACKLIGHT_PWM`、`CONFIG_DRM_FBDEV_EMULATION`、`CONFIG_FRAMEBUFFER_CONSOLE` |
 | 用户空间 | `/dev/dri/card0`（模式设置）、`/dev/fb0`（帧缓冲控制台）、`/sys/class/backlight/` |
 
-## 管线
+## 硬件与配置
+
+### 管线
 
 ```mermaid
 flowchart LR
@@ -32,7 +34,7 @@ flowchart LR
 
 F101 设备树里只有 DSI 这一路输出。和更大的全志 SoC 不同，这里没有并行 RGB、LVDS 或 HDMI 编码器可选：TCON 只有一个输出 endpoint 指向 DSI 主机，DSI 主机也只有一个面板。
 
-### 显示引擎
+#### 显示引擎
 
 F101 的 mixer 属于 DE33 代引擎，和 H616 的 mixer 同族，但顶部寄存器布局不同。它有一个视频（VI）通道和两个 UI 通道，映射到物理层槽位 0、3、4。第一个 UI 通道是主平面，所以帧缓冲控制台从 UI 平面扫描输出。VI 平面是叠加层，可以接收 YUV 和需要缩放的内容。
 
@@ -48,13 +50,13 @@ F101 的 top 块不是通用 DE33 布局。驱动先在 `0x10` 的复位寄存�
 
 每个平面都能通过 DE33 的缩放器块缩放。UI 平面接受控制台使用的打包 RGB 格式。VI 平面还接受 NV12、NV21、NV61、NV16、YUYV、YUV420 以及相关的打包格式。驱动没有给任何平面暴露旋转属性，所以平面旋转不可用，尽管同族硬件在别的 SoC 上有旋转块。
 
-### TCON TOP 与 TCON LCD0
+#### TCON TOP 与 TCON LCD0
 
 TCON TOP 是 mixer 和编码器之间的时钟与信号路由器。在 F101 上，它注册 DSI 时钟门控时带上 `CLK_IS_CRITICAL`，因为链路运行时如果这个门控关掉，DSI 面板无法恢复。它的 F101 quirk 还设置 `clk_from_phy`，所以驱动往时钟源寄存器写 `TCON_TOP_CLK_SRC_LCD0_PHY | TCON_TOP_CLK_SRC_PHY0`，LCD0 像素时钟取自 D-PHY 而不是 TCON 的 PLL。它还有 mixer 输入端口和 mixer 到 TCON 的输出端口。
 
 TCON LCD0 产生面板时序。在这个 SoC 上它由 D-PHY 提供时钟：像素时钟不是从 TCON 的 PLL 分频，而是来自 D-PHY PLL 的低速输出。设备树把 `CLK_PLL_VIDEO0_4X` 指定为 `CLK_TCONLCD` 的父时钟，F101 的 TCON quirk `dsi_phy_clock` 让驱动把 DCLK 分频设为 1，并写入完整模式时序（水平/垂直 total、后沿、同步宽度），而不只是可见尺寸。TCON 被置于 DSI 使用的 CPU 接口模式（`SUN4I_TCON0_CTL_IF_8080`），通过 DRQ/触发接口驱动 DSI 主机。
 
-### DSI 主机与 D-PHY
+#### DSI 主机与 D-PHY
 
 DSI 主机是 DesignWare 风格的全志控制器，带指令引擎。驱动让它工作在带同步脉冲的视频模式，四条 lane，RGB888 像素。F101 变体把 `video_start_delay` 设为 1：TCON 自己启动帧，所以 DSI 主机必须立刻开始发送视频数据。按模式计算出来的通用延迟会让整个画面向下移一行或多行，顶部留下空行。这就是提交 `9b4496973` 修掉的问题。
 
@@ -75,7 +77,7 @@ D-PHY 在同族硬件里由 DSI 和 LVDS 共用。在 F101 上，它的 PLL 还�
 
 D-PHY 的模块时钟不是设备树固定的。驱动在上电期间独占它并设成 150 MHz。
 
-### 面板与背光
+#### 面板与背光
 
 面板是 Jadard JD9168S 控制器，配 1024x768 IPS 玻璃、四路 DSI lane 和 24 位 RGB。驱动只提供一个固定模式：
 
@@ -98,9 +100,9 @@ D-PHY 的模块时钟不是设备树固定的。驱动在上电期间独占它�
 
 背光是 PWM0 通道 2 上的 `pwm-backlight`，接到 `PD22`。PWM 周期是 1,000,000 ns，也就是 1 kHz，输出反相：低电平点亮 LED 串。亮度表有十二级，从 0 到 255，默认索引 6 选中 96，约 38%。
 
-## 设备树
+### 设备树
 
-### SoC 节点
+#### SoC 节点
 
 显示引擎、mixer 和 TCON TOP：
 
@@ -288,7 +290,7 @@ pwm0: pwm@2000c00 {
 };
 ```
 
-### 板级节点
+#### 板级节点
 
 板级文件使能整条链，并描述面板、背光和引脚：
 
@@ -374,7 +376,7 @@ DSI 引脚是 `PD12` 到 `PD21`，功能为 `dsi`，驱动强度 30 欧姆。复
 };
 ```
 
-### 绑定
+#### 绑定
 
 | 节点 | 绑定 |
 | --- | --- |
@@ -386,7 +388,7 @@ DSI 引脚是 `PD12` 到 `PD21`，功能为 `dsi`，驱动强度 30 欧姆。复
 | D-PHY | `Documentation/devicetree/bindings/phy/allwinner,sun6i-a31-mipi-dphy.yaml` |
 | 面板 | `Documentation/devicetree/bindings/display/panel/jadard,jd9168s.yaml` |
 
-## Kconfig
+### Kconfig
 
 这些选项在 `arch/riscv/configs/sun252i_f101_yuzukineko_defconfig` 里设置，Buildroot 的 defconfig 通过 `BR2_LINUX_KERNEL_DEFCONFIG` 引用它：
 
@@ -409,15 +411,17 @@ CONFIG_SUN252I_F101_MBUS=y
 
 `CONFIG_DRM_SUN8I_MIXER` 和 `CONFIG_DRM_SUN8I_TCON_TOP` 在 `CONFIG_DRM_SUN4I` 打开时默认为 yes，所以不出现在 defconfig 里。面板选项依赖 `DRM_MIPI_DSI` 和 `BACKLIGHT_CLASS_DEVICE`。DSI 选项会选中 `PHY_SUN6I_MIPI_DPHY` 和 `CRC_CCITT`。
 
-## 驱动内部
+## 驱动实现与用户接口
 
-### 探测与组件绑定
+### 驱动内部
+
+#### 探测与组件绑定
 
 DRM 驱动是组件 master。`sun4i_drv_bind()` 分配 `drm_device`，初始化模式配置，然后调用 `component_bind_all()`，按平台设备探测的顺序绑定 mixer、TCON TOP、TCON 和 DSI。mixer 把自己注册成 `sunxi_engine` 和 CRTC。TCON 注册 CRTC 编码器。DSI 主机注册编码器和桥。面板通过 MIPI DSI 总线注册 `drm_panel`。
 
 面板探测时用 `mipi_dsi_attach()` 挂到 DSI 主机。DSI 主机在 DRM 设备注册之前拒绝 attach，所以面板或 D-PHY 缺失会表现为 `-EPROBE_DEFER`，整条管线稍后再起来。mixer 在映射寄存器之前先申请 SRAM 段。如果该段已被占用，探测会以 `Couldn't claim the SRAM` 失败。
 
-### 模式设置
+#### 模式设置
 
 一次提交按下面的顺序经过原子辅助函数：
 
@@ -427,23 +431,23 @@ DRM 驱动是组件 master。`sun4i_drv_bind()` 分配 `drm_device`，初始化�
 4. D-PHY 为 324 Mbps 的 lane 速率配置 PLL，使能四条 lane 并给 PHY 上电。
 5. 面板的 `prepare` 序列复位控制器、加载初始化表并退出睡眠；`enable` 发送 display on。
 
-### 帧缓冲与控制台
+#### 帧缓冲与控制台
 
 因为设置了 `CONFIG_DRM_FBDEV_EMULATION`，DRM client 代码会创建一个 DMA 帧缓冲和一个 fbdev 设备。控制台绑定到它，所以内核消息和 BusyBox 提示符不需要任何用户空间程序就能显示在面板上。控制台缓冲区是普通的 DRM GEM 缓冲区，格式 XRGB8888，宽 1024 像素，因此 pitch 是 4096 字节。fbdev 模拟只保留一个缓冲区。通过 `/dev/fb0` 没有页翻转双缓冲。
 
-### 时钟、SRAM 与 MBUS
+#### 时钟、SRAM 与 MBUS
 
 mixer 的模块时钟由 `CLK_DE` 设置。TCON 通道时钟的父时钟是 `PLL_VIDEO0_4X`。DSI 模块时钟设为 150 MHz。D-PHY 驱动在上电期间独占它的模块时钟。显示引擎还需要自己的 SRAM 段：mixer 往 `0x03000004` 的 bit 27:25 写 5，把内部 SRAM 交给 DE。USB OTG 控制器之后会把同几位抢回 0。显示仍能工作，因为这段 SRAM 只在引擎初始化时需要。
 
 板级文件把 MBUS 主设备 16 提到优先级 3，并把 CPU 限制在 500 Mbps。没有这个优先级时，总线饱和会让显示引擎抢不到带宽，表现为画面滚动或撕裂。
 
-### Cache 与 DMA
+#### Cache 与 DMA
 
 C906/C907 核运行 Sv32，没有 PBMT，所以 DMA 映射无法只靠属性变成非缓存。显示引擎通过 MBUS 读取扫描输出缓冲区。DRM GEM 缓冲区通过 DMA API 分配。如果缓冲区映射成缓存，用户空间程序用 CPU 往里面画之后，必须在下次扫描输出前清 cache，因为 DRM 的页翻转路径不会做这件事。随板的测试程序绕开了这个问题：让 G2D 写缓冲区，唯一的写者是硬件。DE 本身没有需要维护的 cache。
 
-## 用户空间
+### 用户空间
 
-### fb0 与 fbcon
+#### fb0 与 fbcon
 
 控制台是最简单的接口：
 
@@ -455,7 +459,7 @@ cat /sys/class/graphics/fb0/stride
 
 在这块板子上，值分别是 `1024,768`、`32` 和 `4096`。帧缓冲是 XRGB8888：内存里的字节顺序是 B、G、R、X。程序可以 `mmap()` `/dev/fb0` 并写像素，但必须遵守 pitch，也要知道控制台拥有这个缓冲区。
 
-### DRM 设备
+#### DRM 设备
 
 `/dev/dri/card0` 是模式设置节点。镜像里没有 libdrm，所以程序用 `<drm/drm.h>` 和 `<drm/drm_mode.h>` 里的结构体直接调用内核 ioctl：
 
@@ -473,7 +477,7 @@ cat /sys/class/graphics/fb0/stride
 
 在 32 MiB 的板子上，PRIME 导出是最有用的技巧：fbcon 的帧缓冲可以直接复用成 G2D 输出缓冲区，不必再分配一块 3 MiB 的扫描输出缓冲。G2D 驱动以 `V4L2_MEMORY_DMABUF` 接受它。
 
-### 一个最小的 DRM 查询程序
+#### 一个最小的 DRM 查询程序
 
 下面的程序打印连接器、CRTC 和控制台帧缓冲。它和 `fel-stage/src/` 里 `hplay.c`、`vplay.c` 用的是同一套顺序。
 
@@ -548,7 +552,7 @@ connector <id> crtc <id> modes <n>
 fb 1024x768 pitch 4096 handle <handle>
 ```
 
-### 背光
+#### 背光
 
 背光是 `/sys/class/backlight/` 下的标准 LED 类设备。目录名来自设备树节点，所以先列出来，不要写死：
 
@@ -560,7 +564,9 @@ echo 128 > /sys/class/backlight/*/brightness
 
 `max_brightness` 是 255，因为亮度表按 255 缩放。写 0 会让面板变暗，但不会停止 DSI 链路。
 
-## 限制
+## 限制、排错与参考
+
+### 限制
 
 | 限制 | 说明 |
 | --- | --- |
@@ -572,7 +578,7 @@ echo 128 > /sys/class/backlight/*/brightness
 | CPU cache | Sv32 没有 PBMT；CPU 写过的扫描输出缓冲在扫描输出前需要 cache 维护 |
 | 没有硬件光标 | 管线没有光标平面，合成器需要自己混合光标 |
 
-## 故障排查
+### 故障排查
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
@@ -585,7 +591,7 @@ echo 128 > /sys/class/backlight/*/brightness
 | mixer 探测报 `Couldn't claim the SRAM` | 别的驱动占着 DE SRAM 段 | 检查 SRAM 使用者；这段和 USB FIFO 共用，只能申请一次 |
 | 负载下画面撕裂 | 显示引擎在 MBUS 仲裁里抢不到带宽 | 保持 MBUS 主设备 16 的优先级 3 和 CPU 限制 |
 
-## 另见
+### 另见
 
 - [Linux 开发](../index.md)
 - [MBUS 与 SRAM](mbus-sram.md)

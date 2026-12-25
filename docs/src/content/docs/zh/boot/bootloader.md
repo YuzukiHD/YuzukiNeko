@@ -4,7 +4,9 @@ title: "引导程序配置与多系统启动"
 
 F101 上电后先运行 Boot ROM，再由 FEL 或 NOR 中的 SyterKit 引导程序接管。不同系统对引导方式的要求不同：RAM 镜像需要 eFEX helper 先初始化 PSRAM，Linux 需要 `usb-boot` 或 `spinor-boot`，XIP 应用需要 `xip-boot`，UF2 流程需要 `flash-boot`。本页按系统给出配置和命令，SyterKit 的内部实现见 [SyterKit](../dev/linux/components/syterkit.md)。
 
-## 启动链
+## 启动链与选型
+
+### 启动链
 
 ```mermaid
 flowchart TD
@@ -24,7 +26,7 @@ flowchart TD
 
 Boot ROM 根据 NOR 偏移 `0x000000` 是否有有效 eGON 镜像决定进入 FEL 还是从 NOR 启动。FEL 路径不写 NOR，所有镜像通过 USB 写入 SRAM 或 PSRAM。NOR 路径由 `spinor-boot` 或 `flash-boot` 读取固定区域。
 
-## 选择引导方式
+### 选择引导方式
 
 | 系统或镜像 | 引导方式 | 镜像位置 |
 | --- | --- | --- |
@@ -60,7 +62,9 @@ make O=../out/syterkit-yuzukineko CROSS_COMPILE="../toolchains/Xuantie-900-gcc-e
 
 `_fel.bin` 是可直接 `xfel write` 的裸载荷，`_spi.bin` 是带 eGON 校验、用于 NOR 偏移零的镜像。不要把 `_fel.bin` 写到 NOR 零偏移。
 
-## 启动 Zephyr RAM 镜像
+## 按系统启动
+
+### 启动 Zephyr RAM 镜像
 
 先运行与板卡匹配的 PSRAM helper，再写入 Zephyr 镜像：
 
@@ -73,7 +77,7 @@ xfel exec 0x40000000
 
 S4 把 helper 换成 `init_psram_efex_s4.bin`。`zephyr.bin` 的链接地址必须是 `0x40000000`。XIP 配置的镜像不能走这条路径。完整流程见 [Zephyr 编译与运行](../dev/zephyr/zephyr-build-run.md)。
 
-## 启动 RT-Thread 与 ESP-IDF
+### 启动 RT-Thread 与 ESP-IDF
 
 RT-Thread 的 `rtt.bin` 和 ESP-IDF 的 `hello.bin` 与 Zephyr 使用同一条 RAM 路径，只是镜像不同：
 
@@ -86,7 +90,7 @@ xfel exec 0x40000000
 
 ESP-IDF 用 `build/hello_f101.bin` 代替 `rtt.bin`。两者都要求镜像链接在 `0x40000000`，并且控制台引脚与板卡一致。见 [RT-Thread 构建与 RAM 启动](../dev/rt-thread/build-run.md) 和 [ESP-IDF 构建、加载与运行](../dev/esp-idf/build-run.md)。
 
-## 启动 Linux
+### 启动 Linux
 
 Linux 需要 DTB、OpenSBI `fw_jump` 和内核 `Image`。FEL 路径先用 helper 初始化 PSRAM，把三个文件写到固定地址，再运行 `usb-boot`：
 
@@ -111,7 +115,7 @@ xfel reset
 
 写 NOR 会改变上电行为，先备份整片并阅读 [SPI NOR 布局与备份](flash-layout.md)。Buildroot 构建见 [Linux + Buildroot](../dev/linux/linux-buildroot.md)。
 
-## 启动 RustSBI + Asterinas
+### 启动 RustSBI + Asterinas
 
 Asterinas 的预编译整片镜像面向 F101-S3，内部依次是 SyterKit → RustSBI → Asterinas。镜像写到 NOR 偏移零，大小 7,143,424 字节：
 
@@ -122,7 +126,7 @@ xfel reset
 
 串口 UART1 115200 8N1 上出现 BusyBox 提示符即启动成功。镜像来源和校验值见 [RustSBI + Asterinas](../dev/asterinas/rustsbi-asterinas.md)。
 
-## 启动 XIP 应用与 UF2
+### 启动 XIP 应用与 UF2
 
 XIP 应用把代码留在 NOR，由 `xip-boot` 映射窗口后跳转。以 Zephyr XIP 配置为例：
 

@@ -14,7 +14,9 @@ Kconfig 里能打开的设备类有 CDC ACM、HID、MSC、音频、视频、RNDI
 
 在板上运行过的接口见[验证项](#验证项)一节。
 
-## 源码位置
+## 架构与配置
+
+### 源码位置
 
 | 路径（fork 里，相对 `~/f101-zephyr/`） | 内容 |
 | --- | --- |
@@ -32,7 +34,7 @@ Kconfig 里能打开的设备类有 CDC ACM、HID、MSC、音频、视频、RNDI
 | `zephyr/drivers/usb/cherryusb/usb_hc_ohci.c` | OHCI 传输实现（带这个 SoC 需要的数据缓存维护） |
 | `zephyr/drivers/usb/cherryusb/usb_glue_cache.c` | 数据缓存维护函数（clean、invalidate、flush） |
 
-## 架构图
+### 架构图
 
 ```mermaid
 flowchart TB
@@ -104,7 +106,7 @@ flowchart TB
 - 板级胶水只做三件事：开时钟、放复位、取 PHY；连接中断；提供缓存维护函数。其余都在协议栈里。
 - 设备和主机共用一个 PHY，同一时间只有一个能取到（见 [USB](../drivers/usb.md)），所以一个固件里设备栈和主机栈不能同时运行。
 
-## 数据流图
+### 数据流图
 
 设备模式下，主机往 CDC ACM 的批量 OUT 端点写数据，应用把它回显（本文演示）：
 
@@ -139,11 +141,11 @@ flowchart TB
 
 类驱动的登记表 `usbh_class_info` 放在一个单独的链接段里，由 `zephyr/usbh_class_info.ld` 在 `CONFIG_CHERRYUSB_HOST` 时加进链接脚本。`usbh_initialize` 取这个段的起止地址作为匹配表。
 
-## 设备树
+### 设备树
 
 组件本身没有自己的绑定，用的是 [USB](../drivers/usb.md) 一页里的节点：`usbotg`（`allwinner,sunxi-musb`）给设备栈，`usbhci`（`allwinner,sunxi-ehci`）给主机栈，两者都通过 `phys` 指向同一个 `usbphy`。胶水代码在编译期读这些节点，所以节点必须是 `okay`，否则胶水里 `#if DT_HAS_COMPAT_STATUS_OKAY(...)` 整段不编译，链接时就找不到 `usb_sunxi_otg_base()`。
 
-### SoC 设备树里胶水用到的属性
+#### SoC 设备树里胶水用到的属性
 
 ```c
 usbotg: usb@4100000 {
@@ -172,7 +174,7 @@ usbhci: usb@4101000 {
 };
 ```
 
-### 板级设备树
+#### 板级设备树
 
 `yuzukineko.dts` 打开 `usbphy` 和 `usbotg`（设备模式），详见 [USB](../drivers/usb.md)。要做主机，在应用目录里放一个 overlay，把设备控制器关掉、打开主机控制器（本文的主机演示就是这样做的）：
 
@@ -189,7 +191,7 @@ usbhci: usb@4101000 {
 };
 ```
 
-### 绑定
+#### 绑定
 
 | 绑定文件 | 用途 |
 | --- | --- |
@@ -199,11 +201,11 @@ usbhci: usb@4101000 {
 
 属性的完整含义见 [USB](../drivers/usb.md) 的“绑定的属性”。
 
-## Kconfig
+### Kconfig
 
 选项分三组：协议栈本身（`modules/lib/cherryusb/Kconfig`）、Zephyr 的配套选项、`usb_config.h` 里的编译参数。
 
-### 协议栈
+#### 协议栈
 
 | 选项 | 默认 | 含义 |
 | --- | --- | --- |
@@ -260,7 +262,7 @@ usbhci: usb@4101000 {
 
 除了上表的控制器，Kconfig 里还有几十个其他芯片的控制器选项（DWC2、FSDEV、ChipIdea、EHCI 的各厂商版本等），F101 都不用，也没有对应的胶水，选了会编不过或者链接不过。主机侧的 `CONFIG_CHERRYUSB_HOST_MUSB_SUNXI` 同理：F101 的 OTG 控制器作主机的胶水没有写。
 
-### Zephyr 的配套选项
+#### Zephyr 的配套选项
 
 | 选项 | 本文用的值 | 含义 |
 | --- | --- | --- |
@@ -273,7 +275,7 @@ usbhci: usb@4101000 {
 | `CONFIG_USB_PHY_SUNXI` | `y` | PHY 驱动，设备栈和主机栈的胶水都依赖它 |
 | `CONFIG_USB_PHY_SUNXI_INIT_PRIORITY` | 40 | PHY 的初始化优先级 |
 
-### usb_config.h 里的编译参数
+#### usb_config.h 里的编译参数
 
 这些参数在 `zephyr/drivers/usb/cherryusb/usb_config.h` 里写死（带 `#ifndef` 的可以被 Kconfig 覆盖）。要改就改这个文件。
 
@@ -549,9 +551,9 @@ void usb_dcache_flush(uintptr_t addr, size_t size)
 
 演示由两个源文件组成。CherryUSB 的头文件和 Zephyr 的头文件有同名的宏（比如 `__PACKED`），不能放在同一个源文件里包含，所以 CherryUSB 相关的代码在 `usb_dev.c`（设备）和 `usb_host.c`（主机），Zephyr 相关的在 `main.c`，两边用几个外部函数连接。
 
-## 设备栈：初始化
+### 初始化
 
-### usbd_initialize
+#### usbd_initialize
 
 ```c
 int usbd_initialize(uint8_t busid, uintptr_t reg_base, usbd_event_handler_t event_handler);
@@ -639,7 +641,7 @@ int main(void)
 usbd_initialize: 0
 ```
 
-### usbd_deinitialize
+#### usbd_deinitialize
 
 ```c
 int usbd_deinitialize(uint8_t busid);
@@ -662,7 +664,7 @@ int usb_dev_stop(void)
 usbd_deinitialize: 0
 ```
 
-### usbd_event_handler_t
+#### usbd_event_handler_t
 
 ```c
 typedef void (*usbd_event_handler_t)(uint8_t busid, uint8_t event);
@@ -736,9 +738,9 @@ usbd_initialize: 0
 
 Windows 有时会请求字符串索引 `0xEE`（微软的 OS 字符串描述符）。设备没有这个描述符时，栈会打印 `descriptor <type:3,index:ee> not found!` 并让这次请求失败，设备照常工作。上面这次运行没有出现这几行。
 
-## 设备栈：描述符
+### 描述符
 
-### usbd_desc_register
+#### usbd_desc_register
 
 ```c
 void usbd_desc_register(uint8_t busid, const struct usb_descriptor *desc);
@@ -845,9 +847,9 @@ static void usb_dev_register_descriptors(void)
 
 在主机上能看到枚举结果，主机脚本找到了 VID `1209`、PID `0002` 的串口和一个标签为 `F101DISK` 的卷，见[验证项](#验证项)。
 
-## 设备栈：接口与端点
+### 接口与端点
 
-### usbd_add_interface
+#### usbd_add_interface
 
 ```c
 void usbd_add_interface(uint8_t busid, struct usbd_interface *intf);
@@ -867,7 +869,7 @@ static void usb_dev_add_interfaces(void)
 
 这个接口没有自己的日志。加入后，类请求会出现在后面各个类回调的输出里。
 
-### usbd_add_endpoint
+#### usbd_add_endpoint
 
 ```c
 void usbd_add_endpoint(uint8_t busid, struct usbd_endpoint *ep);
@@ -888,7 +890,7 @@ static struct usbd_endpoint cdc_out_ep = { .ep_addr = CDC_OUT_EP, .ep_cb = cdc_b
 static struct usbd_endpoint cdc_in_ep = { .ep_addr = CDC_IN_EP, .ep_cb = cdc_bulk_in };
 ```
 
-### usbd_ep_start_read
+#### usbd_ep_start_read
 
 ```c
 int usbd_ep_start_read(uint8_t busid, const uint8_t ep, uint8_t *data, uint32_t data_len);
@@ -923,7 +925,7 @@ static void cdc_bulk_out(uint8_t busid, uint8_t ep, uint32_t nbytes)
 [echo] received 1019 bytes in 2 transfer(s), sent back 1019 bytes, 0 break(s)
 ```
 
-### usbd_ep_start_write
+#### usbd_ep_start_write
 
 ```c
 int usbd_ep_start_write(uint8_t busid, const uint8_t ep, const uint8_t *data, uint32_t data_len);
@@ -951,9 +953,9 @@ static void cdc_bulk_in(uint8_t busid, uint8_t ep, uint32_t nbytes)
 
 板上输出同上：主机收到的数据和发出的完全一致（`same = True`）。
 
-## 设备栈：状态查询
+### 状态查询
 
-### usbd_get_device_speed
+#### usbd_get_device_speed
 
 ```c
 uint8_t usbd_get_device_speed(uint8_t busid);
@@ -961,7 +963,7 @@ uint8_t usbd_get_device_speed(uint8_t busid);
 
 返回枚举时协商出的速度：`USB_SPEED_FULL`（2）或 `USB_SPEED_HIGH`（3）。
 
-### usb_device_is_configured
+#### usb_device_is_configured
 
 ```c
 bool usb_device_is_configured(uint8_t busid);
@@ -969,7 +971,7 @@ bool usb_device_is_configured(uint8_t busid);
 
 主机是否已经选定配置。
 
-### usb_device_is_suspend
+#### usb_device_is_suspend
 
 ```c
 bool usb_device_is_suspend(uint8_t busid);
@@ -994,7 +996,7 @@ void usb_dev_report_state(void)
 [usb] speed 3 (3 = high), configured 1, suspended 0
 ```
 
-### usbd_get_ep_mps
+#### usbd_get_ep_mps
 
 ```c
 uint16_t usbd_get_ep_mps(uint8_t busid, uint8_t ep);
@@ -1002,7 +1004,7 @@ uint16_t usbd_get_ep_mps(uint8_t busid, uint8_t ep);
 
 端点的最大包长，`ep` 带方向位。
 
-### usbd_get_ep_mult
+#### usbd_get_ep_mult
 
 ```c
 uint8_t usbd_get_ep_mult(uint8_t busid, uint8_t ep);
@@ -1018,7 +1020,7 @@ static void report_endpoint_mps(uint8_t ep)
 }
 ```
 
-### usbd_get_ep_info
+#### usbd_get_ep_info
 
 ```c
 int usbd_get_ep_info(uint8_t busid, uint8_t ep, struct usbd_endpoint_info *ep_info);
@@ -1067,7 +1069,7 @@ void usb_dev_report_endpoints(void)
 [usb] ep 0x82: type 2, mps 512, interval 0
 ```
 
-### usbd_send_remote_wakeup
+#### usbd_send_remote_wakeup
 
 ```c
 int usbd_send_remote_wakeup(uint8_t busid);
@@ -1103,11 +1105,11 @@ void usb_dev_try_remote_wakeup(void)
 
 成功路径需要主机支持远程唤醒，见[验证项](#验证项)。
 
-## CDC ACM 设备类
+### CDC ACM 设备类
 
 CDC ACM 类（`class/cdc/usbd_cdc_acm.c`）处理串口相关的类请求，把它们转成下面这些回调。回调都是弱符号（`__WEAK`），应用定义同名函数就覆盖默认实现。回调在中断里运行。
 
-### usbd_cdc_acm_init_intf
+#### usbd_cdc_acm_init_intf
 
 ```c
 struct usbd_interface *usbd_cdc_acm_init_intf(uint8_t busid, struct usbd_interface *intf);
@@ -1115,7 +1117,7 @@ struct usbd_interface *usbd_cdc_acm_init_intf(uint8_t busid, struct usbd_interfa
 
 初始化一个 CDC ACM 接口（控制接口和数据接口各调一次），登记类请求处理函数，返回 `intf` 供 `usbd_add_interface` 使用。数据收发不在类驱动里，由应用对批量端点调 `usbd_ep_start_read/write`。用法见上面的 `usb_dev_add_interfaces`。
 
-### usbd_cdc_acm_set_dtr
+#### usbd_cdc_acm_set_dtr
 
 ```c
 void usbd_cdc_acm_set_dtr(uint8_t busid, uint8_t intf, bool dtr);
@@ -1138,7 +1140,7 @@ void usbd_cdc_acm_set_dtr(uint8_t busid, uint8_t intf, bool state)
 [cdc] set_dtr: intf 0, DTR 0
 ```
 
-### usbd_cdc_acm_set_rts
+#### usbd_cdc_acm_set_rts
 
 ```c
 void usbd_cdc_acm_set_rts(uint8_t busid, uint8_t intf, bool rts);
@@ -1159,7 +1161,7 @@ void usbd_cdc_acm_set_rts(uint8_t busid, uint8_t intf, bool state)
 [cdc] set_rts: intf 0, RTS 1
 ```
 
-### usbd_cdc_acm_set_line_coding
+#### usbd_cdc_acm_set_line_coding
 
 ```c
 void usbd_cdc_acm_set_line_coding(uint8_t busid, uint8_t intf, struct cdc_line_coding *line_coding);
@@ -1183,7 +1185,7 @@ void usbd_cdc_acm_set_line_coding(uint8_t busid, uint8_t intf, struct cdc_line_c
 [cdc] set_line_coding: 115200 baud, 8 data bits, parity 0, stop bits 0
 ```
 
-### usbd_cdc_acm_get_line_coding
+#### usbd_cdc_acm_get_line_coding
 
 ```c
 void usbd_cdc_acm_get_line_coding(uint8_t busid, uint8_t intf, struct cdc_line_coding *line_coding);
@@ -1205,7 +1207,7 @@ void usbd_cdc_acm_get_line_coding(uint8_t busid, uint8_t intf, struct cdc_line_c
 [cdc] get_line_coding: 115200 baud
 ```
 
-### usbd_cdc_acm_send_break
+#### usbd_cdc_acm_send_break
 
 ```c
 void usbd_cdc_acm_send_break(uint8_t busid, uint8_t intf);
@@ -1228,11 +1230,11 @@ void usbd_cdc_acm_send_break(uint8_t busid, uint8_t intf)
 [cdc] send_break: intf 0
 ```
 
-## MSC 设备类
+### MSC 设备类
 
 MSC 类（`class/msc/usbd_msc.c`）实现 SCSI over Bulk-Only，应用只提供介质：容量，读扇区，写扇区。示例用 128 KiB 的 RAM（256 个 512 字节扇区）作介质，开机时在里面格式化出一个 FAT12 文件系统，卷标 `F101DISK`，有一个 `README.TXT`。主机写入的内容只存在 RAM 里，断电丢失。
 
-### usbd_msc_init_intf
+#### usbd_msc_init_intf
 
 ```c
 struct usbd_interface *usbd_msc_init_intf(uint8_t busid, struct usbd_interface *intf, const uint8_t out_ep, const uint8_t in_ep);
@@ -1250,7 +1252,7 @@ static void usb_dev_add_interfaces(void)
 }
 ```
 
-### usbd_msc_get_cap
+#### usbd_msc_get_cap
 
 ```c
 void usbd_msc_get_cap(uint8_t busid, uint8_t lun, uint32_t *block_num, uint32_t *block_size);
@@ -1273,7 +1275,7 @@ void usbd_msc_get_cap(uint8_t busid, uint8_t lun, uint32_t *block_num, uint32_t 
 [msc] medium 256 blocks of 512 bytes, 53 reads (27136 bytes), 32 writes (16384 bytes)
 ```
 
-### usbd_msc_sector_read
+#### usbd_msc_sector_read
 
 ```c
 int usbd_msc_sector_read(uint8_t busid, uint8_t lun, uint32_t sector, uint8_t *buffer, uint32_t length);
@@ -1295,7 +1297,7 @@ int usbd_msc_sector_read(uint8_t busid, uint8_t lun, uint32_t sector, uint8_t *b
 }
 ```
 
-### usbd_msc_sector_write
+#### usbd_msc_sector_write
 
 ```c
 int usbd_msc_sector_write(uint8_t busid, uint8_t lun, uint32_t sector, uint8_t *buffer, uint32_t length);
@@ -1319,7 +1321,7 @@ int usbd_msc_sector_write(uint8_t busid, uint8_t lun, uint32_t sector, uint8_t *
 
 主机脚本读了 `README.TXT`，写了 `HELLO.TXT` 再读回来，板上统计的结果是 53 次读 27136 字节、32 次写 16384 字节（含 Windows 挂载卷时自己的读写）。读写的结果见[验证项](#验证项)。
 
-### usbd_msc_set_readonly
+#### usbd_msc_set_readonly
 
 ```c
 void usbd_msc_set_readonly(uint8_t busid, bool readonly);
@@ -1342,7 +1344,7 @@ static void msc_set_readonly(uint8_t busid, bool readonly)
 [msc] set_readonly: 0
 ```
 
-### usbd_msc_get_popup
+#### usbd_msc_get_popup
 
 ```c
 bool usbd_msc_get_popup(uint8_t busid);
@@ -1377,7 +1379,7 @@ void usb_dev_msc_report(void)
 [msc] get_popup: 0
 ```
 
-### 其他设备类
+#### 其他设备类
 
 HID（`usbd_hid_init_intf`）、音频、视频、RNDIS/ECM/NCM、DFU、vendor display 在 Kconfig 里可以打开，源码都在 `class/` 下，用法和上面一样：用 `*_DESCRIPTOR_INIT` 宏拼描述符，`*_init_intf` 加接口，实现类的回调。vendor display 有单独的示例 `zephyr/samples/drivers/usb/cherryusb_display`。
 
@@ -1389,9 +1391,9 @@ HID（`usbd_hid_init_intf`）、音频、视频、RNDIS/ECM/NCM、DFU、vendor d
 
 示例函数按源码里的接口声明写，整个主机演示能编译，初始化部分在板上运行过。
 
-## 主机栈：初始化
+### 初始化
 
-### usbh_initialize
+#### usbh_initialize
 
 ```c
 int usbh_initialize(uint8_t busid, uintptr_t reg_base, usbh_event_handler_t event_handler);
@@ -1421,7 +1423,7 @@ usbh_initialize: 0
 [I/USB] OHCI n_ports:1
 ```
 
-### usbh_event_handler_t
+#### usbh_event_handler_t
 
 ```c
 typedef void (*usbh_event_handler_t)(uint8_t busid, uint8_t hub_index, uint8_t hub_port, uint8_t intf, uint8_t event);
@@ -1477,7 +1479,7 @@ static void usbh_event_handler(uint8_t busid, uint8_t hub_index, uint8_t hub_por
 
 板上输出：本次运行里出现的是 `INIT`（见上），没有设备所以没有其他事件。
 
-### usbh_deinitialize
+#### usbh_deinitialize
 
 ```c
 int usbh_deinitialize(uint8_t busid);
@@ -1508,9 +1510,9 @@ int usb_host_stop(void)
 usbh_deinitialize: 0
 ```
 
-## 主机栈：查询
+### 查询
 
-### usbh_find_hubport
+#### usbh_find_hubport
 
 ```c
 struct usbh_hubport *usbh_find_hubport(uint8_t busid, uint8_t hub_index, uint8_t hub_port);
@@ -1552,7 +1554,7 @@ bool usb_host_connected(struct usbh_hubport *hport)
 [host] port 1: no device
 ```
 
-### usbh_get_hport_active_config_index
+#### usbh_get_hport_active_config_index
 
 ```c
 uint8_t usbh_get_hport_active_config_index(struct usbh_hubport *hport);
@@ -1568,7 +1570,7 @@ uint8_t usb_host_config_index(struct usbh_hubport *hport)
 }
 ```
 
-### usbh_find_class_instance
+#### usbh_find_class_instance
 
 ```c
 void *usbh_find_class_instance(const char *devname);
@@ -1589,7 +1591,7 @@ void *usb_host_find(const char *name)
 }
 ```
 
-### lsusb
+#### lsusb
 
 ```c
 int lsusb(int argc, char **argv);
@@ -1613,9 +1615,9 @@ void usb_host_lsusb(void)
 /:  Bus 00.Port 1: Dev 1, Class=root_hub, Driver=hcd, 480M
 ```
 
-## 主机栈：控制传输
+### 控制传输
 
-### usbh_control_transfer
+#### usbh_control_transfer
 
 ```c
 int usbh_control_transfer(struct usbh_hubport *hport, struct usb_setup_packet *setup, uint8_t *buffer);
@@ -1648,7 +1650,7 @@ int usb_host_read_device_descriptor(struct usbh_hubport *hport)
 }
 ```
 
-### usbh_get_string_desc
+#### usbh_get_string_desc
 
 ```c
 int usbh_get_string_desc(struct usbh_hubport *hport, uint8_t index, uint8_t *output, uint16_t output_len);
@@ -1672,7 +1674,7 @@ int usb_host_read_string(struct usbh_hubport *hport, uint8_t index)
 }
 ```
 
-### usbh_set_interface
+#### usbh_set_interface
 
 ```c
 int usbh_set_interface(struct usbh_hubport *hport, uint8_t intf, uint8_t altsetting);
@@ -1691,11 +1693,11 @@ int usb_host_set_alt(struct usbh_hubport *hport, uint8_t intf, uint8_t alt)
 }
 ```
 
-## 主机类：串口
+### 主机类：串口
 
 CDC ACM、FTDI、CH34x、CP210x、PL2303、GSM 都归到 `class/serial/usbh_serial.c` 这一层，接口一样。设备名是 `/dev/ttyACM0` 或 `/dev/ttyUSB0`。
 
-### usbh_serial_open
+#### usbh_serial_open
 
 ```c
 struct usbh_serial *usbh_serial_open(const char *devname, uint32_t open_flags);
@@ -1703,7 +1705,7 @@ struct usbh_serial *usbh_serial_open(const char *devname, uint32_t open_flags);
 
 按设备名打开串口，`open_flags` 是 `USBH_SERIAL_O_RDONLY`、`USBH_SERIAL_O_WRONLY`、`USBH_SERIAL_O_RDWR`，可以或上 `USBH_SERIAL_O_NONBLOCK`。失败返回 `NULL`。
 
-### usbh_serial_control
+#### usbh_serial_control
 
 ```c
 int usbh_serial_control(struct usbh_serial *serial, int cmd, void *arg);
@@ -1711,7 +1713,7 @@ int usbh_serial_control(struct usbh_serial *serial, int cmd, void *arg);
 
 控制命令：`USBH_SERIAL_CMD_SET_ATTR`、`USBH_SERIAL_CMD_GET_ATTR`（`arg` 是 `struct usbh_serial_termios`：波特率、数据位、校验、停止位、硬件流控、读超时），`USBH_SERIAL_CMD_IOCMBIS`、`USBH_SERIAL_CMD_IOCMBIC`、`USBH_SERIAL_CMD_TIOCMSET`、`USBH_SERIAL_CMD_TIOCMGET`（DTR/RTS 等控制线）。成功返回 0。
 
-### usbh_serial_write
+#### usbh_serial_write
 
 ```c
 int usbh_serial_write(struct usbh_serial *serial, const void *buffer, uint32_t buflen);
@@ -1719,7 +1721,7 @@ int usbh_serial_write(struct usbh_serial *serial, const void *buffer, uint32_t b
 
 写数据，返回写出的字节数，失败返回负值。缓冲区要对齐。
 
-### usbh_serial_read
+#### usbh_serial_read
 
 ```c
 int usbh_serial_read(struct usbh_serial *serial, void *buffer, uint32_t buflen);
@@ -1727,7 +1729,7 @@ int usbh_serial_read(struct usbh_serial *serial, void *buffer, uint32_t buflen);
 
 读数据，返回读到的字节数，超时（`rx_timeout`，毫秒，0 表示一直等）返回负的错误码。数据先进环形缓冲区（`CONFIG_USBHOST_SERIAL_RX_SIZE`），再拷出。
 
-### usbh_serial_close
+#### usbh_serial_close
 
 ```c
 int usbh_serial_close(struct usbh_serial *serial);
@@ -1774,7 +1776,7 @@ int usb_host_serial_loopback(const char *name)
 }
 ```
 
-### usbh_serial_run、usbh_serial_stop
+#### usbh_serial_run、usbh_serial_stop
 
 ```c
 void usbh_serial_run(struct usbh_serial *serial);
@@ -1796,9 +1798,9 @@ void usbh_serial_stop(struct usbh_serial *serial)
 }
 ```
 
-## 主机类：大容量存储
+### 主机类：大容量存储
 
-### usbh_msc_run、usbh_msc_stop
+#### usbh_msc_run、usbh_msc_stop
 
 ```c
 void usbh_msc_run(struct usbh_msc *msc_class);
@@ -1820,7 +1822,7 @@ void usbh_msc_stop(struct usbh_msc *msc)
 }
 ```
 
-### usbh_msc_scsi_init
+#### usbh_msc_scsi_init
 
 ```c
 int usbh_msc_scsi_init(struct usbh_msc *msc_class);
@@ -1840,7 +1842,7 @@ int usb_host_msc_init(struct usbh_msc *msc)
 }
 ```
 
-### usbh_msc_scsi_read10
+#### usbh_msc_scsi_read10
 
 ```c
 int usbh_msc_scsi_read10(struct usbh_msc *msc_class, uint32_t start_sector, const uint8_t *buffer, uint32_t nsectors);
@@ -1861,7 +1863,7 @@ int usb_host_msc_read(struct usbh_msc *msc, uint32_t sector)
 }
 ```
 
-### usbh_msc_scsi_write10
+#### usbh_msc_scsi_write10
 
 ```c
 int usbh_msc_scsi_write10(struct usbh_msc *msc_class, uint32_t start_sector, const uint8_t *buffer, uint32_t nsectors);
@@ -1885,9 +1887,9 @@ int usb_host_msc_write(struct usbh_msc *msc, uint32_t sector)
 
 示例写扇区 1 会破坏 U 盘上的数据，不要在有用的盘上用。
 
-## 主机类：HID
+### 主机类：HID
 
-### usbh_hid_run、usbh_hid_stop
+#### usbh_hid_run、usbh_hid_stop
 
 ```c
 void usbh_hid_run(struct usbh_hid *hid_class);
@@ -1909,7 +1911,7 @@ void usbh_hid_stop(struct usbh_hid *hid)
 }
 ```
 
-### usbh_hid_get_report_descriptor
+#### usbh_hid_get_report_descriptor
 
 ```c
 int usbh_hid_get_report_descriptor(struct usbh_hid *hid_class, uint8_t *buffer, uint32_t buflen);
@@ -1929,7 +1931,7 @@ int usb_host_hid_report_descriptor(struct usbh_hid *hid)
 }
 ```
 
-### usbh_hid_parse_report_descriptor
+#### usbh_hid_parse_report_descriptor
 
 ```c
 int usbh_hid_parse_report_descriptor(const uint8_t *report_data, uint32_t report_size, struct usbh_hid_report_info *report_info);
@@ -1949,7 +1951,7 @@ int usb_host_hid_parse(const uint8_t *desc, uint32_t len)
 }
 ```
 
-### usbh_hid_set_idle、usbh_hid_get_idle
+#### usbh_hid_set_idle、usbh_hid_get_idle
 
 ```c
 int usbh_hid_set_idle(struct usbh_hid *hid_class, uint8_t report_id, uint8_t duration);
@@ -1972,7 +1974,7 @@ int usb_host_hid_idle(struct usbh_hid *hid)
 }
 ```
 
-### usbh_hid_set_protocol、usbh_hid_get_protocol
+#### usbh_hid_set_protocol、usbh_hid_get_protocol
 
 ```c
 int usbh_hid_set_protocol(struct usbh_hid *hid_class, uint8_t protocol);
@@ -1995,7 +1997,7 @@ int usb_host_hid_protocol(struct usbh_hid *hid)
 }
 ```
 
-### usbh_hid_get_report、usbh_hid_set_report
+#### usbh_hid_get_report、usbh_hid_set_report
 
 ```c
 int usbh_hid_get_report(struct usbh_hid *hid_class, uint8_t report_type, uint8_t report_id, uint8_t *buffer, uint32_t buflen);
@@ -2019,7 +2021,7 @@ int usb_host_hid_report(struct usbh_hid *hid)
 }
 ```
 
-## 主机栈：综合示例
+### 综合示例
 
 设备出现后，对它做的事按它提供的类驱动分支：
 

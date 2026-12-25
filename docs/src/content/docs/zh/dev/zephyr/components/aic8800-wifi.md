@@ -13,7 +13,9 @@ AIC8800 是爱科微（AICSemi）的 WiFi + 蓝牙二合一芯片，`yuzukineko`
 * 工作模式只接了 STA。源码里有 AP、P2P、射频测试的代码，没有接到 Zephyr 的 WiFi 管理接口，应用用不了。
 * 管理接口只接受开放网络和 WPA2-PSK。`AIC8800_WPA3` 只是编译 SAE 握手，连接请求里的 SAE 会被驱动拒绝。
 
-## 4.5 网络与可选 WPA3 变化
+## 架构、固件与配置
+
+### 4.5 网络与可选 WPA3 变化
 
 4.5 的 Ethernet capability 回调接收网络接口。可选 `CONFIG_AIC8800_WPA3` 使用 TF-PSA-Crypto SAE 后端，显式配置曲线，并为椭圆曲线乘法提供随机回调。secp192r1 被拒绝。已通过启用 WPA3 的扫描构建。下文旧表格／日志描述各自的原始配置。
 
@@ -21,7 +23,7 @@ AIC8800 是爱科微（AICSemi）的 WiFi + 蓝牙二合一芯片，`yuzukineko`
 
 驱动还为 [Miracast](../apps/miracast.md) 提供 Wi-Fi Direct GO 控制，运行时独占无线接口，不能与普通 STA/DLNA 连接并行。
 
-## 架构
+### 架构
 
 ```mermaid
 flowchart TB
@@ -56,7 +58,7 @@ flowchart TB
 | `iw/` | 原厂的 `iw` 命令实现。没有编进 Zephyr 模块（`CMakeLists.txt` 里没有它），所以没有 `iw` 命令 |
 | `dts/bindings/wifi/aicsemi,aic8800.yaml` | 设备树绑定 |
 
-## 数据流
+### 数据流
 
 ```mermaid
 flowchart LR
@@ -86,17 +88,17 @@ flowchart LR
 * 接收：芯片用 SDIO 卡中断（DAT1）通知，接收任务读出数据，`aicz_zif_rx` 拷进 `net_pkt` 交给网络栈。中断是一次性的，读完数据后由接收任务重新打开。
 * 链路状态：连上后 `aicz_link_event(CONNECTED)` 打开载波并启动 DHCPv4；断开时关载波、停 DHCP，并发 `NET_EVENT_WIFI_DISCONNECT_RESULT`。
 
-## 总线与固件加载
+### 总线与固件加载
 
 这一节讲总线接法和芯片的启动过程，蓝牙那一篇不再重复。
 
-### SDIO 总线
+#### SDIO 总线
 
 芯片挂在 SD 主机控制器 `smhc2` 下，是它的子节点（设备树里叫 `aic8800`）。Zephyr 的 `sd` 子系统（`SD_STACK`、`SDIO_STACK`）枚举出这张“卡”，驱动再通过 SDIO 功能访问芯片。日志里的 `sdio card up: 2 functions` 表示枚举出两个功能，驱动的寄存器读写和数据端口（固件下载、命令消息、网络包收发）用的是 function 1。
 
 块大小 512 字节。DMA 要求缓冲区按 64 字节缓存行对齐，驱动内部的收发缓冲区已经按这个对齐。SDIO 的卡中断走 DAT1 线（SDHC 的 `SDHC_INT_SDIO`），所以设备树里 `wakeup-gpios` 可以不接，它只是被配置成输入。主机控制器本身的说明见 [SDHC 主机控制器](../drivers/sdhc.md)。
 
-### 启动顺序
+#### 启动顺序
 
 芯片不在系统启动时初始化，而是在应用第一次用到它的时候：第一个 `NET_REQUEST_WIFI_SCAN` 或 `NET_REQUEST_WIFI_CONNECT` 调用 `aicz_wifi_start()`，进入 `aic_wifi_init()`。蓝牙的 `bt_enable()` 也会调到同一个函数，只会启动一次。
 
@@ -107,7 +109,7 @@ flowchart LR
 5. 下载固件到芯片的 RAM，然后发“启动应用”命令，芯片开始运行 FullMAC 固件。
 6. 等待芯片就绪，读出 MAC 地址，建立 `fhost` 任务、起 wpa_supplicant 任务，接口可以用。
 
-### 固件放在哪里
+#### 固件放在哪里
 
 固件是 `host/drv/fw/` 里的 C 头文件，里面是字节数组，每个芯片型号一组（主固件、补丁、补丁表、校准数据、射频测试固件），整个目录的源码约 7.8 MB（十六进制文本），编译后随镜像一起链接。所以：
 
@@ -117,7 +119,7 @@ flowchart LR
 
 蓝牙的固件、补丁和配置在同一次启动里经 SDIO 一起下载（`CONFIG_AIC8800_BT` 时才编译蓝牙的下载代码），WiFi 固件是主体。
 
-### 芯片识别
+#### 芯片识别
 
 芯片识别在日志里能看到，是上板能确认的部分。启动成功时日志是：
 
@@ -134,7 +136,7 @@ aic8800: Start app: 00120000
 
 `sdio card up: 2 functions` 说明 SDIO 枚举成功。`chip_id=c3, chip_sub_id=2` 是芯片自己的标识。固件按 `@ = 120000` 的地址、`336848` 字节的主固件下载到芯片 RAM。`rd_version_val` 是固件起来后读回的版本。`Start app` 之后芯片开始工作。
 
-## 设备树
+### 设备树
 
 | 文件 | 作用 |
 | --- | --- |
@@ -142,7 +144,7 @@ aic8800: Start app: 00120000
 | `dts/riscv/allwinner/sun252i_f101.dtsi` | SoC 设备树：`smhc2` 控制器，默认 `disabled` |
 | `boards/yuzukihd/yuzukineko/yuzukineko.dts` | 板级设备树：`smhc2` 的引脚、4 位总线、`aic8800` 子节点 |
 
-### 板级设备树：yuzukineko.dts
+#### 板级设备树：yuzukineko.dts
 
 ```c
 &pio {
@@ -192,7 +194,7 @@ aic8800: Start app: 00120000
 
 本文的演示不用蓝牙，`bt-reset-gpios` 在 `CONFIG_AIC8800_BT` 没打开时不会被用到。`wakeup-gpios` 在 `yuzukineko` 上没有接，所以板级设备树里没有这一行。
 
-### 绑定：aicsemi,aic8800.yaml
+#### 绑定：aicsemi,aic8800.yaml
 
 ```yaml
 # Copyright (c) 2026 Yuzuki Tsuru
@@ -244,7 +246,7 @@ properties:
 
 绑定还包含 `base.yaml`。节点必须启用，并且是 SD 主机控制器的子节点。`CONFIG_AIC8800` 打开而设备树里没有这个节点时，编译会报 `CONFIG_AIC8800 needs an enabled node compatible with "aicsemi,aic8800"`。
 
-## Kconfig
+### Kconfig
 
 | 选项 | 默认 | 含义 |
 | --- | --- | --- |
@@ -741,11 +743,13 @@ static int demo_disconnect(struct net_if *iface)
 | Zephyr 的 `wifi` shell 命令 | 演示不开 shell |
 | 蓝牙 | 另见 [AIC8800 BT](aic8800-bt.md) |
 
-## 完整 demo 程序
+## 完整示例与日志
+
+### 完整 demo 程序
 
 演示代码在 `examples/aic8800_wifi_api`，包含三个文件。`CMakeLists.txt` 把 AIC8800 模块用 `ZEPHYR_EXTRA_MODULES` 指给 CMake（它不在默认的模块列表里）。
 
-### CMakeLists.txt
+#### CMakeLists.txt
 
 ```cmake
 cmake_minimum_required(VERSION 3.20.0)
@@ -759,7 +763,7 @@ project(aic8800_wifi_api)
 target_sources(app PRIVATE src/main.c)
 ```
 
-### prj.conf
+#### prj.conf
 
 ```ini
 # AIC8800 驱动：Kconfig 会选中 SDHC、SDIO 栈、网络栈和 WiFi 管理接口
@@ -810,7 +814,7 @@ CONFIG_VDEC=n
 CONFIG_TEST_RANDOM_GENERATOR=y
 ```
 
-### src/main.c
+#### src/main.c
 
 ```c
 /*
@@ -1103,7 +1107,7 @@ int main(void)
 }
 ```
 
-### 编译和运行
+#### 编译和运行
 
 ```sh
 . ~/f101-zephyr/env.sh
@@ -1115,7 +1119,7 @@ west build -b yuzukineko -d build/aic8800-wifi examples/aic8800_wifi_api
 
 下载运行的方法见[编译与运行](../zephyr-build-run.md)。`smhc2` 的引脚和 I2S0、USB 主机的 VBUS 开关共用，运行这个程序时不要同时用这些外设。
 
-### 上电后第一条 SDIO 命令失败
+#### 上电后第一条 SDIO 命令失败
 
 修改前的一次启动里（板子断电 1 秒再上电，上一个程序还在运行时被断电），芯片的 SDIO 已经枚举成功（`sdio card up: 2 functions`），但是 `chipid 3` 之后的第一条命令写入返回 `-22`，5 秒后读芯片寄存器超时，固件没有下载，扫描返回 `-EIO`：
 
@@ -1136,7 +1140,7 @@ aic8800: wifi_open fail, ret=-1
 
 再遇到启动失败时，看日志里有没有 `sdio card up`、`sdio write retry` 和 `Start app`，重新上电即可。
 
-## 板子上的完整日志
+### 板子上的完整日志
 
 下面是程序的完整串口日志，从 Zephyr 的启动横幅开始：前面是芯片启动（上电、SDIO 枚举、芯片识别、固件下载），然后是两次扫描、参数检查、对不存在的网络的连接和断开。
 

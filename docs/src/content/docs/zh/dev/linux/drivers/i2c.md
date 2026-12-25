@@ -18,7 +18,9 @@ F101 上有三个 I²C 控制器，Allwinner 文档里叫 TWI。它们就是大�
 | Kconfig | `CONFIG_I2C`、`CONFIG_I2C_MV64XXX`、`CONFIG_I2C_CHARDEV` |
 | 用户态 | `/dev/i2c-N`、`/sys/bus/i2c/devices`、`i2cdetect`、`i2cget`、`i2cset`、`i2cdump`、`i2ctransfer` |
 
-## 总线的工作原理
+## 硬件与配置
+
+### 总线的工作原理
 
 SDA 和 SCL 都得上拉。`i2c2_pb2_pins` 组没有设置任何偏置，上拉是底板的事。没有上拉，线永远升不起来，每次传输都会超时失败。控制器输出是开漏的，自己并不提供上拉。
 
@@ -55,7 +57,7 @@ SDA 和 SCL 都得上拉。`i2c2_pb2_pins` 组没有设置任何偏置，上拉�
 
 地址上的 NACK（`0x20` 或 `0x48`）正是扫描时发现某地址上没人的正常方式。写数据字节时的 NACK 表示目标拒绝了这一字节。驱动把这种情况变成 `write()` 或 ioctl 上的 I/O 错误。
 
-### 总线时序
+#### 总线时序
 
 时钟寄存器里放的不是速率，而是两个因子 `M` 和 `N`，这个变体的硬件把输入时钟除以 `10 × (M + 1) × 2^N`。驱动的 `mv64xxx_calc_freq()` 实现的就是这个公式，`mv64xxx_find_baud_factors()` 在 `N` 从 0 到 7、`M` 从 0 到 15 里找不超过目标频率的最大值。`clk_n_base_0` 标志对 Allwinner 的 compatible 置位，让幂次是 `2^N` 而不是 `2^(N+1)`。
 
@@ -72,7 +74,7 @@ SDA 和 SCL 都得上拉。`i2c2_pb2_pins` 组没有设置任何偏置，上拉�
 
 这个控制器不支持 Marvell 的卸载引擎。`offload_enabled` 只对 `marvell,mv78230-i2c` 置位，所以在 F101 上每条消息都走中断状态机。总线恢复在名义上是接好的（`mv64xxx_i2c_init_recovery_info()` 在设备有 pinctrl 时给适配器挂上 `bus_recovery_info`），但板子没有声明基于 GPIO 的恢复状态，通用的恢复流程没法用 GPIO 模拟 SCL。目标拉住 SDA 导致总线卡死时只能断电重来，ioctl 救不回来。
 
-## 设备树
+### 设备树
 
 三个控制器除了地址和中断之外完全一样：
 
@@ -133,7 +135,7 @@ i2c2_pb2_pins: i2c2-pb2-pins {
 
 绑定文件是 `Documentation/devicetree/bindings/i2c/marvell,mv64xxx-i2c.yaml`。它要求 `compatible`、`reg`、`interrupts` 和 `clocks`，允许 `clock-frequency`、`resets`、`#address-cells`/`#size-cells`，也说明了 `marvell,mv78230` 的卸载属性——这颗 SoC 用不上。
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_I2C=y
@@ -145,9 +147,11 @@ CONFIG_I2C_CHARDEV=y
 
 工具来自 BusyBox，不是 i2c-tools 软件包。出厂 `.config` 里 `CONFIG_I2CGET`、`CONFIG_I2CSET`、`CONFIG_I2CDUMP`、`CONFIG_I2CDETECT` 和 `CONFIG_I2CTRANSFER` 全部使能，applet 装到 `/usr/sbin`。
 
-## 驱动内部
+## 驱动实现、接口与示例
 
-### 探测路径
+### 驱动内部
+
+#### 探测路径
 
 `drivers/i2c/busses/i2c-mv64xxx.c` 里的 `mv64xxx_i2c_probe()`：
 
@@ -160,7 +164,7 @@ CONFIG_I2C_CHARDEV=y
 
 驱动里没有 DMA 通道，也没有每条传输的缓冲区：消息数组原地遍历，每个 `struct i2c_msg` 直接指向调用者的缓冲区。先写寄存器地址再读的组合访问写成两条消息，由状态机变成重复 START。
 
-### 状态机
+#### 状态机
 
 `mv64xxx_i2c_xfer()` 把 `atomic` 置 0 并调用 `mv64xxx_i2c_xfer_core()`，后者用 `mv64xxx_i2c_prepare_for_io()` 准备第一条消息，启动传输，然后在 `drv_data->waitq` 上等待。中断处理 `mv64xxx_i2c_intr()` 对状态码运行 `mv64xxx_i2c_fsm()`，再运行 `mv64xxx_i2c_do_action()`，由它写下一个字节、发 STOP 或开始下一条消息。最后一条消息完成，或者 NACK、仲裁丢失让传输中止时，处理函数把 `drv_data->block = 0` 并唤醒等待者，后者返回传输的消息数或负的 errno。
 
@@ -168,25 +172,25 @@ CONFIG_I2C_CHARDEV=y
 
 I²C 核心用适配器锁串行化同一条总线上的每次传输，所以驱动里的单个 `waitq`、`block` 标志和 `msgs` 指针同一时刻只会被一个调用者使用。第二个打开同一个 `/dev/i2c-N` 的进程在核心里等，不在驱动里等。一次传输期间整条总线都归它所有：两个进程的字节不会在同一条适配器上交错，但也没有东西阻止某个调用者用一次很长的组合传输占着总线，让其他人等着。
 
-### 中断与标志位的特殊之处
+#### 中断与标志位的特殊之处
 
 只要控制寄存器显示 IFLG 置位，处理函数就继续循环。在 Allwinner 变体上，它清除标志的方式是把缓存的控制值连同 IFLG 一起写回，这就是 `irq_clear_inverted` 的含义。普通 mv64xxx 是反过来清的。它直到整个循环结束才放自旋锁，所以一连串状态机步骤在一次进入里处理完，不会重入。
 
 如果控制器报了中断但状态寄存器还没跟上，原子路径会加上前面提到的 100 ns 延时。中断模式下不需要这个延时。
 
-### 错误路径
+#### 错误路径
 
 缺时钟会让探测失败，并打印 `mv64xxx_of_config()` 的消息（"CLK is mandatory when using DT to describe the i2c bus"）。请求的频率没有任何 `M`/`N` 组合能产生时返回 `-EINVAL`。实际上从 24 MHz 出发，所有标准速率都能凑出来。地址上的 NACK 表现为 `-ENXIO`，也就是核心"没有这个目标"的错误。仲裁丢失会以状态机的错误结束传输。总线卡死则在一秒适配器超时后以 `-ETIMEDOUT` 失败。`i2cget` 打印错误并以非零状态退出。
 
-### 运行时电源管理
+#### 运行时电源管理
 
 驱动带自动挂起使能运行时 PM。`mv64xxx_i2c_runtime_suspend()` 断言复位并关掉两个时钟，resume 反过来做。寄存器状态没有单独保存——设备挂起时状态机一定是空闲的，下一次传输会重新初始化控制器。
 
-## 用户态接口
+### 用户态接口
 
 有了 `CONFIG_I2C_CHARDEV`，每个注册的适配器都会得到一个字符设备。设备号是适配器号，而适配器号*不是*设备树标签。
 
-### 到底是第几条总线？
+#### 到底是第几条总线？
 
 这很重要，因为下面所有命令里的 `/dev/i2c-N` 用的就是这个号。`mv64xxx_i2c_probe()` 设置 `adapter.nr = pd->id`，也就是平台设备 id。由设备树节点创建、又没有 `i2cN` alias 的平台设备 id 是 -1，于是 `i2c_add_numbered_adapter()` 落到 `i2c_add_adapter()`，后者问 `of_alias_get_id(dev->of_node, "i2c")`，拿到的还是 -1，就用第一个空闲总线号注册适配器。
 
@@ -213,9 +217,9 @@ aliases {
 
 工具用的就是 `i2c-dev` 接口。相关 ioctl 有 `I2C_SLAVE`（给普通 `read()`/`write()` 设定目标地址）、`I2C_RDWR`（工具使用的组合传输）、`I2C_FUNCS`（`i2cdetect -F` 背后的能力字）、`I2C_SMBUS` 和 `I2C_TENBIT`。`I2C_SLAVE_FORCE` 绕过"地址已被占用"的检查，就是工具里 `-f` 选中的那个。
 
-## 工作示例
+### 工作示例
 
-### 示例 1：找到总线并扫描
+#### 示例 1：找到总线并扫描
 
 ```sh
 i2cdetect -l
@@ -239,7 +243,7 @@ i2c-0	i2c       	mv64xxx_i2c adapter             	I2C adapter
 
 第一行来自 `i2cdetect -l`，它列出 `/sys/class/i2c-dev/*` 并打印适配器名和算法。表是扫描结果：0x00-0x02 和 0x78-0x7f 在默认范围之外，打印为空白。`--` 表示没有 ACK。有应答的地址会打印自己的编号。默认的 `auto` 模式对大多数地址用 SMBus quick 写，对 0x30-0x37 和 0x50-0x5f 用读字节探测。`-q` 强制 quick 写，`-r` 强制读字节探测，`-a` 把范围扩大到 0x00-0x7f。BusyBox 的源码提醒 quick 写已知会损坏 Atmel AT24RF08 EEPROM，读字节探测则可能锁住某些 SMBus 时钟芯片。面对未知总线时，把扫描范围缩到能容纳该设备的最小范围，例如 `i2cdetect -y 0 0x48 0x4f`。
 
-### 示例 2：适配器能做什么
+#### 示例 2：适配器能做什么
 
 ```sh
 i2cdetect -F 0
@@ -268,7 +272,7 @@ I2C block read                   yes
 
 这来自 `mv64xxx_i2c_functionality()`，它返回 `I2C_FUNC_I2C | I2C_FUNC_10BIT_ADDR | I2C_FUNC_SMBUS_EMUL`。`SMBUS_EMUL` 包含块写和 I²C 块位，但不包含读块和块过程调用，所以那两行是 no。PEC 被声明为支持，尽管控制器不在硬件里计算它。由核心模拟。
 
-### 示例 3：读写寄存器
+#### 示例 3：读写寄存器
 
 假设 `0x50` 上有个目标，寄存器 `0x00` 可读，读操作是两条消息——写寄存器地址、重复 START、读一个字节：
 
@@ -281,7 +285,7 @@ i2cdump -y 0 0x50
 
 `i2ctransfer` 把读到的字节按 `0xNN` 用空格分开打印。`i2cget` 用同样的形式打印单个值。`i2cset` 写入，带 `-r` 时还会读回比较。`i2cdump` 打印目标寄存器的 16 乘 16 表格。具体输出完全取决于设备。适配器提供的是传输形式，不是数据。目标不应答时，这些命令都会以 `read failed: Remote I/O error` 或 `write failed: Remote I/O error` 和一的状态退出，而不是打印一个值。
 
-### 示例 4：一个最小的 i2c-dev 程序
+#### 示例 4：一个最小的 i2c-dev 程序
 
 ioctl 接口小到可以直接用。下面这个程序用一次组合传输读取 `0x50` 目标寄存器 `0x00`：
 
@@ -320,7 +324,9 @@ build-rv32/host/bin/riscv32-buildroot-linux-musl-gcc -static -o i2c-rd i2c-rd.c
 
 `I2C_RDWR` ioctl 把两条消息当成一次事务，中间是重复 START，所以目标看到寄存器写和读是同一次总线操作，中间不释放 SDA。这和 `i2ctransfer -y 0 w1@0x50 0x00 r1` 产生的序列一样。
 
-## 限制
+## 限制、排错与参考
+
+### 限制
 
 | 限制 | 说明 |
 | --- | --- |
@@ -332,7 +338,7 @@ build-rv32/host/bin/riscv32-buildroot-linux-musl-gcc -static -o i2c-rd i2c-rd.c
 | 总线号是动态的 | 没有 `i2cN` alias 时适配器号是第一个空闲号，不是标签里的号 |
 | 没有硬件 PEC | PEC 由 I²C 核心模拟，不是控制器生成的 |
 
-## 故障排查
+### 故障排查
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
@@ -344,7 +350,7 @@ build-rv32/host/bin/riscv32-buildroot-linux-musl-gcc -static -o i2c-rd i2c-rd.c
 | `/dev/i2c-0` 存在但没有设备应答 | 这就是板载总线空着的正常状态 | 给 `PB2`/`PB3` 接设备，或者用有设备的总线 |
 | `i2cdetect` 提示 "bus doesn't support SMBus quick write" | 该适配器缺少对应的功能位 | 用 `-r` 做读字节探测 |
 
-## 相关页面
+### 相关页面
 
 - [Linux 开发](../index.md)：内核配置和启动链。
 - [引脚复用与 GPIO](pinctrl-gpio.md)：`PB2`/`PB3` 引脚组。

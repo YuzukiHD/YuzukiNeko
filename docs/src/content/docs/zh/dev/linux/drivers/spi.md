@@ -19,7 +19,9 @@ F101 的通用 SPI 控制器是 Allwinner 的经典设计：收发各一个 64 �
 | Kconfig | `CONFIG_SPI`、`CONFIG_SPI_SUN6I`、`CONFIG_DMADEVICES`、`CONFIG_DMA_SUN6I` |
 | 用户态 | 没有直接接口；Flash 以 `/dev/mtd*` 出现 |
 
-## 控制器的工作原理
+## 硬件与配置
+
+### 控制器的工作原理
 
 控制器是一个面向字节的引擎，收发 FIFO 分开。一次传输的准备工作是：写传输控制寄存器、FIFO 触发深度和计数，把最初的字节推进发送 FIFO，然后置交换位。接着控制器按时钟相位和极性在 SCK 上移出位，并把回来的数据填进接收 FIFO。传输完成时产生完成中断。FIFO 中断负责让流水线保持进料和排空。
 
@@ -54,7 +56,7 @@ F101 的通用 SPI 控制器是 Allwinner 的经典设计：收发各一个 64 �
 
 片选由控制器驱动。`num_chipselect` 是 4，`use_gpio_descriptors` 让核心先找 `cs-gpios`。板子没有声明，所以用控制器原生的片选输出。`sun6i_spi_set_cs()` 只选择片选号并拉高或拉低 `CS_LEVEL`，不去拨 GPIO。`XCH` 每次传输只置一次，所以整条消息期间 CS 一直有效，包括地址阶段和空周期。
 
-### FIFO 与中断行为
+#### FIFO 与中断行为
 
 F101 变体的 FIFO 深度是 64 字节（`SUN8I_FIFO_DEPTH`，与 H3、R329 相同）。触发深度取决于路径：
 
@@ -63,7 +65,7 @@ F101 变体的 FIFO 深度是 64 字节（`SUN8I_FIFO_DEPTH`，与 H3、R329 相
 
 中断处理是 `sun6i_spi_handler()`。传输完成时清位并完成 `sspi->done`。接收就绪时用 `sun6i_spi_drain_fifo()` 把接收 FIFO 排空，然后再清位，这样在排空和清位之间到达的字节不会丢。发送空时用 `sun6i_spi_fill_fifo()` 续填缓冲区，填完就关掉该中断。先服务、后清位的顺序是有意的，注释里也重复说明了。
 
-### 时钟
+#### 时钟
 
 `mod` 模块时钟由 SPI0 的 `0x0940`、SPI1 的 `0x0944` 处的 CCU 产生。它是在 `dcxo24M`、`pll-peri-1x`、`pll-peri-2x` 和两个音频 PLL 分频之间的 mux，后面跟 `M` 分频（1 到 16）和 `P` 分频（1、2、4、8），bit 31 是门控。驱动完全不碰分频寄存器：`has_clk_ctl = false` 意味着它调用 `clk_set_rate(sspi->mclk, tfr->speed_hz)`，再把 `clk_get_rate()` 读回 `tfr->effective_speed_hz`。父时钟和分频由时钟框架挑选，采样模式根据读回来的速率决定，而不是请求的速率。
 
@@ -75,7 +77,7 @@ F101 变体的 FIFO 深度是 64 字节（`SUN8I_FIFO_DEPTH`，与 H3、R329 相
 
 单次传输上限是 `SUN6I_MAX_XFER_SIZE - 1`，即 16 MiB 减一字节。
 
-## DMA 引擎
+### DMA 引擎
 
 `0x03002000` 处的 `sun6i-dma` 是一个基于描述符的引擎，有 12 个通道寄存器和 64 条请求线，设备树只暴露八个通道：
 
@@ -104,7 +106,7 @@ F101 的配置与 H3 有两处不同，都在 `sun6i_enable_clock_autogate_f101(
 
 驱动注册的能力有内存到内存拷贝、从机 SG 和循环传输。`copy_align` 是 4 字节，最大段是 32 MiB 减一，支持的地址宽度是 1、2、4、8 字节，突发长度是 1、4、8、16。
 
-### SPI 如何使用它
+#### SPI 如何使用它
 
 `spi-sun6i.c` 在探测时按名字申请 `"rx"` 和 `"tx"` 通道。两个设备树项对 SPI0 都指向请求 22，对 SPI1 都是 23：每个控制器一条请求线，两个方向共用。只有 `xfer->len > fifo_depth` 时 `sun6i_spi_can_dma()` 才把传输交给引擎，所以 64 字节以内一律走 PIO。
 
@@ -112,11 +114,11 @@ F101 的配置与 H3 有两处不同，都在 `sun6i_enable_clock_autogate_f101(
 
 任一描述符准备失败时，驱动终止已经提交的接收通道，返回错误，`transfer_one()` 打印 "prepare DMA failed"。等待超时则打印传输长度、速率和经过的毫秒数，终止两个通道并返回 `-ETIMEDOUT`。
 
-### 缓存一致性
+#### 缓存一致性
 
 SoC 总线声明为 `dma-noncoherent`，所以缓冲区的映射很重要。SPI 核心在调用驱动之前用 `dma_map_sg()` 映射传输缓冲区，之后解除映射。在这颗芯片上，缓存维护就是在这些映射调用里做的。DMA 引擎的描述符链表放在来自 DMA 池的内存里，SPI 控制器自己的寄存器访问是 posted write。往 FIFO 写数据和置 `XCH` 之间不需要额外的刷新。改 DMA 设置时，保持描述符提交在 `dma_async_issue_pending()` 之前，现有代码就是这么做的。
 
-## 设备树
+### 设备树
 
 两个控制器是同一个模板：
 
@@ -188,7 +190,7 @@ Flash 节点是 `jedec,spi-nor`，六个分区从 `sun252i-f101-nor-partitions.d
 
 绑定文件是控制器的 `Documentation/devicetree/bindings/spi/allwinner,sun6i-a31-spi.yaml` 和 Flash 的 `Documentation/devicetree/bindings/mtd/jedec,spi-nor.yaml`。控制器绑定要求 `reg`、`interrupts`、`clocks` 和 `clock-names`，F101 的 compatible 与 `allwinner,sun50i-r329-spi` 兜底项列在一起。
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_SPI=y
@@ -201,9 +203,11 @@ CONFIG_DMA_SUN6I=y
 
 `CONFIG_SPI_SPIDEV` *没有*使能，所以即使某个节点写了 spidev 兼容字符串，也不会有 `/dev/spidev*`。
 
-## 驱动内部
+## 驱动实现、接口与示例
 
-### 探测路径
+### 驱动内部
+
+#### 探测路径
 
 `sun6i_spi_probe()`：
 
@@ -217,23 +221,23 @@ CONFIG_DMA_SUN6I=y
 
 `use_gpio_descriptors` 标志意味着核心会找 `cs-gpios`。板子没声明，所以用控制器原生的片选输出，由 `sun6i_spi_set_cs()` 驱动传输控制寄存器里的 `CS_LEVEL`。
 
-### 传输路径
+#### 传输路径
 
 `sun6i_spi_transfer_one()` 就是整条数据路径。它清挂起中断、复位两个 FIFO、设置触发深度、设置模式位、设置计数，填 FIFO 或准备 DMA，使能中断，然后置 `XCH` 启动。接着在 `sspi->done` 上等待，超时时间由 `spi_controller_xfer_timeout()` 算出。完成时排空 FIFO（PIO）或等待接收 DMA 回调（DMA），关中断，返回。
 
 时钟也在同一个函数里设置：要么 `clk_set_rate()` 加采样模式位，要么在 `has_clk_ctl` 为真时写 CDR1/CDR2 分频。F101 走第一条分支。
 
-### 错误路径
+#### 错误路径
 
 超过 16 MiB 减一的传输在编程任何寄存器之前就以 `-EINVAL` 拒绝。DMA 准备失败会打警告并返回错误。调用者看到的是一条失败的 SPI 消息。超时会打印长度、速率和时长，终止所有 DMA 通道并返回 `-ETIMEDOUT`。随后 SPI 核心让这条消息失败。`sun6i_spi_runtime_suspend()` 断言复位并关掉两个时钟，resume 反过来，所以恢复失败的设备在下一次传输时失败，而不是去碰一个没时钟的模块。
 
 驱动不会因为一次传输失败而复位控制器。下一次 `transfer_one()` 一上来就写两个 FIFO 复位，所以重试的消息从干净的 FIFO 开始。如果失败是总线问题而不是 FIFO 问题，重试会以同样的方式失败。
 
-### 运行时电源管理
+#### 运行时电源管理
 
 控制器空闲两秒后自动挂起。挂起后的第一次传输经过 `sun6i_spi_runtime_resume()`，它重新打开两个时钟、解除复位，并往 `GBL_CTL` 写主机模式和发送暂停。FIFO 和传输寄存器每次传输都重新编程，所以没有别的东西需要恢复。
 
-## 用户态接口
+### 用户态接口
 
 总线本身没有字符设备。Flash 是一个 MTD 设备，有用的接口是：
 
@@ -247,9 +251,9 @@ CONFIG_DMA_SUN6I=y
 
 总线号是 `spi0`，因为 SoC 设备树的 aliases 里有 `spi0 = &spi0;`。设备名是控制器名加片选号，所以是 `spi0.0`。MTD 主设备叫 `spi0.0` 也是同一个原因。
 
-## 工作示例
+### 工作示例
 
-### 示例 1：启动时的分区表
+#### 示例 1：启动时的分区表
 
 ```sh
 dmesg | grep -A7 'MTD partitions'
@@ -277,7 +281,7 @@ mtd5: 00100000 00001000 "overlay"
 
 第一段来自 `drivers/mtd/mtdpart.c` 的 `add_mtd_partitions()`，它在注册每个分区时打印偏移和标签。第二段是 `/proc/mtd`，由 `mtd_proc_show()` 按标签、大小、擦除大小格式化。擦除大小是 4 KiB，因为 `CONFIG_MTD_SPI_NOR_USE_4K_SECTORS` 默认为 yes，而 P25Q128H 支持 4 KiB 扇区擦除。
 
-### 示例 2：查看并读取分区
+#### 示例 2：查看并读取分区
 
 ```sh
 mtd_debug info /dev/mtd5
@@ -305,7 +309,7 @@ Copied 4096 bytes from address 0x00000000 in flash to /tmp/head.bin
 
 `mtd_debug` 打印大小有它自己的怪癖：`printsize()` 一直除到值小于 1024，然后用二进制后缀打印最后的商，所以 1 MiB 显示成 `1048576 (1K)`，4096 显示成 `4096 (4K)`。flags 行是 `MTD_CAP_NORFLASH`，因为 `mtd5` 是唯一没有 `read-only` 属性的分区。读 `mtd0` 同理。内容就是 SyterKit 镜像开头的那些字节，命令本身的输出是那行 "Copied"。
 
-### 示例 3：控制器和设备在 sysfs 里的位置
+#### 示例 3：控制器和设备在 sysfs 里的位置
 
 ```sh
 ls /sys/bus/spi/devices/
@@ -321,7 +325,9 @@ spi:spi-nor
 
 设备目录名是 `spi0.0`，即 0 号控制器 0 号片选。`modalias` 是 `spi:spi-nor`，由 `jedec,spi-nor` 兼容字符串推导而来，MTD 驱动就是靠它绑定上的。
 
-## 限制
+## 限制、排错与参考
+
+### 限制
 
 | 限制 | 说明 |
 | --- | --- |
@@ -334,7 +340,7 @@ spi:spi-nor
 | Flash 上没有四线发送 | 出厂 Flash 节点写的是 `spi-tx-bus-width = <1>`，所以不会提供四线地址读 |
 | 65 字节以下走 PIO | 64 字节以内的传输从不使用 DMA |
 
-## 故障排查
+### 故障排查
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
@@ -346,7 +352,7 @@ spi:spi-nor
 | 100 MHz 下从 Flash 读出乱码 | 采样模式或板级时序 | 把频率降到 50 MHz 对比 |
 | SPI0 能用但 SPIF 不能用 | 两个引脚组都占用 `PC0`-`PC5` | `&spi0` 和 `&spif` 只使能一个 |
 
-## 相关页面
+### 相关页面
 
 - [SPIF - SPI NOR Flash](spif-nor.md)：专用控制器和采样点调优。
 - [Flash 布局](../../../boot/flash-layout.md)：分区里是什么，以及怎么写入。

@@ -14,7 +14,9 @@ flowchart TB
     T --> G["getty on ttyS1"]
 ```
 
-## What BusyBox is here
+## Overview and applets
+
+### What BusyBox is here
 
 | Item | Value |
 | --- | --- |
@@ -34,7 +36,7 @@ BusyBox v1.38.0 (2026-09-08 13:40:57 UTC) multi-call binary.
 
 The date is the build time and changes when you rebuild the image. The first line is the quick way to check both the version and whether the binary runs at all.
 
-## Invoking an applet
+### Invoking an applet
 
 BusyBox looks at how it was called. A symlink named `ls` makes the same binary run the `ls` applet, and `busybox ls` does the same explicitly:
 
@@ -93,7 +95,7 @@ ls /tmp/bb | head
 
 `--install` without `-s` creates hard links instead of symlinks. On a read-only filesystem, or when the links already exist and the filesystem refuses to replace them, `--install` reports an error per applet; that is harmless if the links are already there.
 
-### Install paths
+#### Install paths
 
 The shipped image follows the paths from `--list-full`. The counts are links, not applets: three applet names have no link in these four directories (see below).
 
@@ -107,7 +109,7 @@ The shipped image follows the paths from `--list-full`. The counts are links, no
 
 The 284 applets minus the 281 links in those four directories leaves three names. Two are reachable another way: `init` is run as `busybox init` because the path `/sbin/init` is the board script, and `linuxrc` has its own link at `/linuxrc`. Only `ubirename` has no link anywhere, because the MTD utilities install their own `ubi*` tools; run it as `busybox ubirename`.
 
-## The applet list
+### The applet list
 
 This is the complete set compiled into the shipped image, grouped by what you would use it for. Names are exactly what `busybox --list` prints.
 
@@ -128,11 +130,13 @@ This is the complete set compiled into the shipped image, grouped by what you wo
 
 The network applets are present but useless: the kernel is built without `CONFIG_NET`, so the socket calls they make fail before any packet can leave the board. See [Common commands](linux-commands.md) for what actually works.
 
-## ash, the shell
+## Shell and boot initialization
+
+### ash, the shell
 
 `/bin/sh` and `/bin/ash` are the same applet. It is a POSIX shell with a set of bash-compatible extensions enabled, not bash. The image has no bash.
 
-### Builtins
+#### Builtins
 
 `help` is compiled in, and lists the builtins:
 
@@ -147,7 +151,7 @@ Built-in commands:
 
 Everything else, including `ls`, `grep`, `sed`, `awk` and `vi`, is an applet launched as a separate process.
 
-### Syntax differences from bash
+#### Syntax differences from bash
 
 | Feature | In this ash | Notes |
 | --- | --- | --- |
@@ -172,7 +176,7 @@ Everything else, including `ls`, `grep`, `sed`, `awk` and `vi`, is an applet lau
 
 Job control is compiled in: `jobs`, `fg`, `bg`, and `kill` work in an interactive shell. In a script there are no jobs to control, and background processes simply run detached. Use `nohup` or `setsid` for long commands that must survive the console session.
 
-### Arithmetic
+#### Arithmetic
 
 `$((...))` is 64-bit and supports the usual operators, including `**` and base prefixes:
 
@@ -184,11 +188,11 @@ echo $(( (3 + 4) * 5 ))
 
 The first prints `1024`, the second `256`, the third `35`. `let` is a builtin and takes the same expressions. There is no floating point; use `awk` or `bc` for that.
 
-## init and the boot scripts
+### init and the boot scripts
 
 PID 1 is `/sbin/init`, a shell script (see the next section). After it has built the overlay root, it `exec`s `/bin/busybox init`, and from then on the BusyBox init applet is PID 1. It reads `/etc/inittab` and starts the services.
 
-### inittab
+#### inittab
 
 The shipped `/etc/inittab` uses the BusyBox format `<id>:<runlevels>:<action>:<process>`. Runlevels are ignored. The entries that matter at boot are:
 
@@ -213,7 +217,7 @@ ttyS1::respawn:/sbin/getty -L  ttyS1 115200 vt100 # GENERIC_SERIAL
 
 The empty `id` means `/dev/console`; `ttyS1` means the process runs with that tty as stdin, stdout, and stderr. The login prompt is `getty -L` on `ttyS1` at 115200; `-L` sets CLOCAL so getty does not wait for carrier detect. The root account has an empty password.
 
-### rcS and rcK
+#### rcS and rcK
 
 `/etc/init.d/rcS` runs every `S??*` script in lexical order. If the name ends in `.sh`, it is sourced in a subshell with `$1` set to `start`; otherwise it is executed as `"$i" start`. `/etc/init.d/rcK` runs the same list in reverse with `stop`.
 
@@ -237,7 +241,7 @@ run-parts --test /etc/init.d
 
 `--test` lists the scripts without running them; without `--test`, `run-parts DIR` runs every script in lexical order without arguments. That is why it does not fit the boot scripts here: they expect `start` or `stop` as `$1`. For your own services, use a separate directory whose scripts can run with no arguments.
 
-### start-stop-daemon
+#### start-stop-daemon
 
 The daemons that must run in the background use `start-stop-daemon`. `S01syslogd` is a complete example of the pattern:
 
@@ -249,7 +253,7 @@ start-stop-daemon --start --background --make-pidfile \
 
 `--start` starts the program only if no matching process is running. `--background` detaches it, `--make-pidfile` writes the PID to `--pidfile` because BusyBox syslogd does not, and everything after `--` is passed to the daemon. `-n` keeps syslogd in the foreground from the daemon's point of view, which is what makes the PID file meaningful. The stop path uses `--stop` and then polls with `--test` until the process is gone.
 
-### The boot services
+#### The boot services
 
 | Daemon | Arguments | Output / state |
 | --- | --- | --- |
@@ -264,7 +268,7 @@ The logging setup does not work on this kernel. BusyBox syslogd creates a local 
 
 `/var/lib/seedrng` and the rest of `/var` are on the writable JFFS2 overlay, so the seed survives a reboot until the overlay is erased. The overlay is only 1 MiB; anything that writes there consumes it.
 
-### Adding a service
+#### Adding a service
 
 Create a script named `S<number><name>` in `/etc/init.d`, make it executable, and give it `start`, `stop`, and `restart` actions. The number decides the order. This template runs a foreground program under `start-stop-daemon`:
 
@@ -298,7 +302,7 @@ esac
 
 Run it now with `/etc/init.d/S99mydaemon start`. It will run automatically at the next boot. A file created in `/etc/init.d` lands in the JFFS2 upper and survives a reboot, but not a reflash of the full image; to keep it permanently, put the same file under `buildroot-external-yuzukihd/board/yuzukihd/yuzukineko/overlay/etc/init.d/` and rebuild.
 
-### cron
+#### cron
 
 `crond` is already running. `crontab -e` opens the editor set in `/etc/profile`, which is `/bin/vi`; `crontab -l` lists the current table. The format is the usual five fields:
 
@@ -309,7 +313,7 @@ Run it now with `/etc/init.d/S99mydaemon start`. It will run automatically at th
 
 Save the file and crond picks it up within a minute. A job must write its own output: `logger` and syslogd do not work on this kernel, so redirect to a file instead. `/tmp` is a tmpfs and disappears at reboot; put a file you need to keep under `/root` or `/var`. The crontab files live under `/etc/cron/crontabs`; `crond -c DIR` changes the directory if you start it by hand.
 
-## The board's /sbin/init
+### The board's /sbin/init
 
 The kernel mounts the read-only SquashFS as `/` and executes `/sbin/init`. That file is not the BusyBox applet; it is this script, which builds an overlayfs whose lower layer is the SquashFS and whose upper layer is the JFFS2 partition, switches the root onto it, and only then starts BusyBox init.
 
@@ -392,7 +396,9 @@ Line by line:
 
 The script depends on `pivot_root` (the BusyBox fragment enables `CONFIG_PIVOT_ROOT`) and on `flash_erase` from mtd-utils. The old root stays mounted at `/oldroot`; nothing unmounts it, which is also why the overlay's lower layer stays valid.
 
-## vi
+## Common built-in tools
+
+### vi
 
 The editor is the BusyBox vi applet. It is small but usable for editing scripts and configuration on the board.
 
@@ -443,7 +449,7 @@ The commands you need most:
 
 Files under `/etc` are writable because the root is the overlayfs; the change is stored in the JFFS2 upper and survives a reboot. It does not survive flashing a full image.
 
-## microcom
+### microcom
 
 `microcom` copies bytes between stdin/stdout and a tty. It is the way to talk to a serial device or to the USB ACM gadget from the board itself.
 
@@ -473,9 +479,9 @@ Two pitfalls:
 - Ctrl-X exits microcom by default. If the remote device needs a literal Ctrl-X, start with `-X`; then the only way out is to kill the process from another session.
 - `/dev/ttyS1` is the console, and getty owns it. Running microcom on it competes with the login prompt. Use `/dev/ttyGS0` after bringing up the USB gadget, or stop getty first.
 
-## hexdump and md5sum
+### hexdump and md5sum
 
-### hexdump
+#### hexdump
 
 `hexdump` is the general-purpose byte viewer. `-C` gives the canonical hex and ASCII form, `-n` limits the length, and `-s` skips bytes:
 
@@ -516,7 +522,7 @@ hexdump -C -s 0x1000 -n 64 /dev/mtdblock4
 
 Reading an MTD block device is safe. Erasing or writing it is not; see [Common commands](linux-commands.md).
 
-### md5sum
+#### md5sum
 
 `md5sum` prints or checks MD5 digests:
 

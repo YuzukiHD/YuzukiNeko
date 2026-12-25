@@ -4,7 +4,9 @@ title: "Bootloader configuration and booting different systems"
 
 After power-up, F101 runs the Boot ROM first, then a SyterKit bootloader from FEL or NOR takes over. Different systems need different boot paths: RAM images need the eFEX helper to initialize PSRAM first, Linux needs `usb-boot` or `spinor-boot`, XIP applications need `xip-boot`, and the UF2 flow needs `flash-boot`. This page gives the configuration and commands per system; SyterKit internals are in [SyterKit](../dev/linux/components/syterkit.md).
 
-## Boot chain
+## Boot chain and selection
+
+### Boot chain
 
 ```mermaid
 flowchart TD
@@ -24,7 +26,7 @@ flowchart TD
 
 The Boot ROM checks whether NOR offset `0x000000` holds a valid eGON image and either enters FEL or boots from NOR. The FEL path writes nothing to NOR; every image goes to SRAM or PSRAM over USB. The NOR path has `spinor-boot` or `flash-boot` read fixed regions.
 
-## Choosing a boot path
+### Choosing a boot path
 
 | System or image | Boot path | Image location |
 | --- | --- | --- |
@@ -60,7 +62,9 @@ Common outputs:
 
 `_fel.bin` is a raw payload for `xfel write`; `_spi.bin` carries the eGON checksum and is meant for NOR offset zero. Never write `_fel.bin` to NOR offset zero.
 
-## Booting a Zephyr RAM image
+## Booting each system
+
+### Booting a Zephyr RAM image
 
 Run the PSRAM helper that matches the board, then write the Zephyr image:
 
@@ -73,7 +77,7 @@ xfel exec 0x40000000
 
 On S4 replace the helper with `init_psram_efex_s4.bin`. `zephyr.bin` must be linked at `0x40000000`; an XIP configuration cannot use this path. The full flow is in [Zephyr building and running](../dev/zephyr/zephyr-build-run.md).
 
-## Booting RT-Thread and ESP-IDF
+### Booting RT-Thread and ESP-IDF
 
 RT-Thread's `rtt.bin` and ESP-IDF's `hello.bin` use the same RAM path as Zephyr, with a different image:
 
@@ -86,7 +90,7 @@ xfel exec 0x40000000
 
 For ESP-IDF, use `build/hello_f101.bin` instead of `rtt.bin`. Both require an image linked at `0x40000000` and a console matching the board. See [RT-Thread building and RAM boot](../dev/rt-thread/build-run.md) and [ESP-IDF building, loading and running](../dev/esp-idf/build-run.md).
 
-## Booting Linux
+### Booting Linux
 
 Linux needs a DTB, the OpenSBI `fw_jump` and the kernel `Image`. On the FEL path, initialize PSRAM with the helper, write the three files to fixed addresses, then run `usb-boot`:
 
@@ -111,7 +115,7 @@ xfel reset
 
 Writing NOR changes power-on behaviour; back up the whole flash and read [SPI NOR layout and backup](flash-layout.md) first. See [Linux + Buildroot](../dev/linux/linux-buildroot.md) for the build.
 
-## Booting RustSBI + Asterinas
+### Booting RustSBI + Asterinas
 
 The prebuilt Asterinas image targets F101-S3 and contains the chain SyterKit → RustSBI → Asterinas. Write it at NOR offset zero; it is 7,143,424 bytes:
 
@@ -122,7 +126,7 @@ xfel reset
 
 A BusyBox prompt on UART1 at 115200 8N1 means the boot succeeded. Image sources and checksums are in [RustSBI + Asterinas](../dev/asterinas/rustsbi-asterinas.md).
 
-## Booting XIP applications and UF2
+### Booting XIP applications and UF2
 
 An XIP application leaves its code in NOR; `xip-boot` maps the window and jumps. With the Zephyr XIP configuration:
 

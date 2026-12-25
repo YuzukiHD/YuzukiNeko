@@ -10,7 +10,9 @@ title: "手动构建 Linux 镜像"
 BROM → SyterKit → OpenSBI → Linux → BusyBox
 ```
 
-## 准备
+## 准备与分步构建
+
+### 准备
 
 主机需要 `gcc`、`make`、`bison`、`flex`、`bc`、`git`、`squashfs-tools`，以及内核和 SyterKit 常见的其他主机构建依赖。
 
@@ -20,7 +22,7 @@ BROM → SyterKit → OpenSBI → Linux → BusyBox
 mkdir -p ~/f101-linux/build && cd ~/f101-linux
 ```
 
-### 工具链
+#### 工具链
 
 需要两个玄铁（Xuantie）工具链：
 
@@ -52,7 +54,7 @@ tar -xzf Xuantie-900-gcc-elf-newlib-x86_64-V3.2.0-20250627.tar.gz -C toolchain
 tar -xzf Xuantie-900-gcc-linux-6.6.0-glibc-x86_64-V3.2.0-20250627.tar.gz -C toolchain
 ```
 
-### 源码
+#### 源码
 
 ```sh
 git clone https://github.com/YuzukiHD/SyterKit.git
@@ -67,7 +69,7 @@ BusyBox 从 [busybox.net](https://busybox.net/downloads/) 下载，解压后是 
 
 本文构建时的版本：SyterKit `main`（`6ef3f27ab`）、OpenSBI `08cbbe0b`、Linux `95cd7466c`、BusyBox 1.38.0。
 
-## 构建 SyterKit
+### 构建 SyterKit
 
 SyterKit 是 BROM 之后的第一级引导加载器，同时负责从 SPI NOR 读出设备树、OpenSBI 和内核。它用 elf-newlib 工具链，输出放在工作目录的 `build/` 里：
 
@@ -82,7 +84,7 @@ cd ..
 
 产物是 `build/syterkit/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin`，49,152 字节，预留区是 64 KiB（65,536 字节），放得下。
 
-## 构建 OpenSBI
+### 构建 OpenSBI
 
 OpenSBI 仓库自带 `build.sh`，已经写好 F101 的各项参数（`sun252i-f101.defconfig`、`FW_JUMP`、`FW_TEXT_START=0x40f80000`、`FW_JUMP_ADDR=0x40000000`）。`--arch rv32` 选择 32 位，输出在仓库里的 `build/` 下：
 
@@ -103,7 +105,7 @@ cd ..
 不要直接 `make PLATFORM=generic ...` 而漏掉 `build.sh` 里传的 `PLATFORM_RISCV_XLEN` 等参数，否则工具链默认会编出 64 位的 `fw_jump.elf`，即使名字叫 RV32。
 :::
 
-## 构建内核
+### 构建内核
 
 内核用 RV32 的 defconfig，再合并外部树里的 `linux-nor.fragment`。这个片段打开 MTD、OverlayFS 和 JFFS2，是 SquashFS 根文件系统叠 JFFS2 overlay 所需要的。
 
@@ -127,11 +129,11 @@ cd ..
 
 RV32 内核由内核配置里的 32 位选项决定，不需要换工具链，仍然用 `riscv64-unknown-linux-gnu-` 前缀。
 
-## 构建根文件系统
+### 构建根文件系统
 
 这里不用 Buildroot，直接编译 BusyBox，补上必要的目录和文件，打成 SquashFS。BusyBox 静态链接，根文件系统里不需要 C 库。
 
-### BusyBox
+#### BusyBox
 
 在默认配置上改四处：静态链接、启用 `flash_eraseall`、指定架构的编译和链接选项。`pivot_root` 默认已经开启，`/sbin/init` 要用它切到 overlay 根。
 
@@ -154,7 +156,7 @@ cd ..
 
 `file build/busybox-rv32/busybox` 应显示 32-bit、statically linked。最后一条 `install` 的 `CONFIG_PREFIX` 是相对输出目录的，所以写 `../rootfs-rv32`，装到 `build/rootfs-rv32/`。
 
-### 目录与配置文件
+#### 目录与配置文件
 
 下面补 `build/rootfs-rv32/` 里缺的内容。`/sbin/init` 和 `S40network` 取自外部树的 overlay 目录。`install` 之后 `/sbin/init` 是指向 BusyBox 的符号链接，必须先删掉再复制，否则复制会覆盖 BusyBox 本体。
 
@@ -205,7 +207,7 @@ chmod 755 build/rootfs-rv32/usr/sbin/flash_erase build/rootfs-rv32/etc/init.d/rc
 
 `root` 的密码为空，和 Buildroot 版一样。控制台是 UART1（`ttyS1`），`getty` 用 115200 波特。
 
-### 打包 SquashFS
+#### 打包 SquashFS
 
 用 xz 压缩。设备节点 `/dev/console`、`/dev/null` 用 `-p` 直接写进镜像，不需要 root 权限：
 
@@ -218,7 +220,9 @@ ls -l build/rootfs-rv32.squashfs
 
 产物是 1,089,536 字节，预留区是 `0x6d0000` 到 `0xf00000`（8,585,216 字节）。
 
-## Flash 布局
+## Flash 布局与分段烧录
+
+### Flash 布局
 
 各组件在 SPI NOR 上的位置是固定的，和 Buildroot 版镜像相同：
 
@@ -235,7 +239,7 @@ ls -l build/rootfs-rv32.squashfs
 SyterKit 每次启动都按固定长度读取：256 KiB 设备树、512 KiB `fw_jump`、6 MiB 内核。组件必须放得进各自的预留区，不能挪到别的偏移。
 :::
 
-## 分段烧录
+### 分段烧录
 
 先按 [FEL 下载模式与工具](../../boot/fel.md) 装好 xfel，让板子进入 FEL，并按 [SPI NOR 布局与备份](../../boot/flash-layout.md) 备份整片 Flash。分段烧录只改动对应区域，不动 overlay 分区：
 
@@ -262,7 +266,9 @@ cmp Image-readback.bin build/kernel-rv32/arch/riscv/boot/Image
 xfel reset
 ```
 
-## 打包成完整镜像
+## 打包与整片烧录
+
+### 打包成完整镜像
 
 分段烧录适合调试。要得到一个能一次写入的 16 MiB 文件，先确认每个组件都没有超过上面的预留区（用 `ls -l` 看大小），再在全 `0xFF` 的底子上按偏移写入：
 
@@ -281,7 +287,7 @@ sha256sum build/yuzukineko-manual-rv32.img
 
 文件应正好是 16,777,216 字节，`0xf00000` 之后全是 `0xFF`，也就是空的 overlay 分区。
 
-## 整片烧录
+### 整片烧录
 
 整片写入会<strong>覆盖整片 Flash</strong>，包括 overlay 分区里板子上的改动，先备份。
 

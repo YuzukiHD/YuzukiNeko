@@ -2,11 +2,11 @@
 title: "SPI NOR layout and backup"
 ---
 
-The onboard NOR Flash is <strong>16 MiB</strong> in total (addresses `0x000000`–`0xFFFFFF`) and is a system resource: the bootloader, firmware, and applications all live in it. <strong>Before writing, take a look at what is in the range you intend to overwrite, and back it up first.</strong>
+The onboard SPI NOR flash is **16 MiB** (`0x000000`–`0xFFFFFF`) and holds bootloaders, firmware, apps, and filesystems. Before writing to it, do two things: verify what sits in the range you are overwriting, and back up the entire chip first.
 
 ## Back up the whole flash
 
-After entering FEL:
+In FEL mode, dump all 16 MiB:
 
 ```sh
 xfel spinor read 0x0 0x1000000 neko-backup.bin
@@ -14,85 +14,90 @@ xfel spinor read 0x0 0x1000000 neko-backup.bin
 rfel spinor read 0x0 0x1000000 neko-backup.bin
 ```
 
-Keep the backup file and its SHA-256 safely, and <strong>do not overwrite the previous backup</strong>.
-
-Restore:
+Store `neko-backup.bin` along with its SHA-256 and **never overwrite your original backup**. To restore later, write it back, verify with a readback, and then reset:
 
 ```sh
 xfel spinor write 0x0 neko-backup.bin
 ```
 
-Read it back to verify after writing, then reset.
-
 ## Verifying files
 
-You should check the SHA-256 both before and after writing.
+Check SHA-256 both on downloaded files before writing and on the readback afterward:
 
 | Platform | Command |
 | --- | --- |
 | Windows PowerShell | `Get-FileHash -Algorithm SHA256 <file>` |
-| Linux | `sha256sum <file>`; against the checksum list: `sha256sum -c SHA256SUMS` |
-| macOS | `shasum -a 256 <file>`; against the checksum list: `shasum -a 256 -c SHA256SUMS` |
+| Linux | `sha256sum <file>`; check a manifest: `sha256sum -c SHA256SUMS` |
+| macOS | `shasum -a 256 <file>`; check a manifest: `shasum -a 256 -c SHA256SUMS` |
 
-## Common layouts
+## Layouts by system
 
-How Flash is divided depends on which software set you have installed. The same board can have one of the following layouts; <strong>they are mutually incompatible</strong>, standalone layouts need matching boot code, while XIP development preserves an empty boot area.
+Each software stack partitions the 16 MiB flash differently—**layouts are mutually incompatible and cannot be mixed on one chip**. Standalone systems need their matching bootloader at `0x000000`, whereas Zephyr XIP development intentionally keeps the boot area blank so every power-up drops into FEL.
 
-### RustSBI + Asterinas image
+### RustSBI + Asterinas
 
-| Component | NOR offset | Reserved in this layout | Load RAM address |
+| Component | NOR offset | Reserved | Load RAM address |
 | --- | --- | --- | --- |
 | SyterKit | `0x000000` | 64 KiB | `0x00020000` |
 | Devicetree | `0x010000` | 256 KiB | `0x40f40000` |
 | RustSBI | `0x050000` | 512 KiB | `0x40f80000` |
-| Asterinas | `0x0d0000` | 5 MiB (up to before initramfs) | `0x40000000` |
+| Asterinas | `0x0d0000` | 5 MiB (up to initramfs) | `0x40000000` |
 | initramfs | `0x5d0000` | 1 MiB | `0x40500000` |
 
-The complete image is written to `0x000000..0x6d0000`; `0x6d0000..0x1000000` is left untouched. See [RustSBI + Asterinas](../dev/asterinas/rustsbi-asterinas.md) for details.
+The full image writes `0x000000..0x6d0000` and leaves `0x6d0000..0x1000000` untouched. See [Run prebuilt image](../dev/asterinas/rustsbi-asterinas.md).
 
-### Linux + Buildroot image
+### Linux + Buildroot
 
-| Component | NOR offset | Reserved in this layout | Load RAM address |
+| Component | NOR offset | Reserved | Load RAM address |
 | --- | --- | --- | --- |
 | SyterKit | `0x000000` | 64 KiB | `0x00020000` |
 | Devicetree | `0x010000` | 256 KiB | `0x40f40000` |
 | OpenSBI `fw_jump` | `0x050000` | 512 KiB | `0x40f80000` |
 | Linux Image | `0x0d0000` | 6 MiB | `0x40000000` |
-| SquashFS root filesystem | `0x6d0000` | up to `0xf00000` (about 8.2 MiB) | Mounted from MTD |
+| SquashFS rootfs | `0x6d0000` | up to `0xf00000` (~8.2 MiB) | Mounted from MTD |
 | JFFS2 overlay | `0xf00000` | 1 MiB | Mounted from MTD |
 
-The complete image covers <strong>the entire 16 MiB</strong>, including the overlay partition, so writing it discards the changes already persisted on the board. See [Prebuilt images](../dev/linux/linux-prebuilt.md) for details.
+The full image spans **all 16 MiB**, including the writable overlay partition, so reflashing erases persisted board changes. See [Prebuilt Linux images](../dev/linux/linux-prebuilt.md).
 
-### Zephyr XIP development layout (4.2.2 and 4.5)
+### Zephyr XIP development (4.2.2 and 4.5.0)
 
-| Content | NOR offset | Notes |
+| Region | NOR offset | Notes |
 | --- | --- | --- |
-| Boot area | from `0x000000` | Keep free of a valid boot header so power-on enters FEL |
-| Sampling parameters | `0x020000` | Preserve; do not overwrite with an application or legacy UF2 loader |
-| XIP application | `0x080000` | Write the current application and read back the same length for verification |
+| Boot area | from `0x000000` | Keep without a valid boot header so power-on enters FEL |
+| Sampling parameters | `0x020000` | Reserved for flash tuning; do not overwrite with apps or old UF2 loaders |
+| XIP application | `0x080000` | Verify with equal-length readback; mapped at `0x0e000000` at runtime |
 
-The current `xip-boot_fel.bin` executes from RAM `0x20000`; it is not written to NOR `0x20000`. The application maps at `0x0e000000`. See [Build and run](../dev/zephyr/zephyr-build-run.md) for the procedure and current loader build. Install NOR boot code only for an intentionally standalone image; full-image packaging overwrites the region before the application and requires separate handling of the parameters.
+During development, `xip-boot_fel.bin` runs from RAM `0x20000` instead of being flashed to NOR. See [Zephyr build and run](../dev/zephyr/zephyr-build-run.md).
 
-### UF2 layout
+### Zephyr UF2 drag-and-drop
 
-| Content | NOR offset |
+| Region | NOR offset |
 | --- | --- |
 | SyterKit loader (three copies) | `0x000000` / `0x010000` / `0x020000` |
-| Saved Flash sampling-point parameters | `0x02f000` |
-| System program header page (UF2 downloader) | `0x030000` |
-| Application header page (Zephyr application) | `0x200000` (at most about `0x9F0000` bytes) |
+| Saved flash sampling parameters | `0x02f000` |
+| System header page (UF2 downloader) | `0x030000` |
+| App header page (Zephyr app) | `0x200000` (max payload `0x9F0000` bytes + 4 KiB header) |
 
-Application payload is limited to `0x9F0000` bytes plus a separate 4 KiB header; system payload is limited to `0x1CF000` bytes. This layout copies ordinary RAM images to PSRAM and cannot load an XIP image.
+System payload limit is `0x1CF000` bytes. UF2 copies standard RAM images into PSRAM and cannot run XIP images. See [UF2 drag-and-drop flashing](../dev/zephyr/zephyr-uf2.md).
 
-See [UF2 drag-and-drop flashing](../dev/zephyr/zephyr-uf2.md) for details.
+### Arduino (prebuilt core + sketch)
+
+| Region | NOR offset | Notes |
+| --- | --- | --- |
+| SyterKit `flash-boot` (three copies) | from `0x000000`, 64 KiB apart | Power-on loader |
+| UF2 downloader (system app) | `0x030000` | Triggered by holding `PD5` or invalid core header |
+| Prebuilt Zephyr core | `0x200000` | Core header page and core image |
+| User sketch | `0x400000` | Compiled sketch binary |
+
+Uploading from Arduino IDE overwrites these NOR regions. See [Arduino overview](../dev/arduino/index.md) and [Prebuilt core and sketch ABI](../dev/arduino/core.md).
 
 :::tip
-The regions in the tables above overlap (for example, standalone layouts place boot code at `0x000000`), so <strong>do not mix layouts on the same Flash</strong>. Choose the boot policy before changing layouts: retain an empty boot area for FEL development, or install matching boot code for standalone operation, then verify with `xfel spinor read`.
+All five layouts overlap at `0x000000` or in the payload area. Pick your boot strategy before switching: leave the boot sector empty for fast FEL development, or flash the matching bootloader for standalone boot, and always verify with `xfel spinor read`.
 :::
 
 ## Pre-write checklist
 
-1. The whole Flash has been backed up, and the backup file's SHA-256 has been recorded.
-2. The address range to be written does not overwrite data you want to keep.
-3. After writing, read back and compare the SHA-256, and reset only once they match.
-4. On failure (a command error or a checksum mismatch), resolve the problem before booting; do not force a reset.
+1. Full flash is backed up and its SHA-256 is recorded.
+2. Target offset and length do not stomp on data or tuning parameters you need.
+3. Read back the same length after writing and confirm SHA-256 matches before resetting.
+4. On any error or checksum mismatch, fix it and re-flash rather than forcing a reset.

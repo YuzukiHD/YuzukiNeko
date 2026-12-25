@@ -2,29 +2,23 @@
 title: "Running RustSBI and Asterinas on YuzukiNeko"
 ---
 
-This page explains how to flash the prebuilt firmware onto a YuzukiNeko <strong>F101-S3</strong>, boot Asterinas from the SPI NOR, reach the BusyBox command line and run nine examples. For a first look you can use the full image directly, without building anything yourself. To obtain the sources and build your own image, see [Build RustSBI and Asterinas from source](asterinas-build.md).
+Flash the prebuilt firmware onto a YuzukiNeko <strong>F101-S3</strong> to boot [RustSBI](https://github.com/rustsbi/rustsbi) + [Asterinas](https://github.com/asterinas/asterinas) (RV32 port) from SPI NOR into BusyBox. Use the full image directly for a first run; to build from source see [Build RustSBI and Asterinas from source](asterinas-build.md), and for exact commits see [Component versions](#component-versions).
 
-[RustSBI](https://github.com/rustsbi/rustsbi) is a project that implements RISC-V SBI (Supervisor Binary Interface) in Rust, providing operating systems with a standard firmware service interface. It lets a kernel use low-level services such as timers, inter-processor interrupts and system reset through a unified interface, reducing its dependence on a specific hardware platform.
-
-[Asterinas](https://github.com/asterinas/asterinas) is an operating system kernel written in Rust. It aims for Linux application compatibility and uses Rust's type system and memory-safety mechanisms to make the kernel more secure.
-
-This package uses an RV32 port adapted for Neko; the exact sources and changes are in [Component versions](#component-versions).
-
-From power-up to the command line, the components relate as follows:
+The boot chain from power-on to shell:
 
 ```text
 BROM → SyterKit → RustSBI → Asterinas → BusyBox shell
 ```
 
-| Component | Role in this image |
+| Component | Role |
 | --- | --- |
-| BROM | Boot code built into the chip; enters FEL download mode or loads the boot program |
-| SyterKit | Initializes RAM, loads the following images from the SPI NOR and hands over execution |
-| RustSBI | Provides the SBI firmware service interface to the kernel |
-| Asterinas | Runs the operating system kernel and manages resources such as memory and processes |
-| BusyBox | Provides an interactive shell and basic commands for the user to run the examples |
+| BROM | Built-in chip boot code; enters FEL or loads the bootloader |
+| SyterKit | Initializes PSRAM, loads the following images from SPI NOR, and hands over |
+| RustSBI | M-mode SBI firmware providing timer, IPI, and reset services |
+| Asterinas | Operating system kernel written in Rust (Linux ABI compatible) |
+| BusyBox | Interactive shell and basic commands |
 
-Work through the sections below in the order "preparation and wiring → flashing and verification → boot and examples"; when a single component needs updating, read [Replacing a single component](#replacing-a-single-component).
+To update only one binary later, jump to [Replacing a single component](#replacing-a-single-component).
 
 ## Before you start
 
@@ -61,9 +55,9 @@ This image uses <strong>UART1 (PB0 / PB1)</strong> as the console, which appears
 > 
 > With the component side up and the USB-C connector at the top, `PB0` and `PB1` are on rows 10 and 11 of the right-hand header, and `GND` is on row 2 of the right-hand header; see [Pinout](../../hardware/pinout.md) for the positions, and before wiring check the [schematic](../../hardware/download.md) for the corresponding hardware revision. The board is powered over USB; connect only the three signal wires from the table to the serial adapter and leave the power pins unconnected, using 3.3 V logic level.
 
-In the serial terminal, select the port the adapter actually uses, set it to <strong>115200 baud, 8N1, no flow control</strong>, and open the port before resetting the board to boot the system. 8N1 means 8 data bits, no parity and 1 stop bit. The port name on the host varies with the adapter and the computer, so do not copy someone else's port name as a fixed value.
+Select the adapter's port in your serial terminal at <strong>115200 baud, 8N1, no flow control</strong>, and open it before resetting the board.
 
-Serial input in this package is sensitive to <strong>long pasted strings</strong>; you can set the terminal's send delay to about <strong>20 ms per character</strong>.
+This image is sensitive to <strong>long pasted strings</strong>; set a per-character transmit delay of about <strong>20 ms</strong> in your terminal.
 
 ## Flashing the full image
 

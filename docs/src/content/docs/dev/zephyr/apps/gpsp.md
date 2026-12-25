@@ -24,7 +24,9 @@ There is no separate timer: each time the emulator finishes a frame it checks th
 
 Before you start, first complete [Setting up the development environment](../zephyr-setup-env.md) and [Getting the Zephyr source](../zephyr-get-source.md).
 
-## Preparation
+## Getting started
+
+### Preparation
 
 <strong>You must supply the ROM yourself; neither this page nor the repository provides any game files.</strong> Use only games you legally own (for example, a file dumped from your own cartridge).
 
@@ -39,7 +41,7 @@ Before you start, first complete [Setting up the development environment](../zep
 
 The core is a copy of the libretro gpSP with the RISC-V back end (`core/riscv/`), changed to build here. It is already in the repository: there is no submodule to fetch.
 
-## Building
+### Building
 
 Run this in the workspace:
 
@@ -53,7 +55,7 @@ The output is `build/gbsp/zephyr/zephyr.bin`, linked at `0x40000000`. The sample
 
 The sample's `prj.conf` has `CONFIG_MINIMAL_LIBC=y`, `CONFIG_CPP=y` and `CONFIG_STD_CPP17=y` (two of the core's sources are C++); your own application must set them too when it uses this module.
 
-## Running
+### Running
 
 Download it with either method in [Building and running](../zephyr-build-run.md); the console is UART1 (PB00/PB01, 115200 8N1).
 
@@ -66,7 +68,7 @@ The board has only one USB-C port, which is both the xfel download port and the 
 
 Insert the TF card with the ROM into the slot first, then power up and download. Operation is touchscreen-only: L and R at the top corners, the D-pad at the lower left, A and B at the lower right, SELECT and START at the bottom center. Up to five fingers are tracked, so a direction and A/B can be held together; a pressed button turns orange.
 
-### Output after running
+#### Output after running
 
 The serial console prints, in order: the `display_sunxi` and `gt967` lines (the panel and the touchscreen, as for the other players), `ROM <path>, save <path>`, and then one statistics line every 5 seconds:
 
@@ -89,7 +91,9 @@ The lines that report a problem are `cannot mount the SD card: <err>`, `no .gba/
 
 Measured on the board with Pokémon FireRed (960 MHz, every frame drawn): 4 to 6 ms of emulation per frame and no sound underrun.
 
-## Speed against mGBA
+## Performance and implementation
+
+### Speed against mGBA
 
 The same loop, no frame pacing, 1200 frames, CPU 960 MHz (`CONFIG_SAMPLE_GBA_BENCH`):
 
@@ -100,7 +104,7 @@ The same loop, no frame pacing, 1200 frames, CPU 960 MHz (`CONFIG_SAMPLE_GBA_BEN
 
 The picture checksums of the two cores are equal in the first frames (and at frames 600 and 1200 of FireRed); they differ later in Zelda because the cores do not time every event in the same way. The slowest frame is 51 to 54 ms with gpSP (a burst of new code to translate) and 31 to 57 ms with mGBA.
 
-## The interface: `gbsp.h`
+### The interface: `gbsp.h`
 
 `include/gbsp_zephyr/gbsp.h` is the whole public interface of the module. It drives <strong>one emulated console at a time</strong>; the ROM and the save file are read through the Zephyr file system, the picture is RGB565 and the sound is signed 16-bit stereo at the rate you ask for. The sample calls all of it from the main thread.
 
@@ -120,7 +124,7 @@ The picture checksums of the two cores are equal in the first frames (and at fra
 
 Constants: `GBSP_WIDTH` 240, `GBSP_HEIGHT` 160, `GBSP_FPS_X1000` 59727 (the console's 16777216 / 280896 Hz), and `GBSP_FRAME_BYTES`, the size of a frame buffer.
 
-### `gbsp_open()`
+#### `gbsp_open()`
 
 ```c
 int gbsp_open(const char *rom_path, const char *save_path, unsigned int out_rate);
@@ -130,7 +134,7 @@ Allocates the core's memory, loads the BIOS (`/SD:/gba_bios.bin` if present, oth
 
 Returns 0 on success, otherwise a negative errno: the error of `fs_stat()` when the file is not there, `-EFBIG` for an empty file or one larger than `CONFIG_GBSP_MAX_ROM_SIZE_MB`, `-ENOMEM` when the core's memory cannot be allocated, `-EINVAL` when the file is not a ROM the core accepts, `-EALREADY` when a console is already open.
 
-### `gbsp_set_frame_buffer()` and `GBSP_FRAME_BYTES`
+#### `gbsp_set_frame_buffer()` and `GBSP_FRAME_BYTES`
 
 ```c
 void gbsp_set_frame_buffer(uint16_t *buf);
@@ -139,7 +143,7 @@ void gbsp_set_frame_buffer(uint16_t *buf);
 
 The core draws the following frames into `buf`: RGB565, 240 pixels per row (pitch 480 bytes), 160 rows. <strong>The buffer must be `GBSP_FRAME_BYTES` long</strong> (the picture plus one scratch line that the object-window pass uses); a buffer of exactly 240×160 pixels is overrun by 480 bytes. Set it before every `gbsp_run_frame()` when you rotate buffers, as the sample does.
 
-### `gbsp_set_frameskip()`
+#### `gbsp_set_frameskip()`
 
 ```c
 void gbsp_set_frameskip(int skip);
@@ -147,7 +151,7 @@ void gbsp_set_frameskip(int skip);
 
 Draw one frame, then skip `skip` frames, and so on; 0 draws every frame. A skipped frame still runs the emulation and the sound but not the renderer, so it is cheaper. It changes only the picture; the sound is not affected.
 
-### `gbsp_set_keys()`
+#### `gbsp_set_keys()`
 
 ```c
 void gbsp_set_keys(uint32_t keys);
@@ -165,7 +169,7 @@ Sets the state of the buttons for the next frame, as an OR of `GBSP_KEY_*`:
 
 The bits are those of the console's key register, so other bits are ignored. It is the state, not an event: call it every frame with all buttons that are held.
 
-### `gbsp_run_frame()`
+#### `gbsp_run_frame()`
 
 ```c
 int gbsp_run_frame(void);
@@ -173,7 +177,7 @@ int gbsp_run_frame(void);
 
 Emulates until the next frame is complete, then converts the sound of that frame to the output rate and queues it. Returns 1 when the frame was drawn into the frame buffer and 0 when it was skipped (by `gbsp_set_frameskip()`) or no console is open. It is the call that takes the time (4 to 6 ms with FireRed) and the one that may read ROM pages from the card.
 
-### `gbsp_frame()`
+#### `gbsp_frame()`
 
 ```c
 const uint16_t *gbsp_frame(unsigned int *width, unsigned int *height);
@@ -181,7 +185,7 @@ const uint16_t *gbsp_frame(unsigned int *width, unsigned int *height);
 
 Returns the frame buffer set last and writes the size of the picture, always 240×160 for this core. After a `gbsp_run_frame()` that returned 1 it holds the new frame.
 
-### `gbsp_audio_read()` and `gbsp_audio_available()`
+#### `gbsp_audio_read()` and `gbsp_audio_available()`
 
 ```c
 size_t gbsp_audio_read(int16_t *out, size_t frames);
@@ -190,7 +194,7 @@ size_t gbsp_audio_available(void);
 
 The core produces 32768 Hz sound; each `gbsp_run_frame()` converts it with a fixed-point linear resampler (16.16) to `out_rate` and puts it into an internal ring of 8192 stereo frames. `gbsp_audio_read()` copies at most `frames` stereo frames (interleaved L/R `int16_t`) out and returns how many; `gbsp_audio_available()` tells how many are waiting. Call `gbsp_audio_read()` in a loop after every frame until it returns 0, otherwise the ring fills and new sound is dropped.
 
-### `gbsp_save_flush()`
+#### `gbsp_save_flush()`
 
 ```c
 int gbsp_save_flush(void);
@@ -198,7 +202,7 @@ int gbsp_save_flush(void);
 
 Writes the save file when the save memory has changed since the last write (it compares a CRC) and returns 1 if it wrote, 0 if there was nothing to write, no save path, or the write failed. The length written is the used part of the 128 KiB save memory rounded up to 512 bytes, trailing `0xff` left out. `gbsp_close()` calls it, but a power cut does not, so call it every few seconds as the sample does (every 3 s).
 
-### `gbsp_get_stats()`
+#### `gbsp_get_stats()`
 
 ```c
 struct gbsp_stats {
@@ -214,7 +218,7 @@ void gbsp_get_stats(struct gbsp_stats *st);
 
 Counters since the game started; subtract two readings to see what a scene costs. `rom_loads` and `rom_load_us` show the price of ROM paging, `translations` the amount of new code, and the two flush counts whether a translation cache is too small. The benchmark prints them every 200 frames.
 
-### A minimal player
+#### A minimal player
 
 ```c
 gbsp_open("/SD:/game.gba", "/SD:/game.sav", 48000);
@@ -234,7 +238,7 @@ while (1) {
 }
 ```
 
-## Picture output path
+### Picture output path
 
 `gbsp_run_frame()` draws into the buffer given by `video_acquire()`; if it returned 1 the main loop calls `video_present(240, 160)`, and the `video` thread hands the picture to `display_sunxi_show_rgb()`, which puts it on the display engine's scaling video plane: the hardware scales 240×160 up to the panel, and the LVGL buttons are on the ARGB plane over it. The functions of `samples/gbsp_player/src/app.h`:
 
@@ -246,7 +250,7 @@ while (1) {
 
 Showing a picture can wait for the next refresh, and that must not hold the emulation, which is paced by the sound. So the picture goes through a hand-over of four buffers, and the `video` thread shows only the newest one. Each buffer is in exactly one state: drawn into by the emulator (`drawing`), handed over (`ready`), being shown by the video thread (`inflight`), or shown last and still scanned out (`shown`). `video_acquire()` never returns a buffer in the last three states; at 60 fps the emulator can otherwise run several frames in a row after a stall and draw into the picture that is being scanned out.
 
-## Sound output path
+### Sound output path
 
 `audio.c` turns the stereo frames of `gbsp_audio_read()` into I2S blocks for the on-chip codec: the main loop calls `audio_push()` and the `audio` thread (priority 3) cuts the ring into blocks and writes them with `i2s_write()`. The codec consumes at a fixed rate, so a full ring is what slows the emulation to real time.
 
@@ -262,7 +266,7 @@ An `i2s_write()` that returns `-EIO` means the stream ran dry; the thread counts
 
 Keeping up with the sound: when the queue falls below `SKIP_BELOW` (1500 frames) the main loop draws only one frame in four (`SKIP_COUNT` 3) until the queue has grown back above `SKIP_RESUME` (2800 frames). The gap between the two keeps it from returning to the normal rate, which a heavy scene cannot hold, as soon as the queue recovers.
 
-## On-screen buttons
+### On-screen buttons
 
 `pad.c` (215 lines) draws the ten buttons as translucent LVGL buttons on the ARGB plane and reads the touchscreen itself. LVGL's pointer input recognises only one finger at a time, whereas a game needs a direction and A/B together, so `pad.c` reads the multi-touch events of the Zephyr input subsystem (`INPUT_ABS_MT_SLOT`, `ABS_X`, `ABS_Y`, `BTN_TOUCH`) into `fingers[5]`, matches every finger against every button (with a 12 px margin) in `touch_scan()` every 16 ms, and sets the pressed state on the LVGL buttons only to show it. A button is kept pressed for 50 ms after its finger leaves, because the controller now and then reports a frame without the finger while it stays on the glass. The result is a bit mask in an `atomic_t` that the main loop reads once per frame.
 
@@ -283,7 +287,7 @@ The layout was drawn for a 1024×600 panel; `dy` (the panel height minus 600) mo
 
 To change the layout edit the `key_add(x, y, w, h, text, bit, radius)` calls in `pad_main()`; `MAX_KEYS` (10) is the limit. Without a `zephyr,touch` chosen node `HAS_TOUCH` is false and the buttons react to LVGL's single pointer instead.
 
-## Threads
+### Threads
 
 | Thread | Priority | Purpose |
 | --- | --- | --- |
@@ -294,17 +298,19 @@ To change the layout edit the `key_add(x, y, w, h, text, bit, radius)` calls in 
 | `pad` | 7 | LVGL refresh and touch scanning |
 | read-ahead | 11 | only with `GBSP_ROM_PREFETCH` |
 
-## How the core works
+### How the core works
 
-### Translation caches
+#### Translation caches
 
 The first time a block of ARM or Thumb code runs it is translated into RISC-V code and kept in a translation cache; later runs jump straight into it. There are two caches, `GBSP_ROM_CACHE_KB` (code that runs from the ROM, 2048 KiB) and `GBSP_RAM_CACHE_KB` (code that runs from RAM, 256 KiB). The recompiler needs the memory it writes code into to be executable (it is on the board) and the data cache written back before the code runs; the core does this in `platform_cache_sync()`, and only for the range written since the last sync. The routines between C and the translated code (`core/riscv/riscv_stubs.c`) are generated at start-up with the same emitter, so there is no assembly file.
 
-### ROM memory
+#### ROM memory
 
 `GBSP_ROM_BUFFER_MB` (6 MiB by default) of the ROM stays in memory; the rest is read from the card in 32 KiB pages when the game touches it. A miss costs about 2 ms per page, so a scene change that needs 30 pages makes one frame of about 60 ms. That is what remains of the stutter on a 16 MiB ROM; more memory for the ROM is the only cure. Memory is tight: the core's arrays make the image about 6.1 MB, the translation caches take 1.25 MB more and the ROM buffer up to 8 MB, so with 16 MB there is nothing to spare.
 
-## Configuration options
+## Configuration and profiling
+
+### Configuration options
 
 Module options (`zephyr-components/gbsp/Kconfig`; `CONFIG_GBSP=y` enables the module):
 
@@ -346,7 +352,7 @@ CONFIG_STD_CPP17=y
 
 The rest of the sample's `prj.conf` is the same as for the mGBA player: the TF card (`SDHC`, FAT/exFAT with long names), `FPU`, `I2S`/`AUDIO_CODEC`, `DISPLAY_SUNXI_ARGB8888` and `LVGL` with 32-bit colour for the buttons, `MAIN_STACK_SIZE=16384` (the core has a deep call chain), `COMMON_LIBC_MALLOC_ARENA_SIZE=-1` (the ROM buffer comes from the remaining memory), and the unused drivers switched off.
 
-## Where the time goes
+### Where the time goes
 
 `CONFIG_SAMPLE_GBA_PROFILE` on Zelda (960 MHz): translated code 26%, the renderer about 40% (text background scanlines 16%, colour effect merge passes 10%, sprites 7%), the memory handlers called from translated code 7%, the rest is timers, sound and the frame loop. The core uses almost no floating point, so the FPU has nothing to speed up.
 
@@ -357,7 +363,7 @@ What was tried:
 - Vector 4-bit tile rows drawn as colour indices (`GBSP_RVV`): same pictures, 5630 → 5578 µs per frame, about 1%.
 - Vector blend/brightness merge passes: same pictures but 11% slower, because indexed loads are slow on this core. Dropped.
 
-### Slow scenes
+#### Slow scenes
 
 Looked at with the counters of `gbsp_get_stats()`, on the Kirby attract scene:
 
@@ -365,11 +371,13 @@ Looked at with the counters of `gbsp_get_stats()`, on the Kirby attract scene:
 - A 1 MiB ROM translation cache was emptied every second frame (1360 blocks translated each time). With 2 MiB it never fills: 11 to 13 ms per frame instead of 30 to 100 ms.
 - When running from the flash window (NekoBox), the frame and timer loop, the block lookup and the recompiler were still in flash, about 30% of the profile of that scene. They are copied to RAM now: 14 to 16.5 ms → 10 to 14.7 ms per frame.
 
-### ROM read-ahead
+#### ROM read-ahead
 
 `CONFIG_GBSP_ROM_PREFETCH` (off) starts a background thread that stages the pages after a miss (`GBSP_ROM_READAHEAD`, `GBSP_ROM_STAGE_PAGES`). On Kirby (16 MiB ROM, 5 MiB resident, 9000 frames) the frame checksums are unchanged and the average goes from 7688 to 7543 µs, but the worst frame gets worse, 50 ms → 119 ms: the page misses are mostly not sequential, and the speculative reads compete with the demanded ones for the card. It stays in the tree for cards or games with sequential access.
 
-## Scope
+## Scope, troubleshooting, and layout
+
+### Scope
 
 - GBA ROMs only; no Game Boy / Game Boy Color (use mGBA), archives (`.zip`) are not read, subdirectories are not scanned.
 - Save states, cheat codes, link cable and rumble output are not wired into the sample; the save file is the core's own format, not mGBA's.
@@ -379,7 +387,7 @@ Looked at with the counters of `gbsp_get_stats()`, on the Kirby attract scene:
 - Details of timing differ from mGBA, so the pictures of the two cores diverge after some time in some games.
 - The code is GPL-2.0-or-later (gpSP) and the module's glue belongs to the same module, so an image that contains it is GPL.
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause and handling |
 | --- | --- |
@@ -391,7 +399,7 @@ Looked at with the counters of `gbsp_get_stats()`, on the Kirby attract scene:
 | the picture stutters at scene changes | ROM pages are read from the card in the middle of the frame; give the ROM more memory (`GBSP_ROM_BUFFER_MB`) |
 | `underruns` is not 0 | an I2S underrun; the audio thread re-prepares and pre-fills |
 
-## Code structure
+### Code structure
 
 | Path | Content |
 | --- | --- |
@@ -404,7 +412,7 @@ Looked at with the counters of `gbsp_get_stats()`, on the Kirby attract scene:
 | `samples/gbsp_player/src/pad.c` | LVGL on-screen buttons and the touch hit test |
 | `samples/gbsp_player/src/profile.c` | program counter sampling for `SAMPLE_GBA_PROFILE` |
 
-### Flow of execution
+#### Flow of execution
 
 What `main()` does, in order:
 

@@ -8,7 +8,9 @@ OpenSBI 是运行在 RISC-V 机器模式、位于 bootloader 与 Linux 之间的
 本页描述 `YuzukiHD/opensbi` 的 `sun252i-f101` 分支，它报告 OpenSBI 1.9、SBI 规范 3.0。本仓库内的检出位于提交 `3ad76d4a`。这里的构建产物由仓库内的 `build.sh` 生成。Buildroot external tree 通过 Buildroot 的 OpenSBI 包构建同一分支，命令行略有不同，见[镜像放在哪里](#镜像放在哪里)。
 :::
 
-## SBI 是什么
+## 原理与平台适配
+
+### SBI 是什么
 
 RISC-V 定义了三个特权级：机器模式（M-mode）、监督者模式（S-mode，Linux 运行在这里）和用户模式（U-mode）。只有 M-mode 能操作物理内存保护单元、定时器比较器、PLIC 使能位和电源管理寄存器。SBI（Supervisor Binary Interface）就是 S-mode 请求 M-mode 完成这些工作的约定：用 `ecall` 指令调用一小组函数，扩展号放在 `a7`，功能号放在 `a6`。
 
@@ -16,7 +18,7 @@ OpenSBI 实现这个约定。它也持有内核不应承担的平台特定知识
 
 `fw_jump` 是 OpenSBI 的一种固件布局。`fw_dynamic` 由上一级 bootloader 传入下一级地址，而 `fw_jump` 把下一级地址编译进去（`FW_JUMP_ADDR`），还可以编译进一个 FDT 地址（`FW_JUMP_FDT_ADDR`）。它不包含 payload。在本板上下一级就是 `0x40000000` 的 Linux `Image`。
 
-## fw_jump 在启动链中的位置
+### fw_jump 在启动链中的位置
 
 ```mermaid
 flowchart TB
@@ -39,7 +41,7 @@ flowchart TB
 
 进入 `fw_jump` 的两条启动路径见 [SyterKit](syterkit.md)：FEL 路径用 `xfel` 写入三个二进制并执行 `usb-boot`，NOR 路径由 `spinor-boot` 从固定偏移读出来。两条路径留下的内存镜像相同，所以 OpenSBI 不需要知道走的是哪一条。
 
-## sun252i-f101 平台文件
+### sun252i-f101 平台文件
 
 平台以 FDT match 注册在 `allwinner,sun252i-f101` 上，板级设备树本来就带这个 SoC compatible 字符串：
 
@@ -63,7 +65,7 @@ const struct fdt_driver sun252i_f101 = {
 | `final_init` | `sun252i_f101_final_init` | 配置 `riscv_cfg`、安装 HSM 设备、添加 CPU idle 状态、在 RV32 上开启 PBMTE |
 | `extensions_init` | `sun252i_f101_extensions_init` | 注册 T-Head PMU 并写入 C907 CSR |
 
-### riscv_cfg：打开 MMIO 访问并写入复位入口
+#### riscv_cfg：打开 MMIO 访问并写入复位入口
 
 位于 `0x06010000` 的 RISC-V 系统模块在总线时钟门打开前不可访问。时钟门在 `0x02001000` 的 CCU 中，寄存器 `0xd0c`，需要置位 bit 16 和 bit 0。之后平台写入 hart 0 的热启动入口，并把 cluster 电源控制器切到自动模式：
 
@@ -106,7 +108,7 @@ void sun252i_f101_set_bootaddr(u32 hartid, u64 entry)
 
 冷启动时入口是 OpenSBI 自己的热启动地址，所以 hart 掉电再上电后会重新进入 OpenSBI，而不是回到 Boot ROM。
 
-### PMC 电源模式
+#### PMC 电源模式
 
 每个 hart 在 `0x06018000 + 0x1000 * hartid` 有一个电源管理控制器。两个寄存器 `SW_MODE_CTRL(0)`（偏移 `0x100`）和 `SW_MODE_CTRL(1)`（偏移 `0x104`）在自动与手动电源切换之间选择。
 
@@ -116,7 +118,7 @@ void sun252i_f101_set_bootaddr(u32 hartid, u64 entry)
 
 三组 `TIMER_MODE_CONFIG` / `DELAY_CTRL_CONFIG` 配置 PMC 0、1、4 的延时定时器。平台给三个都写相同的值（`1` 和 `0x01010100`）。
 
-### HSM 设备
+#### HSM 设备
 
 Hart State Management 扩展由 `sun252i_f101_ppu` 实现，它是一个带四个回调的 `struct sbi_hsm_device`。OpenSBI 在冷启动时用 `sbi_hsm_set_device()` 安装它。
 
@@ -137,7 +139,7 @@ static int sun252i_f101_hart_start(u32 hartid, ulong saddr)
 
 两条 cache 指令以裸 `.word 0x0010000b` 和 `.word 0x0190000b` 发出，而不是 `th.dcache.call` 和 `th.sync.s`。玄铁工具链认识这些助记符，上游 binutils 不认识，而本平台也会被 Buildroot 用原版工具链构建。
 
-### CPU idle 状态：cpu-nonretentive
+#### CPU idle 状态：cpu-nonretentive
 
 `final_init()` 用 `fdt_add_cpu_idle_states()` 往设备树里加一个 idle 状态。这个辅助函数会创建 `/cpus/idle-states/cpu-nonretentive`，并给每个 CPU 节点加 `cpu-idle-states` phandle，但前提是设备树里还没有 `idle-states` 节点。
 
@@ -158,7 +160,7 @@ static const struct sbi_cpu_idle_state sun252i_f101_cpu_idle_states[] = {
 
 这个节点描述的是核心丢失 cache 和寄存器状态、本地定时器停止、唤醒延迟 67 微秒的状态。内核只有开启 `CONFIG_CPU_IDLE` 才会用这个节点。F101 的 RV32 和 RV64I 内核配置都没有开 `CONFIG_CPU_IDLE`，所以在当前镜像里它只是描述性信息。仍然添加它，是因为它描述硬件，而且不用时没有代价。
 
-### 通过看门狗复位系统
+#### 通过看门狗复位系统
 
 平台把 `sun252i_f101_reset` 注册为 `sbi_system_reset_device`。它的检查函数给关机优先级 1，给两种重启优先级 255，因此 OpenSBI 在重启时会优先选择这个设备：
 
@@ -197,7 +199,7 @@ static void sun252i_f101_wdt_reset_system(void)
 
 `WDT_UPDATE_FLAG` 是 `0x16aa << 16`，看门狗只有看到这个 key 才接受写入。关机走另一条路径：复位处理函数在循环里执行 `wfi()`，永不返回。同为这块看门狗，SyterKit 的 `sys_reset()` 和本板的 RV64 handoff stub 也在用，所以板子意外复位时，源头可能是两层固件中的任何一层。
 
-### T-Head CSR 设置
+#### T-Head CSR 设置
 
 C907 在 Linux 启动前需要写入几个厂商 CSR。`extensions_init()` 先跑通用扩展设置，再注册 T-Head PMU 设备，并写入厂商电源管理序列要求的值：
 
@@ -229,7 +231,7 @@ static int sun252i_f101_extensions_init(bool cold_boot)
 
 寄存器名都是 C907 的：`MSMPR` 控制 cache snooping，`MCCR2` 和 `MXSTATUS` 控制 cache 与总线行为，`MHINT` 保存总线提示设置，`MHCR` 打开 cache。这些位的具体含义本仓库没有文档。这些值是 F101 电源管理序列要求的值，平台把它们当作不透明数据。RV64 下同一个函数还设置 `menvcfg` bit 62，为 64 位内核打开 Svpbmt。RV32 下这一位单独处理，见下节。
 
-### 在 RV32 上开启 PBMTE
+#### 在 RV32 上开启 PBMTE
 
 C907 在 Sv32 下也实现了 Svpbmt，而不只是 Sv64。Sv32 下页表项的内存类型位于 bit 31:30，只有置位 `menvcfg.PBMTE` 时这两位才会被解释为内存类型，否则它们就是普通的物理页号位。
 
@@ -248,7 +250,7 @@ OpenSBI 通用代码只在 RV64 下置位 `PBMTE`。平台因此在 `final_init(
 
 RV32 下 `CSR_MENVCFG` 是按 `menvcfgh`/`menvcfg` 访问的 64 位 `menvcfg`。高半部分的 bit 30 就是 PBMTE。没有它，内核通过 Svpbmt 把某页标成非 cache 或 I/O 映射时，会在第一次这样的映射处挂死，通常发生在控制台起来之前。这是本分支上最重要的平台修复：内核的 DMA 和 MMIO 路径依赖 Svpbmt 提供的内存类型。
 
-## 平台 defconfig
+### 平台 defconfig
 
 `platform/generic/configs/sun252i-f101.defconfig` 选择平台覆盖和本板使用的通用 FDT 驱动。每一项都是构建期选择。驱动实例本身在运行时由设备树提供。
 
@@ -277,7 +279,9 @@ CONFIG_FDT_TIMER_MTIMER=y
 
 平台提交还改了 `lib/utils/serial/uart8250.c`：把串口基地址向下对齐到页边界后再加入 root domain。F101 的 UART 以 1 KiB 间隔排列，基地址不对齐会被拆成单个 PMP 项无法表示的亚页内存区间。
 
-## 编译 fw_jump
+## 构建与镜像位置
+
+### 编译 fw_jump
 
 仓库里的 `build.sh` 已经写好 F101 参数。它需要玄铁 glibc Linux 工具链、32 位目标和已存在的 `build/` 目录：
 
@@ -314,7 +318,7 @@ make O=build/sun252i-f101 \
 
 产物是 `build/sun252i-f101/platform/generic/firmware/fw_jump.bin`，本仓库内构建为 266,344 字节。`build/sun252i-f101-rv64` 目录是 `--arch rv64` 产出的 RV64I 变体，RV32 Linux 镜像不用它。
 
-## 镜像放在哪里
+### 镜像放在哪里
 
 | 介质 | 偏移或地址 | 预留 | 说明 |
 | --- | --- | --- | --- |
@@ -328,7 +332,9 @@ make O=build/sun252i-f101 \
 Buildroot 的 OpenSBI 包不传 `FW_TEXT_START`。它安装的 `fw_jump.elf` 入口点是 `0x0`，由 OpenSBI 自己的启动代码做重定位。加载到 `0x40f80000` 后它照样正确运行。仓库内的 `build.sh` 则链接在 `0x40f80000`，ELF 入口点已经是加载地址。两个二进制都有效。不要用 ELF 入口点来判断镜像该放在哪里。
 :::
 
-## SBI 版本与内核用到的扩展
+## SBI 扩展与运行时检查
+
+### SBI 版本与内核用到的扩展
 
 固件报告 SBI 规范 3.0、实现版本 OpenSBI 1.9。平台 defconfig 编入下面这组扩展。内核用到哪些在表中注明。
 
@@ -345,7 +351,7 @@ Buildroot 的 OpenSBI 包不传 `FW_TEXT_START`。它安装的 `fw_jump.elf` 入
 
 F101 内核配置是单 hart（`CONFIG_SMP` 未设置），所以上面描述的 HSM 回调不参与正常启动。它们对将来的 SMP 内核和 idle 状态有意义。DBCN 扩展在固件里存在，但内核的早期控制台仍然走 8250 UART。
 
-## 运行时如何查看
+### 运行时如何查看
 
 内核在启动时打印它探测到的 SBI 规范版本。这一行由 `arch/riscv/kernel/sbi.c` 输出，形如 `SBI specification v3.0 detected`，具体上下文行随内核版本变化。
 

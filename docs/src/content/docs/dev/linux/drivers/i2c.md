@@ -18,7 +18,9 @@ Only one of the three is enabled on the board: `i2c2`, on `PB2`/`PB3`. Nothing i
 | Kconfig | `CONFIG_I2C`, `CONFIG_I2C_MV64XXX`, `CONFIG_I2C_CHARDEV` |
 | Userspace | `/dev/i2c-N`, `/sys/bus/i2c/devices`, `i2cdetect`, `i2cget`, `i2cset`, `i2cdump`, `i2ctransfer` |
 
-## How the bus works
+## Hardware and configuration
+
+### How the bus works
 
 The bus needs pull-ups on both SDA and SCL. The `i2c2_pb2_pins` group sets no bias, so the pull-ups are the carrier board's job; without them the lines never rise and every transfer fails with a timeout. The controller drives open-drain outputs and does not supply the pull-ups itself.
 
@@ -55,7 +57,7 @@ The status codes are the I²C specification's own values, and they are what a bu
 
 A NACK on the address (`0x20` or `0x48`) is the normal way a scan discovers that nobody is at an address. A NACK on a data byte while writing means the target refused the byte; the driver turns that into an I/O error on the `write()` or ioctl.
 
-### Bus timing
+#### Bus timing
 
 The clock register does not take a rate; it takes two factors, `M` and `N`, and the hardware divides the input clock by `10 × (M + 1) × 2^N` for this variant. `mv64xxx_calc_freq()` in the driver implements that formula, and `mv64xxx_find_baud_factors()` scans `N` from 0 to 7 and `M` from 0 to 15 for the largest frequency at or below the requested one; the `clk_n_base_0` flag, set for the Allwinner compatible strings, makes the power term `2^N` instead of `2^(N+1)`.
 
@@ -72,7 +74,7 @@ The adapter timeout is fixed at one second: `mv64xxx_of_config()` sets `drv_data
 
 This controller does not support the Marvell offload engine. `offload_enabled` is only set for the `marvell,mv78230-i2c` compatible, so on the F101 every message goes through the interrupt state machine. Bus recovery is nominally wired up (`mv64xxx_i2c_init_recovery_info()` puts a `bus_recovery_info` on the adapter when the device has pinctrl), but the board declares no GPIO-based recovery state, so the generic recovery cannot bit-bang SCL. A bus stuck because a target is holding SDA low needs a power cycle, not a recovery ioctl.
 
-## Devicetree
+### Devicetree
 
 The three controllers are identical apart from their address and interrupt:
 
@@ -133,7 +135,7 @@ A target is a child node whose `reg` is the seven-bit address. No such child nod
 
 The binding is `Documentation/devicetree/bindings/i2c/marvell,mv64xxx-i2c.yaml`. It requires `compatible`, `reg`, `interrupts` and `clocks`, allows `clock-frequency`, `resets`, `#address-cells`/`#size-cells`, and documents the `marvell,mv78230` offload properties, which this SoC does not use.
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_I2C=y
@@ -145,9 +147,11 @@ CONFIG_I2C_CHARDEV=y
 
 The tools come from BusyBox, not from an i2c-tools package. `CONFIG_I2CGET`, `CONFIG_I2CSET`, `CONFIG_I2CDUMP`, `CONFIG_I2CDETECT` and `CONFIG_I2CTRANSFER` are all enabled in the shipped `.config`, and the applets install into `/usr/sbin`.
 
-## Driver internals
+## Driver internals, interface, and examples
 
-### Probe path
+### Driver internals
+
+#### Probe path
 
 `mv64xxx_i2c_probe()` in `drivers/i2c/busses/i2c-mv64xxx.c`:
 
@@ -160,7 +164,7 @@ The tools come from BusyBox, not from an i2c-tools package. `CONFIG_I2CGET`, `CO
 
 There is no DMA channel and no per-transfer buffer in the driver: the message array is walked in place, and each `struct i2c_msg` points straight at the caller's buffer. A combined write-then-read (register address followed by a read) is expressed as two messages and turned into a repeated START by the state machine.
 
-### The state machine
+#### The state machine
 
 `mv64xxx_i2c_xfer()` sets `atomic = 0` and calls `mv64xxx_i2c_xfer_core()`, which prepares the first message in `mv64xxx_i2c_prepare_for_io()`, starts the transfer and waits on `drv_data->waitq`. The interrupt handler `mv64xxx_i2c_intr()` runs `mv64xxx_i2c_fsm()` on the status code and then `mv64xxx_i2c_do_action()`, which writes the next byte, raises STOP, or starts the next message. When the last message finishes, or a NACK or arbitration loss stops the transfer, the handler sets `drv_data->block = 0` and wakes the waiter, which returns the number of messages transferred or a negative errno.
 
@@ -168,25 +172,25 @@ The states are `WAITING_FOR_START_COND`, `WAITING_FOR_RESTART`, `WAITING_FOR_ADD
 
 The I²C core serialises every transfer on one adapter with the adapter lock, so the driver's single `waitq`, `block` flag and `msgs` pointer are only ever used by one caller at a time. A second process that opens the same `/dev/i2c-N` waits in the core, not in the driver. A transfer also owns the bus for all of its messages: two processes cannot interleave bytes on the same adapter, but nothing stops a caller from holding the bus for a long combined transfer and delaying everyone else.
 
-### Interrupts and the flag quirk
+#### Interrupts and the flag quirk
 
 The handler loops while the control register reports IFLG set. On the Allwinner variant it clears the flag by writing the cached control value with IFLG set, which is what `irq_clear_inverted` means; the plain mv64xxx clears it the other way round. It also drops the spinlock only after the whole loop, so a burst of state-machine steps is handled without re-entering the handler.
 
 If the controller raises an interrupt but the status register has not caught up, the atomic path adds the 100 ns delay mentioned above. Interrupt mode does not need the delay.
 
-### Error paths
+#### Error paths
 
 A missing clock fails probe with a message from `mv64xxx_of_config()` ("CLK is mandatory when using DT to describe the i2c bus"). A requested frequency that no `M`/`N` pair can produce fails with `-EINVAL`; in practice every standard rate from 24 MHz works. A NACK on the address surfaces as `-ENXIO`, the core's "no such target" error; an arbitration loss ends the transfer with an error from the state machine; a stuck bus fails with `-ETIMEDOUT` after the one-second adapter timeout. `i2cget` prints the error and exits non-zero.
 
-### Runtime power management
+#### Runtime power management
 
 The driver enables runtime PM with autosuspend; `mv64xxx_i2c_runtime_suspend()` asserts the reset and disables both clocks, and resume reverses that. Register state is not saved explicitly — the state machine is idle whenever the device is suspended, and the next transfer re-initialises the controller.
 
-## Userspace interface
+### Userspace interface
 
 With `CONFIG_I2C_CHARDEV`, each registered adapter gets a character device. The number is the adapter number, which is *not* the devicetree label.
 
-### Which bus number?
+#### Which bus number?
 
 This matters because the number in `/dev/i2c-N` is what every command below uses. `mv64xxx_i2c_probe()` sets `adapter.nr = pd->id`, the platform device id. A device created from a devicetree node without an `i2cN` alias has id -1, so `i2c_add_numbered_adapter()` falls through to `i2c_add_adapter()`, which asks `of_alias_get_id(dev->of_node, "i2c")`, gets -1 again, and registers the adapter with the first free bus number.
 
@@ -213,9 +217,9 @@ One practical detail about `I2C_SLAVE`: the core refuses an address that already
 
 The `i2c-dev` interface is what the tools use. The relevant ioctls are `I2C_SLAVE` (set the target address for plain `read()`/`write()`), `I2C_RDWR` (the combined transfer the tools use), `I2C_FUNCS` (the capability word behind `i2cdetect -F`), `I2C_SMBUS` and `I2C_TENBIT`. `I2C_SLAVE_FORCE` bypasses the "address already in use" check and is what `-f` selects in the tools.
 
-## Worked examples
+### Worked examples
 
-### Example 1: find the bus and scan it
+#### Example 1: find the bus and scan it
 
 ```sh
 i2cdetect -l
@@ -239,7 +243,7 @@ i2c-0	i2c       	mv64xxx_i2c adapter             	I2C adapter
 
 The first line comes from `i2cdetect -l`, which lists `/sys/class/i2c-dev/*` and prints the adapter name and algorithm. The table is the scan: addresses 0x00-0x02 and 0x78-0x7f are outside the default range and print as blanks, `--` means no ACK, and a responding address would print its own number. In the default `auto` mode the scan uses SMBus quick writes for most addresses and read-byte probing for 0x30-0x37 and 0x50-0x5f; `-q` forces quick writes, `-r` forces read-byte probing, and `-a` widens the range to 0x00-0x7f. The BusyBox source warns that quick writes are known to corrupt the Atmel AT24RF08 EEPROM and that read-byte probing can lock some SMBus clock chips; on an unknown bus, scan the smallest address range that can contain the device, with `i2cdetect -y 0 0x48 0x4f` for example.
 
-### Example 2: what the adapter can do
+#### Example 2: what the adapter can do
 
 ```sh
 i2cdetect -F 0
@@ -268,7 +272,7 @@ I2C block read                   yes
 
 This follows from `mv64xxx_i2c_functionality()`, which returns `I2C_FUNC_I2C | I2C_FUNC_10BIT_ADDR | I2C_FUNC_SMBUS_EMUL`. `SMBUS_EMUL` includes the block-write and I²C-block bits but not read-block or block-process-call, which is why those two rows say no. PEC is advertised even though the controller does not compute it in hardware; the core emulates it.
 
-### Example 3: a register read and write
+#### Example 3: a register read and write
 
 With a target at address `0x50` whose register `0x00` is readable, a read is two messages — write the register address, repeated START, read one byte:
 
@@ -281,7 +285,7 @@ i2cdump -y 0 0x50
 
 `i2ctransfer` prints the read bytes as `0xNN` separated by spaces; `i2cget` prints the single value in the same form. `i2cset` writes and, with `-r`, reads the register back and compares. `i2cdump` prints a 16-by-16 table of the target's registers. The exact output depends entirely on the device; what the adapter contributes is the transfer form, not the data. If the target does not answer, every one of these fails with `read failed: Remote I/O error` or `write failed: Remote I/O error` and exit status 1 rather than printing a value.
 
-### Example 4: a small i2c-dev program
+#### Example 4: a small i2c-dev program
 
 The ioctl interface is small enough to use directly. This program reads register `0x00` of the target at `0x50` with one combined transfer:
 
@@ -320,7 +324,9 @@ build-rv32/host/bin/riscv32-buildroot-linux-musl-gcc -static -o i2c-rd i2c-rd.c
 
 The `I2C_RDWR` ioctl takes the two messages as one transaction with a repeated START between them, so the target sees the register write and the read as a single bus operation and does not release SDA in between. That is the same sequence `i2ctransfer -y 0 w1@0x50 0x00 r1` produces.
 
-## Limitations
+## Limits, troubleshooting, and links
+
+### Limitations
 
 | Limitation | Detail |
 | --- | --- |
@@ -332,7 +338,7 @@ The `I2C_RDWR` ioctl takes the two messages as one transaction with a repeated S
 | Bus number is dynamic | Without `i2cN` aliases the adapter number is the first free one, not the label number |
 | No hardware PEC | PEC is emulated by the I²C core, not generated by the controller |
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -344,7 +350,7 @@ The `I2C_RDWR` ioctl takes the two messages as one transaction with a repeated S
 | `/dev/i2c-0` exists but nothing answers | This is the expected empty state of the board's own bus | Wire a device to `PB2`/`PB3`, or use a bus that has one |
 | `i2cdetect` says "bus doesn't support SMBus quick write" | Functionality bits missing for that adapter | Use `-r` for read-byte probing |
 
-## Related pages
+### Related pages
 
 - [Linux development](../index.md) for the kernel configuration and the boot chain.
 - [Pin multiplexing and GPIO](pinctrl-gpio.md) for the `PB2`/`PB3` group.

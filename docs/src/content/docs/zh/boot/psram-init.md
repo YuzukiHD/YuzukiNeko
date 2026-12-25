@@ -4,13 +4,15 @@ title: "PSRAM 初始化与 RAM 启动"
 
 F101S3 和 F101S4 的 PSRAM 参数不同：S3 是 16 MiB APS128M，S4 是 32 MiB W958。`xfel ddr f101-s3` 只带 S3 的固定参数，不能用于 S4。所有下载到 PSRAM 运行的镜像（Zephyr、RT-Thread、ESP-IDF 和裸机程序）都必须先由 SyterKit 的 returning eFEX helper 初始化 PSRAM，helper 的 `dram_para` 表要按板卡选择。
 
-## 为什么不用 xfel ddr
+## 原理与参数表
+
+### 为什么不用 xfel ddr
 
 `xfel ddr f101-s3` 的 FES payload 内置了一张 S3 参数表：252 MHz、类型 3、ZQ `0x007bfbfb`、16 MiB。它没有 S4 的 32 MiB W958 表，也不能按 eFuse 切换。S4 需要类型 8、ZQ `0x007bfffb`、32 MiB、W958 的 RDQ window，以及 `dram_tpr4` 里的 UI delay training 结果（252 MHz 下为 `0x9c099c09`）。S4 的时钟取 252 MHz。W958 颗粒直接用裸的厂商表跑 252 MHz 不稳定；UI delay training 把 PHY 窗口居中后，全容量 memtester 可以通过（V1.6 还把 VCC-PSRAM 的 C7 从 2.2 uF 增大到 10 uF，C8/C9/C10/C13 从 2.2 uF 增大到 4.7 uF，以增加去耦余量；C25 保持 1 uF）。
 
 SyterKit 的 `init_psram_efex.bin` 是一个 returning eFEX 应用：它在 FEL/SRAM 中运行，初始化 PSRAM 和 UART1，然后返回 FEL。它把参数表放在镜像里，也支持运行时覆盖，所以同一套代码可以生成 S3 和 S4 两个镜像。
 
-## 参数表布局
+### 参数表布局
 
 `sunxi_psram_t.parameters` 是 32 个 32 位字，前 24 个字对应 `lpsram_para_t` 的字段：
 
@@ -29,7 +31,7 @@ SyterKit 的 `init_psram_efex.bin` 是一个 returning eFEX 应用：它在 FEL/
 
 驱动默认会从 eFuse 读取芯片型号，覆盖 `dram_type` 并按类型限制时钟和容量。表的其余字段（尤其 `dram_clk`、`dram_zq`、`dram_tpr11`）不会被自动修正，所以必须按板卡填写。只有 eFuse 检测不可用或需要强制某个型号时，才把 `dram_tpr13` 设为 1 跳过检测。
 
-## S3 与 S4 的参数
+### S3 与 S4 的参数
 
 | 字段 | F101S3 (APS128M) | F101S4 (W958) |
 | --- | --- | --- |
@@ -44,7 +46,9 @@ SyterKit 的 `init_psram_efex.bin` 是一个 returning eFEX 应用：它在 FEL/
 
 ESP-IDF 镜像还要把 `CONFIG_ESP_F101_PSRAM_MB` 设为与板卡一致的 16 或 32。它决定链接脚本的 RAM 长度和堆的上界。Zephyr 和 RT-Thread 的内存节点也需要按实际容量配置，否则只会使用前 16 MiB。
 
-## 按板卡修改源码并构建
+## 生成 PSRAM helper
+
+### 按板卡修改源码并构建
 
 编辑 `soc/sun252iw2/app_efex/init_psram/main.c` 的 `psram` 结构。S3 使用：
 
@@ -92,7 +96,7 @@ cp ../out/syterkit-efex-s3/build/soc/sun252iw2/app_efex/init_psram/init_psram_ef
 
 把上面的 `s3` 换成 `s4`、参数表换成 S4 版本，得到 `init_psram_efex_s4.bin`。`memory_size` 可以保持 32 MiB，驱动初始化后会用实测容量覆盖它。
 
-## 用 efex-param.py 覆盖参数
+### 用 efex-param.py 覆盖参数
 
 不想为两张表分别构建时，可以保留默认的 S4 镜像，用 `tools/efex-param.py` 在镜像的参数区写入 S3 值。先生成 S3 镜像：
 
@@ -119,7 +123,7 @@ python3 -I tools/efex-param.py set init_psram_efex_s4.bin \
 python3 -I tools/efex-param.py dump init_psram_efex_s3.bin
 ```
 
-## 获取 efex-param.py
+### 获取 efex-param.py
 
 脚本随 SyterKit 提供，位于 `SyterKit/tools/efex-param.py`（SyterKit `main` @ `61ac087b0`）。如果手头没有源码树，把下面内容保存为 `efex-param.py`，再用 `python3 -I efex-param.py ...` 运行：
 
@@ -339,7 +343,9 @@ if __name__ == "__main__":
     main()
 ```
 
-## 运行与回读
+## 上板运行与验证
+
+### 运行与回读
 
 写入与板卡匹配的 helper：
 
@@ -396,7 +402,7 @@ LPSRAM simple test OK.
 
 参数 dump 中应出现 `psram.size_mb 32`（0x20）和 `psram.init_ok 1`。
 
-## 全容量 memtester
+### 全容量 memtester
 
 `memtester` 是同一构建里的第二个 returning eFEX 应用（`soc/sun252iw2/app_efex/memtester/main.c`，在 `CONFIG_COMPONENT_MEMTESTER=y` 时构建，`rv32_efex_defconfig` 已启用）。它用同一张参数表初始化 PSRAM，在保留 Boot ROM cache 配置的前提下打开数据 cache，对实测的全部容量跑 stuck-address 加 15 种数据图样。开 cache 后完整的 32 MiB 测试要几分钟，不开耗时会长得多。
 

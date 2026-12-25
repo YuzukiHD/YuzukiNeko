@@ -1,80 +1,72 @@
 ---
-title: "快速开始"
+title: "上手指南"
 ---
 
 :::tip
-第一次接触开发板？先看[零基础入门](beginner/index.md)，从认识板子和接线开始。
+如果你是第一次玩开发板，或者连串口线、FEL 下载都没用过，建议直接看[零基础入门](beginner/index.md)，那里按接线、装驱动、烧录一步步带完。
 :::
 
-本文带你用最短路径让板子跑起来。两条路线任选其一，<strong>都需要先能让板子进入 FEL 下载模式</strong>。
+给有嵌入式经验的开发者准备的最短路径：确认板子版本、进 FEL、选一条路线让板子跑起来。
 
-## 你需要准备
+## 准备材料
 
-- 一块 YuzukiNeko，一根 <strong>USB 数据线</strong>（不是纯充电线）。板子只有一个 USB-C 口，它既供电，也是 FEL 下载口和 USB 设备/主机口。
-- 一个 <strong>USB 转串口适配器</strong>（3.3 V 电平），用来看控制台输出。串口默认 115200 8N1，无流控。
-- 一台 Windows / Linux / macOS 主机。
-- 下载工具 <strong>xfel</strong> 或 <strong>rfel</strong>，见 [FEL 下载模式与工具](boot/fel.md)。
+- 一块 YuzukiNeko，加一根**带数据线的 USB-C 线**（纯充电线进不了 FEL；这一个 USB-C 口同时负责供电、FEL 下载和 USB 数据）。
+- 一个 **3.3 V USB 转串口模块**（115200 8N1，无流控，接 UART1 的 `PB0` TX / `PB1` RX 与 `GND`）。所有排针 GPIO 都是 3.3 V 逻辑，不要接 5 V 信号。
+- 装好 **xfel**（v1.4.0 及以上）或 **rfel**，安装和驱动见 [FEL 下载模式与工具](boot/fel.md)。
 
-:::tip
-所有外部接口都按 <strong>3.3 V 逻辑</strong>设计，`5V` 脚只是电源，不要把 5 V 信号接到 GPIO 上。
-:::
+## 先看一眼板子版本
 
-## 认清你的板子版本
+板子边缘印着 `V1.3`、`V1.4`、`V1.5` 或 `V1.6`，动手前花十秒核对一下，避免后面踩硬件差异的坑：
 
-丝印和 PCB 上写着版本号。版本不同，引脚标号和部分元件不同，开始前先看一眼：
+- **V1.3**：`PD10` 起的丝印比实际 SoC GPIO 编号小 2，写 pinmux 时一定要按[勘误表](hardware/errata.md#v13pd-丝印编号错误)换算。
+- **V1.4 及更早**：microSD 卡检测电阻 `R11` 是 10 kΩ，可能认不到卡（换 1 kΩ 或在软件里降 `PF6` 驱动强度）。
+- **V1.5 / V1.6**：新增 PSRAM 专用 LDO，支持 32 MiB PSRAM（F101S4）；V1.6 加大了 VCC-PSRAM 去耦电容以稳定跑 252 MHz。
 
-| 版本 | 要点 |
-| --- | --- |
-| V1.3 | PD 脚丝印错误（`PD10` 起比真实 GPIO 少 2），<strong>按[勘误表](hardware/errata.md)换算</strong>；microSD 检测下拉偏大 |
-| V1.4 | 丝印已更正；microSD 检测下拉 `R11` 仍是 10 kΩ，换成 1 kΩ 即可 |
-| V1.6 | VCC-PSRAM 的 C7 由 2.2 µF 增大到 10 µF（C8/C9/C10/C13 增大到 4.7 µF），稳定运行 252 MHz 32 MiB PSRAM |
-| V1.5 | 增加 PSRAM 专用 LDO，支持 32 MiB PSRAM；`R11` 已改为 1 kΩ |
+完整版本说明和排查方法见[勘误与版本差异](hardware/errata.md)。
 
-详见[勘误与版本差异](hardware/errata.md)。
+## 进 FEL 并备份原 Flash
 
-## 路线 A：刷入 RustSBI + Asterinas，进入 BusyBox shell
+不管是刷预编译系统还是写 Arduino，只要会动到 NOR Flash，都先做这三步：
 
-适合想直接看到一个能交互的系统。镜像已经放在仓库的 `02_Firmware/RustSBI-Asterinas/` 中。
-
-1. 按住 <strong>FEL</strong> 键，接上 USB 线，松开按键。
-2. 检查 FEL 连接：
+1. 按住板子上的 **FEL** 键，插上 USB 线，再松手。
+2. 确认芯片和 Flash 都认出来了（芯片 ID `0x00193700`，Flash 16 MiB）：
    ```sh
    xfel version
    xfel spinor
    ```
-   应识别出 F101（chip ID `0x00193700`）和 16 MiB Flash。
-3. （强烈建议）先备份原有 Flash：
+3. 备份整片 16 MiB Flash，留一份原始备份再往下走：
    ```sh
    xfel spinor read 0x0 0x1000000 neko-backup.bin
    ```
-4. 写入并回读校验：
-   ```sh
-   xfel spinor write 0x0 yuzukineko-rustsbi-asterinas.img
-   xfel spinor read 0x0 0x6d0000 readback.img
-   sha256sum yuzukineko-rustsbi-asterinas.img readback.img
-   ```
-   镜像大小 7,143,424 字节，正好是 `0x6d0000`，所以读回的范围与镜像等长，两个摘要应一致，并与 `SHA256SUMS` 中的记录相同。细节见[固件页](dev/asterinas/rustsbi-asterinas.md)。
-5. 松开 FEL 键，复位：
-   ```sh
-   xfel reset
-   ```
-6. 串口终端 115200 8N1 打开，进入 BusyBox shell。
 
-完整说明与单独替换各组件的方法见 [RustSBI + Asterinas](dev/asterinas/rustsbi-asterinas.md)。
-
-:::tip
-想要改动能保留（可写根文件系统，重启后仍在），或者需要 RV64I 版本，可以改用[预编译镜像](dev/linux/linux-prebuilt.md)里的 Linux 镜像。流程一样，但那个镜像覆盖整片 16 MiB，写入时会一并覆盖板上持久化的数据。
+:::caution
+Flash 里写进有效的启动加载器后，板子通电就会直接进系统，不再自动进 FEL。后面每次要刷机，都得按住 **FEL** 键再上电。
 :::
 
-## 路线 B：用 Zephyr 开发
+## 选一条路线跑起来
 
-适合需要完整 RTOS、驱动和多媒体功能的用户。Zephyr 的 `yuzukineko` 板级支持在 F101 工作区内，见 [Zephyr](dev/zephyr/index.md)。
+### 路线 1：直接刷预编译系统体验
 
-Zephyr 4.2.2 与 4.5.0 同时保留，先按[版本指南](dev/zephyr/zephyr-4-5.md)选择配套分支。开发优先用 RAM 下载或保留空启动区的 XIP loader 流程。独立启动镜像和 UF2 安装会改变自动 FEL 行为。应用入口见 [NekoBox](dev/zephyr/apps/nekobox.md)、[Miracast](dev/zephyr/apps/miracast.md) 与 [DLNA](dev/zephyr/components/dlna.md)。
+不想折腾编译环境、只想先看到串口命令行，仓库 `02_Firmware/` 里有两套现成镜像（均面向 F101S3 16 MiB）：
 
-## 下一步
+- **Linux + Buildroot（RV32 / RV64I）**：带可写 JFFS2 overlay，在板上改的文件掉电不会丢；刷写会覆盖整片 16 MiB Flash。步骤和校验值见 [Linux 预编译镜像](dev/linux/linux-prebuilt.md)。
+- **RustSBI + Asterinas（RV32）**：纯 Rust 内核 + BusyBox initramfs，只写前 7 MiB（`0x000000`–`0x6d0000`）。步骤和示例见 [运行预编译镜像](dev/asterinas/rustsbi-asterinas.md)。
 
-- 想接外设 → [引脚排布](hardware/pinout.md)
-- 想要原理图或外壳 → [硬件资料下载](hardware/download.md)、[3D 打印外壳](shell.md)
-- 想拖放 `.uf2` 烧录 → [UF2 拖放烧录](dev/zephyr/zephyr-uf2.md)
-- 遇到问题 → [常见问题](faq.md)
+### 路线 2：用 Arduino IDE 快速写程序
+
+装好 Boards Manager 就能用 `setup()` / `loop()` 跑 GPIO、屏幕、音频、USB 和视频解码，不需要自己编译整个 RTOS。按[安装与上传 sketch](dev/arduino/install.md) 走即可。
+
+### 路线 3：跑 Zephyr / RT-Thread / ESP-IDF 嵌入式开发
+
+日常改代码调试推荐走 **FEL + PSRAM helper 下载到 RAM 运行**，不擦 NOR，几秒钟就能测一轮：
+
+- 要最全的外设驱动、NekoBox、投屏、模拟器或 RVV 向量扩展 → [Zephyr 开发](dev/zephyr/index.md)（4.2.2 与 4.5.0 并行，先看[版本说明](dev/zephyr/zephyr-4-5.md)）
+- 习惯国产 RTOS 或乐鑫生态 → [RT-Thread](dev/rt-thread/index.md) · [ESP-IDF](dev/esp-idf/index.md)
+- 想对比全部七套系统再决定 → [系统选型与对比](dev/index.md)
+
+## 下一步常用入口
+
+- 查排针与复用：[引脚排布](hardware/pinout.md)、[引脚复用 (MUX)](hardware/mux.md)、[常用外设引脚组合](hardware/groups.md)
+- 下原理图、Gerber 和外壳：[硬件资料下载](hardware/download.md)、[3D 打印外壳](hardware/shell.md)
+- 了解 RAM 启动和多系统引导：[PSRAM 初始化与 RAM 启动](boot/psram-init.md)、[引导程序配置与多系统启动](boot/bootloader.md)
+- 遇到报错：[常见问题](faq.md)

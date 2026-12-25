@@ -24,7 +24,9 @@ flowchart TB
 
 开始之前，请先完成[配置开发环境](../zephyr-setup-env.md)和[获取 Zephyr 代码](../zephyr-get-source.md)。
 
-## 准备
+## 快速上手
+
+### 准备
 
 <strong>ROM 需要自己准备；本页和仓库都不提供任何游戏文件。</strong>请只使用你合法拥有的游戏（例如从自己的卡带转储出来的文件）。
 
@@ -39,7 +41,7 @@ flowchart TB
 
 内核是带 RISC-V 后端（`core/riscv/`）的 libretro 版 gpSP 的拷贝，已改到可以在这里编译。它已经在仓库里，不需要拉取子模块。
 
-## 编译
+### 编译
 
 在工作区里执行：
 
@@ -53,7 +55,7 @@ west build -b yuzukineko -d build/gbsp zephyr-components/gbsp/samples/gbsp_playe
 
 示例的 `prj.conf` 有 `CONFIG_MINIMAL_LIBC=y`、`CONFIG_CPP=y` 和 `CONFIG_STD_CPP17=y`（内核有两个源文件是 C++）。你自己的应用使用这个模块时也必须设置。
 
-## 运行
+### 运行
 
 用[编译与运行](../zephyr-build-run.md)里的任一方式下载。控制台是 UART1（PB00/PB01，115200 8N1）。
 
@@ -66,7 +68,7 @@ west build -b yuzukineko -d build/gbsp zephyr-components/gbsp/samples/gbsp_playe
 
 先把放好 ROM 的 TF 卡插进卡槽，再上电下载。只能用触摸屏操作：L、R 在上方两角，方向键在左下，A、B 在右下，SELECT 和 START 在底部中间。最多跟踪 5 根手指，所以可以同时按住方向和 A/B。被按下的按钮变成橙色。
 
-### 运行后的输出
+#### 运行后的输出
 
 串口依次打印：`display_sunxi` 和 `gt967` 两行（屏幕和触摸屏，与其他播放器相同）、`ROM <路径>, save <路径>`，之后每 5 秒一行统计：
 
@@ -89,7 +91,9 @@ gba: <frames> frames, emulation <n> us/frame, sound <n> frames pushed, queued <n
 
 在板子上用《口袋妖怪 火红》实测（960 MHz，每帧都绘制）：每帧模拟 4 到 6 ms，声音无欠载。
 
-## 与 mGBA 的速度对比
+## 性能对比与实现细节
+
+### 与 mGBA 的速度对比
 
 同一个循环，不限速，1200 帧，CPU 960 MHz（`CONFIG_SAMPLE_GBA_BENCH`）：
 
@@ -100,7 +104,7 @@ gba: <frames> frames, emulation <n> us/frame, sound <n> frames pushed, queued <n
 
 两个内核的画面校验和在最初几帧相同（FireRed 的第 600、1200 帧也相同）。Zelda 后来会不同，因为两个内核对事件的计时方式不完全一样。最慢的一帧 gpSP 为 51 到 54 ms（一批新代码要翻译），mGBA 为 31 到 57 ms。
 
-## 接口：`gbsp.h`
+### 接口：`gbsp.h`
 
 `include/gbsp_zephyr/gbsp.h` 就是模块的全部公共接口。它一次只驱动<strong>一台模拟的主机</strong>。ROM 和存档通过 Zephyr 文件系统读写，画面是 RGB565，声音是有符号 16 位立体声，采样率由你指定。示例在主线程里调用全部接口。
 
@@ -120,7 +124,7 @@ gba: <frames> frames, emulation <n> us/frame, sound <n> frames pushed, queued <n
 
 常量：`GBSP_WIDTH` 240、`GBSP_HEIGHT` 160、`GBSP_FPS_X1000` 59727（主机的 16777216 / 280896 Hz），以及 `GBSP_FRAME_BYTES`，即一个帧缓冲的大小。
 
-### `gbsp_open()`
+#### `gbsp_open()`
 
 ```c
 int gbsp_open(const char *rom_path, const char *save_path, unsigned int out_rate);
@@ -130,7 +134,7 @@ int gbsp_open(const char *rom_path, const char *save_path, unsigned int out_rate
 
 成功返回 0，否则返回负的 errno：文件不存在时是 `fs_stat()` 的错误码，文件为空或超过 `CONFIG_GBSP_MAX_ROM_SIZE_MB` 时 `-EFBIG`，内核内存分配失败时 `-ENOMEM`，文件不是内核接受的 ROM 时 `-EINVAL`，已经有一台主机打开时 `-EALREADY`。
 
-### `gbsp_set_frame_buffer()` 与 `GBSP_FRAME_BYTES`
+#### `gbsp_set_frame_buffer()` 与 `GBSP_FRAME_BYTES`
 
 ```c
 void gbsp_set_frame_buffer(uint16_t *buf);
@@ -139,7 +143,7 @@ void gbsp_set_frame_buffer(uint16_t *buf);
 
 内核把之后的帧画进 `buf`：RGB565，每行 240 像素（行距 480 字节），共 160 行。<strong>缓冲必须有 `GBSP_FRAME_BYTES` 这么长</strong>（画面再加一行临时行，对象窗口通道会用到）。只有 240×160 像素的缓冲会越界 480 字节。轮换缓冲时，像示例那样在每次 `gbsp_run_frame()` 之前都设置一次。
 
-### `gbsp_set_frameskip()`
+#### `gbsp_set_frameskip()`
 
 ```c
 void gbsp_set_frameskip(int skip);
@@ -147,7 +151,7 @@ void gbsp_set_frameskip(int skip);
 
 画一帧，然后跳过 `skip` 帧，如此循环。0 表示每帧都画。被跳过的帧仍会运行模拟和声音，只是不运行渲染器，所以更省时间。它只影响画面，不影响声音。
 
-### `gbsp_set_keys()`
+#### `gbsp_set_keys()`
 
 ```c
 void gbsp_set_keys(uint32_t keys);
@@ -165,7 +169,7 @@ void gbsp_set_keys(uint32_t keys);
 
 这些位就是主机按键寄存器的位，其他位会被忽略。它传的是状态而不是事件：每帧都要用当前所有按住的按钮调用一次。
 
-### `gbsp_run_frame()`
+#### `gbsp_run_frame()`
 
 ```c
 int gbsp_run_frame(void);
@@ -173,7 +177,7 @@ int gbsp_run_frame(void);
 
 模拟到下一帧完成，再把这一帧的声音转换到输出采样率并放入队列。画面已画进帧缓冲时返回 1。该帧被跳过（由 `gbsp_set_frameskip()` 决定）或没有打开的主机时返回 0。耗时都在这个调用里（火红为 4 到 6 ms），需要时它也负责从卡里读 ROM 页。
 
-### `gbsp_frame()`
+#### `gbsp_frame()`
 
 ```c
 const uint16_t *gbsp_frame(unsigned int *width, unsigned int *height);
@@ -181,7 +185,7 @@ const uint16_t *gbsp_frame(unsigned int *width, unsigned int *height);
 
 返回最近设置的帧缓冲，并写出画面大小，这个内核上始终是 240×160。在返回 1 的 `gbsp_run_frame()` 之后，它里面就是新的一帧。
 
-### `gbsp_audio_read()` 与 `gbsp_audio_available()`
+#### `gbsp_audio_read()` 与 `gbsp_audio_available()`
 
 ```c
 size_t gbsp_audio_read(int16_t *out, size_t frames);
@@ -190,7 +194,7 @@ size_t gbsp_audio_available(void);
 
 内核产生 32768 Hz 的声音。每次 `gbsp_run_frame()` 都用 16.16 定点线性重采样器把它转成 `out_rate`，放进内部 8192 个立体声帧的环。`gbsp_audio_read()` 最多拷出 `frames` 个立体声帧（左右交错的 `int16_t`）并返回实际个数。`gbsp_audio_available()` 返回环里等待的帧数。每帧之后要循环调用 `gbsp_audio_read()` 直到它返回 0，否则环会满，新的声音就被丢掉。
 
-### `gbsp_save_flush()`
+#### `gbsp_save_flush()`
 
 ```c
 int gbsp_save_flush(void);
@@ -198,7 +202,7 @@ int gbsp_save_flush(void);
 
 存档内存自上次写入后有变化（比较 CRC）时写存档文件，写了返回 1。没有可写的内容、没有存档路径或写入失败时返回 0。写入的长度是 128 KiB 存档内存中用到的部分，向上取整到 512 字节，末尾的 `0xff` 省略。`gbsp_close()` 会调用它，但断电时不会，所以要像示例那样每隔几秒（3 秒）调用一次。
 
-### `gbsp_get_stats()`
+#### `gbsp_get_stats()`
 
 ```c
 struct gbsp_stats {
@@ -214,7 +218,7 @@ void gbsp_get_stats(struct gbsp_stats *st);
 
 游戏启动以来的计数器。两次读数相减就是一个场景的代价。`rom_loads` 和 `rom_load_us` 反映 ROM 分页的代价，`translations` 反映新代码的多少，两个 flush 计数则说明翻译缓存是否太小。基准测试每 200 帧打印一次。
 
-### 最小播放器
+#### 最小播放器
 
 ```c
 gbsp_open("/SD:/game.gba", "/SD:/game.sav", 48000);
@@ -234,7 +238,7 @@ while (1) {
 }
 ```
 
-## 画面输出路径
+### 画面输出路径
 
 `gbsp_run_frame()` 画进 `video_acquire()` 给出的缓冲。返回 1 时主循环调用 `video_present(240, 160)`，`video` 线程把画面交给 `display_sunxi_show_rgb()`，后者把它放到显示引擎的缩放视频层上：硬件把 240×160 放大到屏幕大小，LVGL 按钮在它上面的 ARGB 层。`samples/gbsp_player/src/app.h` 里的函数：
 
@@ -246,7 +250,7 @@ while (1) {
 
 显示一张画面可能要等下一次刷新，而这不能拖住由声音定速的模拟。所以画面经过四个缓冲的交接，`video` 线程只显示最新的一张。每个缓冲恰好处于一种状态：模拟器正在画（`drawing`）、已交出（`ready`）、视频线程正在显示（`inflight`）、刚显示过且还在被扫描输出（`shown`）。`video_acquire()` 不会返回后三种状态的缓冲。否则 60 fps 下卡顿之后模拟器可能连续跑好几帧，画进正在被扫描输出的那张画面。
 
-## 声音输出路径
+### 声音输出路径
 
 `audio.c` 把 `gbsp_audio_read()` 取出的立体声帧变成给片上 codec 的 I2S 块：主循环调用 `audio_push()`，`audio` 线程（优先级 3）把环切成块，用 `i2s_write()` 写出。codec 以固定速率消耗，所以环满就把模拟减速到实时。
 
@@ -262,7 +266,7 @@ while (1) {
 
 追赶声音：队列低于 `SKIP_BELOW`（1500 帧）时，主循环每四帧只画一帧（`SKIP_COUNT` 为 3），直到队列重新涨到 `SKIP_RESUME`（2800 帧）以上。两个阈值之间的间隔，是为了避免队列一恢复就立刻回到正常速率——繁重的场景撑不住正常速率。
 
-## 屏幕按钮
+### 屏幕按钮
 
 `pad.c`（215 行）把十个按钮画成 ARGB 层上的半透明 LVGL 按钮，并自己读取触摸屏。LVGL 的指针输入一次只识别一根手指，而玩游戏需要同时按方向和 A/B，所以 `pad.c` 直接读取 Zephyr 输入子系统的多点触控事件（`INPUT_ABS_MT_SLOT`、`ABS_X`、`ABS_Y`、`BTN_TOUCH`）存进 `fingers[5]`，每 16 ms 在 `touch_scan()` 里把每根手指与每个按钮比对（外扩 12 px 的容差），LVGL 按钮的按下状态只用来显示。手指离开后按钮还会保持按下 50 ms，因为控制器偶尔会在手指仍压在玻璃上时报告一帧“没有手指”。结果是放在 `atomic_t` 里的位掩码，主循环每帧读取一次。
 
@@ -283,7 +287,7 @@ while (1) {
 
 要改布局，修改 `pad_main()` 里的 `key_add(x, y, w, h, text, bit, radius)` 调用。上限是 `MAX_KEYS`（10）。没有选定 `zephyr,touch` 节点时 `HAS_TOUCH` 为假，按钮改为响应 LVGL 的单指针。
 
-## 线程
+### 线程
 
 | 线程 | 优先级 | 作用 |
 | --- | --- | --- |
@@ -294,17 +298,19 @@ while (1) {
 | `pad` | 7 | LVGL 刷新与触摸扫描 |
 | 预读 | 11 | 仅在 `GBSP_ROM_PREFETCH` 打开时 |
 
-## 内核如何工作
+### 内核如何工作
 
-### 翻译缓存
+#### 翻译缓存
 
 一块 ARM 或 Thumb 代码第一次运行时被翻译成 RISC-V 代码，放进翻译缓存。之后直接跳进去执行。有两个缓存：`GBSP_ROM_CACHE_KB`（从 ROM 运行的代码，2048 KiB）和 `GBSP_RAM_CACHE_KB`（从 RAM 运行的代码，256 KiB）。重编译器要求写入代码的内存可执行（板子上是可执行的），并且在代码运行前把数据缓存写回。内核在 `platform_cache_sync()` 里完成，而且只同步上次同步之后写入的那一段。C 与翻译代码之间的过渡例程（`core/riscv/riscv_stubs.c`）在启动时用同一个发射器生成，所以没有汇编文件。
 
-### ROM 内存
+#### ROM 内存
 
 `GBSP_ROM_BUFFER_MB`（默认 6 MiB）的 ROM 常驻内存，其余部分在游戏用到时按 32 KiB 一页从卡里读。一次缺页约 2 ms，所以需要 30 页的场景切换会产生一帧约 60 ms 的卡顿。这就是 16 MiB ROM 上剩下的卡顿来源，唯一的解法是给 ROM 更多内存。内存很紧：内核的数组使镜像约 6.1 MB，翻译缓存再占 1.25 MB，ROM 缓冲最多 8 MB，16 MB 下没有余量。
 
-## 配置选项
+## 配置与性能分析
+
+### 配置选项
 
 模块选项（`zephyr-components/gbsp/Kconfig`。`CONFIG_GBSP=y` 启用模块）：
 
@@ -346,7 +352,7 @@ CONFIG_STD_CPP17=y
 
 示例 `prj.conf` 的其余部分与 mGBA 播放器相同：TF 卡（`SDHC`，FAT/exFAT 加长文件名）、`FPU`、`I2S`/`AUDIO_CODEC`、给按钮用的 `DISPLAY_SUNXI_ARGB8888` 和 32 位色的 `LVGL`、`MAIN_STACK_SIZE=16384`（内核调用链很深）、`COMMON_LIBC_MALLOC_ARENA_SIZE=-1`（ROM 缓冲从剩余内存里分配），以及关掉不用的驱动。
 
-## 时间花在哪里
+### 时间花在哪里
 
 在 Zelda 上用 `CONFIG_SAMPLE_GBA_PROFILE`（960 MHz）：翻译后的代码 26%，渲染器约 40%（文本背景扫描线 16%，颜色特效合并 10%，精灵 7%），翻译代码调用的内存处理函数 7%，其余是定时器、声音和帧循环。内核几乎不用浮点，所以 FPU 没有可加速的地方。
 
@@ -357,7 +363,7 @@ CONFIG_STD_CPP17=y
 - 以颜色索引绘制的 4 位图块行用向量实现（`GBSP_RVV`）：画面相同，5630 → 5578 µs/帧，约 1%。
 - 混合/亮度合并通道的向量版本：画面相同但慢了 11%，因为这颗核上索引加载很慢。已放弃。
 
-### 慢场景
+#### 慢场景
 
 用 `gbsp_get_stats()` 的计数器分析，对象是 Kirby 的演示画面：
 
@@ -365,11 +371,13 @@ CONFIG_STD_CPP17=y
 - 1 MiB 的 ROM 翻译缓存每两帧就被清空一次（每次重新翻译 1360 块）。2 MiB 时永远填不满：11 到 13 ms/帧，原来是 30 到 100 ms。
 - 从 flash 窗口运行时（NekoBox），帧与定时器循环、块查找和重编译器还在 flash 里，约占该场景采样的 30%。现在它们被复制到 RAM：14 到 16.5 ms → 10 到 14.7 ms/帧。
 
-### ROM 预读
+#### ROM 预读
 
 `CONFIG_GBSP_ROM_PREFETCH`（关）会启动一个后台线程，在缺页之后预取后续页（`GBSP_ROM_READAHEAD`、`GBSP_ROM_STAGE_PAGES`）。在 Kirby（16 MiB ROM，5 MiB 常驻，9000 帧）上画面校验和不变，平均从 7688 降到 7543 µs，但最差的一帧反而变差，50 ms → 119 ms：缺页大多不是顺序的，投机读取还会和必须的读取争抢卡。保留在代码里，供顺序访问的卡或游戏使用。
 
-## 范围
+## 范围、排错与代码结构
+
+### 范围
 
 - 只支持 GBA ROM；不支持 Game Boy / Game Boy Color（用 mGBA），不读压缩包（`.zip`），不扫描子目录。
 - 存档状态、金手指、联机线和震动输出没有接到示例里；存档文件是内核自己的格式，不是 mGBA 的。
@@ -379,7 +387,7 @@ CONFIG_STD_CPP17=y
 - 计时细节与 mGBA 不同，所以在某些游戏里两个内核的画面过一段时间会分叉。
 - 代码是 GPL-2.0-or-later（gpSP），模块的胶水代码属于同一模块，所以包含它的镜像也是 GPL。
 
-## 故障排查
+### 故障排查
 
 | 现象 | 原因与处理 |
 | --- | --- |
@@ -391,7 +399,7 @@ CONFIG_STD_CPP17=y
 | 切换场景时画面卡顿 | 帧中间要从卡里读 ROM 页；给 ROM 更多内存（`GBSP_ROM_BUFFER_MB`） |
 | `underruns` 不为 0 | I2S 欠载；声音线程会重新准备并预填充 |
 
-## 代码结构
+### 代码结构
 
 | 路径 | 内容 |
 | --- | --- |
@@ -404,7 +412,7 @@ CONFIG_STD_CPP17=y
 | `samples/gbsp_player/src/pad.c` | LVGL 屏幕按钮与触摸命中判断 |
 | `samples/gbsp_player/src/profile.c` | `SAMPLE_GBA_PROFILE` 用的程序计数器采样 |
 
-### 执行流程
+#### 执行流程
 
 `main()` 依次做的事：
 

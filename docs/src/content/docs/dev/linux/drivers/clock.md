@@ -15,15 +15,17 @@ The clock controller unit (CCU) of the F101 generates every peripheral clock and
 | Kconfig | `CONFIG_SUNXI_CCU` (default with `CONFIG_ARCH_SUNXI`), `CONFIG_RESET_CONTROLLER`, `CONFIG_DEBUG_FS` |
 | Userspace | `/sys/kernel/debug/clk/` (read-only rates), `/sys/kernel/debug/clk/clk_summary` |
 
-## Hardware
+## Hardware and configuration
 
-### Clock inputs
+### Hardware
+
+#### Clock inputs
 
 The SoC has two fixed oscillators in the devicetree. `dcxo24M` is the 24 MHz crystal and the parent of every PLL except the internal oscillator tree. `rc-16m` is the on-chip RC oscillator; it is the parent of `iosc` (a 1:1 software alias), `iosc-div32k` (16 MHz / 500 = 32000 Hz) and `clk1m-rc` (16 MHz / 16 = 1 MHz). The RTC CCU additionally exposes `dcxo24M-div32k`, a fixed 32768 Hz rate that comes from dividing the 24 MHz crystal, and `rtc-1k` (32 kHz / 32).
 
 The only hardware mux that chooses the 32 kHz source is `LOSC_CTRL_REG[0]`: 0 selects the RC16M divider and 1 selects the DCXO divider. The RTC CCU probe writes 1 with the `0x16AA` key field, so the boot default is the crystal-derived 32768 Hz, not the RC oscillator.
 
-### PLLs
+#### PLLs
 
 All PLLs are built from the sunxi-ng `ccu_nm`, `ccu_nkmp` and `ccu_mp` types. The multiplier fields are wider than the visible rate range, so the framework also enforces the minimum and maximum rate declared in the table.
 
@@ -73,7 +75,7 @@ flowchart TB
     RISCV --> CORE["C907 core"]
 ```
 
-### Bus and module clocks
+#### Bus and module clocks
 
 The bus clock tree is small. `psi` is a multi-parent mux with a 2-bit divider, `apb0` and `apb1` add 5-bit dividers, and `apb-uart` has its own mux with the 480 MHz PLL as one of the parents. `mbus` is critical and must never be gated while Linux runs.
 
@@ -98,7 +100,7 @@ Most bus gates take `dcxo24M` directly as their parent rather than a divided bus
 
 The `dsi` clock is pinned by an `assigned-clock-rates` property at 150 MHz, and the TCON pixel clock is pinned by `assigned-clock-parents` to `pll-video0-4x`. Those properties are the only rate constraints the devicetree applies to these two clocks at boot.
 
-### Reset lines
+#### Reset lines
 
 The reset controller is part of the main CCU provider. Each entry in `sun252i_f101_ccu_resets[]` maps a reset ID to a register and one bit. The hardware bit is active low: deassert sets the bit, assert clears it, and the reset status operation inverts the read value to match the reset framework convention.
 
@@ -117,7 +119,7 @@ The reset controller is part of the main CCU provider. Each entry in `sun252i_f1
 | `RST_USB_EHCI0` | `0x0a8c` | 20 | EHCI |
 | `RST_USB_OHCI0` | `0x0a8c` | 16 | OHCI |
 
-## Devicetree
+### Devicetree
 
 Four nodes describe the controller. `ccu`, `cpupll_ccu` and `ddrpll_ccu` intentionally use the same `reg` value. The CPU PLL and DDR PLL drivers map the window with `devm_ioremap()` instead of `devm_ioremap_resource()` so that they do not claim the resource owned by the main CCU driver.
 
@@ -202,7 +204,7 @@ tcon_lcd0: lcd-controller@5461000 {
 | `include/dt-bindings/clock/sun252i-f101-ddrpll.h` | `CLK_PLL_DDR`, `CLK_DRAM_MUX`, `CLK_DFI` |
 | `include/dt-bindings/clock/sun252i-f101-rtc.h` | 8 RTC clock IDs |
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_SUNXI_CCU=y
@@ -212,37 +214,39 @@ CONFIG_DEBUG_FS=y
 
 `CONFIG_SUNXI_CCU` is a tristate that defaults to `y` when `CONFIG_ARCH_SUNXI` is set, and it selects `CONFIG_RESET_CONTROLLER`. The four F101 files are part of the `sunxi-ccu` composite object, so all of them are built together. The RISC-V `ARCH_SUNXI` symbol also selects `PINCTRL_SUNXI`, but that is unrelated to the clock controller.
 
-## Driver internals
+## Driver internals, interface, and examples
 
-### Main CCU probe
+### Driver internals
+
+#### Main CCU probe
 
 `sun252i_f101_ccu_probe()` maps the 0x1000 window with `devm_platform_ioremap_resource()` and calls `devm_sunxi_ccu_probe()`. The common code walks `sun252i_f101_ccu_clks[]`, applies the rate range from each `ccu_common` entry, registers every `clk_hw`, then publishes the one-cell provider and the reset controller. The order inside the array does not matter for parents from other providers; the clock core matches parent names after all providers have registered.
 
 The main provider registers 101 outputs. They cover the four peripheral PLL outputs, the PSI/APB bus clocks, the module clocks of DE, DI, G2D, CE, VE, DMA and the display pipeline, every bus gate, the UART/TWI/SPI/SPIF gates, the USB and combo PHY gates, and the fixed 24/25/16/12/32 kHz fanout gates.
 
-### CPU and DDR PLL providers
+#### CPU and DDR PLL providers
 
 `sun252i_f101_cpupll_probe()` deliberately does not claim the memory resource. It maps the shared window, turns on the PLL enable and lock bits, forces the RISC-V mux to `pll-cpu`, and then registers three clocks through `of_sunxi_ccu_probe()`.
 
 `sun252i_f101_ddrpll_probe()` follows the same pattern. It registers `pll-ddr`, `dram-mux-clk` and `dfi-clk`. The DRAM mux uses `CCU_FEATURE_DUAL_DIV`, because the M and P dividers are in separate fields (bits 1:0 and 9:8), unlike the usual adjacent layout.
 
-### RTC CCU
+#### RTC CCU
 
 The RTC CCU drives the always-on domain at `0x03090000`. Its probe maps the window with `devm_ioremap()` instead of `devm_ioremap_resource()` because the RTC device driver needs the same resource later. `clock_source_init()` enables the DCXO, enables the HOSC-to-32K divider, routes the 32K fanout to the system 32K, and selects the DCXO-derived 32 kHz source with the RTC key field. The provider then registers 8 clocks, including `rtc-spi` (PSI divided by M+1) and `rtc-1k`.
 
-### Rate constraints and critical clocks
+#### Rate constraints and critical clocks
 
 The framework enforces the `min_rate` and `max_rate` fields of each PLL. `pll-cpu` is capped at 2016 MHz, the three peripheral PLLs are capped at 2520 MHz and floored at 1272 MHz, and no module clock declares a cap of its own. The VE and G2D drivers set their module clock to 300 MHz from driver code, not from the clock table.
 
 `CLK_IS_CRITICAL` is set on `pll-peri` and its derived outputs, `mbus`, `pll-cpu`, `riscv`, and the two audio dividers. These clocks cannot be disabled by the unused-clock cleanup, which runs at the end of `do_initcalls()` and prints `clk: Disabling unused clocks`. A peripheral that is enabled in the devicetree but has no driver therefore shows rate 0 and enable count 0 in `clk_summary` unless its clock is marked critical.
 
-### Reset controller
+#### Reset controller
 
 `ccu_reset_assert()` clears the mapped bit, `ccu_reset_deassert()` sets it, and `ccu_reset_reset()` performs assert, a 10 microsecond delay and deassert. `ccu_reset_status()` returns the inverted bit so that the reset framework sees 1 while the line is asserted. Consumers get their resets from the `resets` and `reset-names` properties of their own nodes. The MBUS driver is the notable case: it must release `RST_BUS_DRAM` before its register window responds.
 
-## Userspace interface
+### Userspace interface
 
-### debugfs layout
+#### debugfs layout
 
 The image does not mount debugfs at boot, so mount it first:
 
@@ -267,7 +271,7 @@ ls /sys/kernel/debug/clk
 | `clk_parent` | current parent name |
 | `clk_possible_parents` | parent list when the clock has more than one |
 
-### Reading the tree
+#### Reading the tree
 
 ```sh
 cat /sys/kernel/debug/clk/clk_summary
@@ -293,17 +297,17 @@ The summary has one row per clock, indented by depth. A representative, trimmed 
 
 `clk_flags` prints one flag name per line, for example `CLK_IS_CRITICAL` for `mbus` or `CLK_SET_RATE_PARENT` for `riscv`.
 
-### Changing rates
+#### Changing rates
 
 The common clock debugfs interface can be compiled read-write, but this kernel does not enable it: `drivers/clk/clk.c` starts with `#undef CLOCK_ALLOW_WRITE_DEBUGFS`, so `clk_rate`, `clk_phase`, `clk_parent` and the enable-count files are read-only. Writing a rate from the shell fails. To change a rate, use `assigned-clock-rates` or `assigned-clock-parents` in the board devicetree and rebuild the DTB, or change it from a driver with `clk_set_rate()`. The CPU and PSRAM rates belong to the boot chain, not to Linux.
 
-### Reset status
+#### Reset status
 
 There is no `/sys/kernel/debug/reset` in this kernel tree. The upstream reset core in `drivers/reset/core.c` has no debugfs interface, and the sunxi-ng CCU does not add one. The reset registers are still visible in the CCU window, for example `devmem 0x0200180c` reads the register that holds `RST_BUS_DRAM` at bit 16; deasserted means the bit reads 1. Treat any direct write to these registers as a debugging step, not as a supported interface.
 
-## Worked examples
+### Worked examples
 
-### Check that a peripheral clock is running
+#### Check that a peripheral clock is running
 
 Start with the bus and module clocks of the display pipeline:
 
@@ -316,7 +320,7 @@ done
 
 A driver that probed successfully leaves a non-zero rate and a non-zero enable count. A gated clock that no driver claimed reports 0, and its parent remains off unless another child uses it.
 
-### Check the reset of the MBUS window
+#### Check the reset of the MBUS window
 
 The MBUS driver releases `RST_BUS_DRAM` in its probe. Reading the register is a quick way to see whether the line is asserted:
 
@@ -326,7 +330,7 @@ devmem 0x0200180c
 
 Bit 16 is the DRAM reset. If it reads 0 while the MBUS driver is loaded, the reset was never deasserted and the MBUS window will answer with `0x4`; see [MBUS and SRAM](mbus-sram.md).
 
-### Compare the DSI and TCON clocks
+#### Compare the DSI and TCON clocks
 
 The DSI clock is assigned 150 MHz in the devicetree, while the TCON pixel clock is derived from the video PLL and further divided by the panel mode. Reading both is the quickest way to tell a bad assigned rate from a bad panel mode:
 
@@ -336,7 +340,9 @@ cat /sys/kernel/debug/clk/tconlcd/clk_rate
 cat /sys/kernel/debug/clk/tconlcd/clk_parent
 ```
 
-## Limitations and troubleshooting
+## Limits, troubleshooting, and links
+
+### Limitations and troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -350,6 +356,6 @@ cat /sys/kernel/debug/clk/tconlcd/clk_parent
 | `pll-cpu` changes have no effect | no cpufreq driver, and the RISC-V mux is forced at probe | change the boot chain or the devicetree, not the runtime clock |
 | RTC reads a drifting time | the 32 kHz source is the RC oscillator | check `LOSC_CTRL_REG[0]` and the `rtc32k` parent in `clk_summary` |
 
-## Related links
+### Related links
 
 See [MBUS and SRAM](mbus-sram.md) for the reset that gates the bus arbiter, [Pin multiplexing and GPIO](pinctrl-gpio.md) for the APB0 clock that drives the pin controller and the DSI pin group, and [USB](usb.md) for the PHY and controller resets. The display and video pages of this chapter document how the DSI, TCON and VE clocks are used. The [Linux introduction](../index.md) lists the other drivers, and [Prebuilt images](../linux-prebuilt.md) describes the boot flow whose PLL setup Linux inherits.

@@ -1,194 +1,141 @@
 ---
-title: "Flashing NOR"
+title: "First NOR flash walkthrough"
 ---
 
-This page backs up, writes, reads back and restores a complete image. Before starting, finish [install xfel](xfel.md), confirm that `xfel version` sees the F101, and have the image ready. NOR Flash holds the system; back it up before writing.
+This page walks through your first full flash from start to finish: back up all 16 MiB of NOR flash, write the prebuilt `RustSBI + Asterinas` image, verify it with SHA-256 readback, reset into the system, and learn how to restore your backup. Make sure both commands in [Install xfel and enter FEL](xfel.md) already pass before starting.
 
-## Layout and lengths
+## Download the image and prepare
 
-The NOR Flash is 16 MiB, addresses `0x000000`–`0xFFFFFF`. The RustSBI + Asterinas image used in this guide has this layout:
+We use the prebuilt `RustSBI + Asterinas` image for this walkthrough. It writes only the first 7 MiB of NOR flash (`0x000000`–`0x6d0000`, 7,143,424 bytes) and leaves the rest untouched. For the full partition map and other systems' layouts (Linux, Zephyr XIP/UF2, Arduino), see [SPI NOR layout and backup](../boot/flash-layout.md)—layouts across systems are not compatible, so do not mix them.
 
-| Content | NOR offset | Reserved size | Description |
-| --- | --- | --- | --- |
-| SyterKit | `0x000000` | 64 KiB | Bootloader, runs first on power-up |
-| Devicetree | `0x010000` | 256 KiB | Describes the board hardware |
-| RustSBI | `0x050000` | 512 KiB | SBI firmware |
-| Asterinas | `0x0d0000` | 5 MiB | Operating system kernel |
-| initramfs | `0x5d0000` | 1 MiB | BusyBox root filesystem |
+Before running commands:
 
-The complete image occupies `0x000000`–`0x6d0000`, 7,143,424 bytes. `0x6d0000`–`0x1000000` is outside the write range and keeps its previous contents.
+- Open [yuzukineko-rustsbi-asterinas.img](https://github.com/YuzukiHD/YuzukiNeko/blob/main/02_Firmware/RustSBI-Asterinas/yuzukineko-rustsbi-asterinas.img) and click **Download raw file**.
+- Check that the file is exactly **7,143,424 bytes** (File Properties on Windows, `stat -c %s` on Linux). Do not rename, extract, or convert it.
+- Place the image alongside `xfel.exe` (and its DLLs) in a folder with no spaces or non-ASCII characters, such as `D:\neko` or `~/neko`.
+- Keep your host on steady power and plug the board straight into a host USB port (skip hubs/docks).
 
-This layout is not compatible with a full-chip Linux image or a Zephyr XIP/UF2 image. The Linux image covers all 16 MiB; Zephyr XIP/UF2 keeps a boot area or sampling parameters, so the full-chip steps here do not apply.
-
-## Preparation
-
-- Download `yuzukineko-rustsbi-asterinas.img` from the [image file](https://github.com/YuzukiHD/YuzukiNeko/blob/main/02_Firmware/RustSBI-Asterinas/yuzukineko-rustsbi-asterinas.img) with “Download raw file”.
-- The file must be 7,143,424 bytes. Check the file properties on Windows, or run `stat -c %s` on Linux.
-- Create a directory without spaces or non-ASCII characters, such as `D:\neko` or `~/neko`, and put `xfel.exe`, the DLLs and the image in it.
-- Power the host, and connect the board directly to a host USB port without a hub or dock.
-- Do not rename, extract or convert the `.img`.
-
-| File | Size | Description |
+| File | Exact size | Role |
 | --- | --- | --- |
-| `yuzukineko-rustsbi-asterinas.img` | 7,143,424 bytes | Image to write |
-| `neko-backup.bin` | 16,777,216 bytes | Full NOR backup taken before writing |
-| `readback.img` | 7,143,424 bytes | File read back after writing |
+| `yuzukineko-rustsbi-asterinas.img` | 7,143,424 bytes | System image to flash |
+| `neko-backup.bin` | 16,777,216 bytes | Full original flash backup taken before writing |
+| `readback.img` | 7,143,424 bytes | Data read back after flashing for verification |
 
-## Step 1: Enter FEL
+## Step 1: Enter FEL and confirm connection
 
-1. Disconnect USB.
-2. Hold the `FEL` button.
-3. Connect the USB data cable.
-4. Release the `FEL` button.
-5. Confirm that the host sees a new USB device.
-
-When the flash has a valid bootloader, the board boots directly; hold `FEL` while powering on to enter download mode. When the flash boot area is empty, every power-up enters FEL.
-
-## Step 2: Confirm the connection
+Unplug USB, hold `FEL`, plug USB back in, release `FEL`, and run (replace `xfel` with `.\xfel.exe` on Windows if not in `PATH`):
 
 ```sh
 xfel version
 xfel spinor
 ```
 
-Without PATH on Windows, use `.\xfel.exe version` and `.\xfel.exe spinor`.
+Confirm both `ID=0x00193700(F101)` and `16777216 bytes` appear before continuing. If either is wrong, stop and check your cable and driver.
 
-| Command | Expected |
-| --- | --- |
-| `xfel version` | `AWUSBFEX ID=0x00193700(F101)` and `scratchpad=0x00020000` |
-| `xfel spinor` | `16777216 bytes`, a 16 MiB NOR flash |
-
-If the chip ID is not `0x00193700`, or the capacity is not 16 MiB, stop and confirm that the correct board is connected.
-
-## Step 3: Back up the whole NOR
-
-This step cannot be skipped:
+## Step 2: Back up the full NOR flash (do not skip)
 
 ```sh
 xfel spinor read 0x0 0x1000000 neko-backup.bin
 ```
 
-`0x0` is the start address, `0x1000000` is the whole 16 MiB, and `neko-backup.bin` is the backup file in the current directory. Wait for 100%, confirm the file is 16,777,216 bytes, then copy it to another directory or storage device without overwriting it.
+`0x0` is the start offset and `0x1000000` is the full 16 MiB. Wait for 100%, confirm `neko-backup.bin` is exactly **16,777,216 bytes**, record its SHA-256, and copy it to a second folder (dated, never overwritten).
 
-Compute and keep the backup's SHA-256. On Windows PowerShell:
+Windows PowerShell:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\neko-backup.bin
 ```
 
-On Linux:
+Linux:
 
 ```sh
 sha256sum neko-backup.bin
 ```
 
-Put a date in the backup file name and keep at least two copies; do not open or edit the file in a text editor.
+## Step 3: Write the image
 
-## Step 4: Write the image
-
-After the backup is complete and copied:
+Once the backup is safely copied, write the image:
 
 ```sh
 xfel spinor write 0x0 yuzukineko-rustsbi-asterinas.img
 ```
 
-`xfel spinor write` erases the required sectors automatically; no manual erase is needed. Wait for 100% and for the prompt to return. If the progress pauses briefly, wait; do not disconnect.
+`xfel spinor write` erases sectors automatically. Brief pauses in the progress output are normal—wait until it reaches 100% and your prompt returns.
 
 :::caution
-Do not touch the cables, disconnect USB, shut down the host or cut host power during the write.
+Do not bump the cable, unplug USB, or let the host sleep or lose power while writing.
 :::
 
-## Step 5: Read back and verify
+## Step 4: Read back and verify SHA-256
 
-After writing, read back the same region:
+Before resetting, read back the exact same `0x6d0000` bytes (7,143,424 bytes):
 
 ```sh
 xfel spinor read 0x0 0x6d0000 readback.img
 ```
 
-`0x6d0000` equals 7,143,424; do not change it. The read-back file must be 7,143,424 bytes. Compare the SHA-256 of both files. On Windows:
+Compare the SHA-256 of the source image and `readback.img`. Windows PowerShell:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\yuzukineko-rustsbi-asterinas.img
 Get-FileHash -Algorithm SHA256 .\readback.img
 ```
 
-On Linux:
+Linux:
 
 ```sh
 sha256sum yuzukineko-rustsbi-asterinas.img readback.img
 ```
 
-The two SHA-256 values must match, and must match the official value:
+Both hashes must match each other and the official digest (case-insensitive):
 
 ```text
 368b658f93cb921a66c690a1ae26def95fbb500d0098b955695cebb977228cc5
 ```
 
-Case does not matter, but all 64 characters must match.
-
-![Normal xfel write, read-back and SHA-256 output](figures/xfel-write.webp)
+![Expected output for xfel write, readback, and SHA-256 verification](figures/xfel-write.webp)
 
 :::caution
-Some xfel errors still return exit code 0. Do not judge success by the command ending; check the output and compare the read-back SHA-256. If they differ, do not reset; write again. If they still differ, stop and inspect.
+Some `xfel` errors still exit with status 0. Never trust a finished command on its own—always confirm the readback SHA-256. If it mismatches, do not reset; re-flash and check again.
 :::
 
-## Reset and verify
+## Step 5: Reset and boot
 
-After the check passes:
+Once the checksum matches, reset the board:
 
 ```sh
 xfel reset
 ```
 
-The board reboots into the written system and the FEL connection drops. With serial connected at 115200 baud, 8N1, no flow control on UART1 `PB0`/`PB1`, the `neko:~#` prompt should appear.
+The FEL USB device drops off as the board boots from NOR. With a serial console attached (UART1 `PB0`/`PB1`, 115200 8N1), you will see the `neko:~#` prompt:
 
-![BusyBox prompt after RustSBI + Asterinas boots](figures/boot-success.webp)
+![BusyBox prompt after booting RustSBI + Asterinas](figures/boot-success.webp)
 
-Without serial, a matching SHA-256 in step 5 is enough to confirm the write.
+If you skipped the serial adapter, a matching SHA-256 in Step 4 already confirms a clean write.
 
-## Restore and failure handling
+## Restoring your backup and troubleshooting
 
-To restore the pre-flash state:
-
-1. Enter FEL again.
-2. Run `xfel spinor write 0x0 neko-backup.bin`.
-3. Read back the same length and compare SHA-256, for example `xfel spinor read 0x0 0x1000000 backup-readback.bin`, then compare both files.
-4. Run `xfel reset`.
+To put the flash back to its original contents, re-enter FEL, write `neko-backup.bin`, and verify the readback:
 
 ```sh
 xfel spinor write 0x0 neko-backup.bin
+xfel spinor read 0x0 0x1000000 backup-readback.bin
 ```
 
-If the backup is lost, the original contents cannot be restored; only a known complete image can be written.
+After confirming the SHA-256 of `neko-backup.bin` and `backup-readback.bin` match, run `xfel reset`.
 
-| Situation | Recovery |
-| --- | --- |
-| Write interrupted | Hold FEL while powering on and write again |
-| SHA-256 mismatch | Do not reset; write again and check file size and cables |
-| Boot area damaged | Hold FEL while powering on; download mode is still available |
-| Backup available | Write `neko-backup.bin`, verify the read-back and reset |
-| Backup lost | The original contents are gone; write a known complete image |
-
-| Symptom | Likely cause | Action |
+| Problem | Cause | Fix |
 | --- | --- | --- |
-| Device suddenly disappears | Loose cable, weak power, FEL button touched | Hold FEL while powering on, replace the cable or USB port |
-| `unsupported chip` | xfel is too old | Use v1.4.0 or newer |
-| Error during the write | Unstable cable or USB port | Do not reset; enter FEL again and rewrite |
-| SHA-256 mismatch | Write, read-back or file problem | Do not reset; rewrite and check file size and cables |
-| Read-back file size is wrong | Wrong read length or file path | Check `0x6d0000` and the file name |
-| No output after reset | Incomplete image or serial not connected | Enter FEL again and verify the read-back; connect serial for logs |
-| Enters FEL again | Boot area empty or the image was not written at `0x0` | Check the write address and read the start of the flash |
-| Backup file lost | Not copied elsewhere | The original contents are gone; write a known complete image |
+| Write fails or drops mid-way | Loose cable, weak USB port, or bumped `FEL` button | Not bricked—hold `FEL`, replug on a steady cable/port, and write again |
+| Readback SHA-256 mismatch | Transfer glitch, wrong length, or corrupt source file | Do not reset; check file size and `0x6d0000`, re-flash, and re-verify |
+| `unsupported chip` | Outdated `xfel` | Upgrade to v1.4.0 or newer |
+| Drops back into FEL after reset | Blank boot area or wrong write offset | Confirm offset `0x0` and re-flash |
+| No serial output after reset | Serial wiring error or incomplete image | Recheck TX/RX crossover and 115200 baud, or re-enter FEL and verify readback |
+| Backup file lost | No extra copy kept | Original contents cannot be recovered; flash any official full image instead |
 
-## References
+## Where to go next
 
-- Shortest path: [Quick start](../quickstart.md)
-- Linux prebuilt image: [Linux prebuilt image](../dev/linux/linux-prebuilt.md)
-- `.uf2` drag-and-drop flashing: [UF2 drag-and-drop flashing](../dev/zephyr/zephyr-uf2.md)
-- Troubleshooting: [FAQ](../faq.md)
-- Full NOR layout and backup strategy: [SPI NOR layout and backup](../boot/flash-layout.md)
-
----
-
-Back to: [Beginner's guide](index.md)
+- Ready to build your own software? Pick an ecosystem in [Choosing a system](../dev/index.md) (Zephyr, Arduino, Linux, RT-Thread, ESP-IDF, and more).
+- Want a Linux image with a writable root filesystem? See [Prebuilt Linux images](../dev/linux/linux-prebuilt.md).
+- Want to see every system's flash layout? See [SPI NOR layout and backup](../boot/flash-layout.md).
+- Other issues: [FAQ](../faq.md).

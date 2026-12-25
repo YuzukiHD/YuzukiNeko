@@ -18,7 +18,9 @@ The controller sits at `0x0c000000` and shares the six `PC` pads with SPI0 and t
 | Kconfig | `CONFIG_SPI_SUNXI_SPIF`, `CONFIG_MTD_SPI_NOR` |
 | Userspace | `/dev/mtd0` … `/dev/mtd5`, `/dev/mtdblock0` … `/dev/mtdblock5` |
 
-## How the controller works
+## Hardware and configuration
+
+### How the controller works
 
 A transfer is a single command. The driver fills an eight-word descriptor:
 
@@ -55,7 +57,7 @@ The register set:
 
 With data, the descriptor path is used and `PHC`/`TCF`/`TCS`/`TNM` are ignored. Without data — an erase, a status read, a write-enable — the same values are written directly to those registers and `GCR_NORMAL_EN` is set; completion is the hardware clearing that bit, which the driver also polls.
 
-### A command on the wire
+#### A command on the wire
 
 Every operation the flash core sends is one of a handful of shapes, and the descriptor fields follow from it:
 
@@ -71,7 +73,7 @@ Every operation the flash core sends is one of a handful of shapes, and the desc
 
 The opcodes are the standard ones from `include/linux/mtd/spi-nor.h`; which of the read variants is actually used depends on the bus widths in the flash node, as described under [the flash](#the-flash). An erase or a write-enable has no data phase, so it takes the register path (`GCR_NORMAL_EN`) rather than a DMA descriptor.
 
-### Phases and bus widths
+#### Phases and bus widths
 
 The phase word has one bit per phase: `CMD` (bit 28), `ADDR` (bit 24), `DUMMY` (bit 16), `TX` (bit 12), `RX` (bit 8). The widths are coded 0, 1 and 2 for one, two and four lines for the address and data phases separately; the command phase is always one line. The DTR bit expands the address, dummy and data phases to both clock edges, and the driver only accepts a DTR operation when all three of them are DTR. This is exactly the shape of the flash's quad DTR read: opcode on one line, address on four, a dummy phase, data on four, all on both edges.
 
@@ -79,13 +81,13 @@ The controller also exposes a linear (XIP) window: the vendor driver programs a 
 
 Dummy time is counted in clock cycles, not bytes: `sunxi_spif_dummy_cycles()` computes `bytes × 8 / buswidth`, halved for DTR, and the result must fit in eight bits. The address length is stored as the number of bytes minus one, and four bytes is the maximum.
 
-### Clocking and DTR
+#### Clocking and DTR
 
 The module clock is the CCU's `spif` clock at `0x0980`: a mux over `dcxo24M`, `pll-peri-1x`, `pll-peri-2x` and `pll-peri-800m`, a 5-bit `M` divider and a 3-bit `P` divider. The driver programs it with `clk_set_rate()`. In DTR mode it asks for twice the SCK rate, because two bits cross per clock, and it rejects a clock that comes back above the request with `-ERANGE`. Changing between SDR and DTR also requires a soft reset, because the controller latches the clocking mode at reset: `sunxi_spif_set_mode()` sets `SCKOUT_SEL`, runs `sunxi_spif_reset()`, then restores the TCR value with the sample point.
 
 The driver advertises 100 MHz. That is a ceiling, not a promise: above 50 MHz the data eye depends on the board, and the driver only goes there when it can tune.
 
-## Sampling point and tuning
+### Sampling point and tuning
 
 The controller has a programmable receive sample point: three modes and 64 delay steps, selected by `TCR` bits 5:0 (delay), 6 (software delay enable), 18:16 (mode) and 20 (sample enable). Rather than hard-code a point that only works on one board, the driver measures it.
 
@@ -102,7 +104,7 @@ On success the driver prints one line: `%u MHz%s: sample mode %u, delay %u (wind
 
 `allwinner,tune-offset` must name a 4 KiB region that reads the same every time and is not blank. The board file uses `0x6d1000`, 4 KiB into the root filesystem (its second 4 KiB sector): the SquashFS image is compressed data there, so it is stable and diverse. Without the property the driver sets `can_tune = false` and never exceeds 50 MHz.
 
-## The flash
+### The flash
 
 The part is a Puya P25Q128H, 16 MiB, JEDEC ID `85 20 18`. Its SFDP is the first JESD216 revision: it reports that DTR clocking is supported but does not describe the quad DTR read, so `drivers/mtd/spi-nor/puya.c` adds it from the datasheet in a late-init fixup: 1-4-4 DTR, opcode `0xed`, one mode byte and seven wait states.
 
@@ -122,7 +124,7 @@ This is worth remembering when comparing the two boards: moving the flash to SPI
 | `rootfs` | `0x6d0000` | 8 MiB plus 192 KiB | SquashFS |
 | `overlay` | `0xf00000` | 1 MiB | JFFS2 upper layer |
 
-## Devicetree
+### Devicetree
 
 The controller node is in the SoC devicetree:
 
@@ -178,11 +180,11 @@ SPI0, SPIF and SMHC2 all claim `PC0`-`PC5`. `sun252i-f101-yuzukineko-spif.dts` r
 
 The binding is `Documentation/devicetree/bindings/spi/allwinner,sun252i-f101-spif.yaml`. It requires `compatible`, `reg`, `clocks`, `clock-names` and `resets`, and defines one extra property, `allwinner,tune-offset`, documented exactly as the offset of a 4 KiB non-blank region used to find the sample point above 50 MHz.
 
-### The bus number is 2
+#### The bus number is 2
 
 The SPIF node has no `spiN` alias. `spi_register_controller()` looks up `of_alias_get_id(dev->of_node, "spi")`, gets -1, and then starts dynamic allocation at `of_alias_get_highest_id("spi") + 1`. The SoC devicetree has `spi0` and `spi1` aliases, so the highest is 1 and the SPIF controller takes bus number 2, even on the variant where SPI0 is disabled. Its flash device is `spi2.0`, the MTD master is named `spi2.0`, and the sysfs path is `/sys/bus/spi/devices/spi2.0`. This trips people up when they look for `spi0.0` after switching the devicetree.
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_SPI=y
@@ -197,9 +199,11 @@ CONFIG_MTD_OF_PARTS=y
 
 Note that the two flash controllers are alternative, not complementary: `CONFIG_SPI_SUN6I` and `CONFIG_SPI_SUNXI_SPIF` can both be built, and only the devicetree decides which one owns the pads.
 
-## Driver internals
+## Driver internals, interface, and examples
 
-### Probe path
+### Driver internals
+
+#### Probe path
 
 `sunxi_spif_probe()` in `drivers/spi/spi-sunxi-spif.c`:
 
@@ -215,7 +219,7 @@ Note that the two flash controllers are alternative, not complementary: `CONFIG_
 
 `supports_op` rejects a command that is not one byte on one line, an address longer than four bytes or above `U32_MAX`, more than 255 dummy clock cycles, and any DTR combination that is not "address, dummy and data all DTR". `adjust_op_size` caps the data length at 64 KiB, which is the size of the internal buffer.
 
-### The transfer path
+#### The transfer path
 
 `sunxi_spif_exec_op()` decides the speed for each operation: the device's `max_speed_hz`, further limited by `op->max_freq` if the flash core set one, and never above 100 MHz. If the speed is above 50 MHz it checks whether this operation can be tuned; if not, it drops to 50 MHz. If it can, it looks up the tuning key and either reuses a cached point, retunes, or (for a key and speed that already failed) goes straight to 50 MHz. It then programs the sample point and calls `sunxi_spif_xfer()`.
 
@@ -223,15 +227,15 @@ Note that the two flash controllers are alternative, not complementary: `CONFIG_
 
 The single buffer is what makes the operation size cap 64 KiB rather than a hardware limit: the controller's DMA can address more, but there is only one buffer and no scatter-gather, so a larger operation is split by the flash core. A transmit operation is copied in first because the flash core's buffer is an ordinary kernel allocation and the controller must read a whole number of 64-byte blocks from it; doing the copy and the rounding in one place keeps the mapping simple.
 
-### Error paths
+#### Error paths
 
 A poll timeout or a status register error bit makes `sunxi_spif_xfer()` return `-EIO`. If the controller also fails to soft-reset afterwards, the driver disables the clocks and sets `spif->failed`, and every later operation returns `-EIO` immediately rather than handing a DMA buffer to a wedged controller. A failed tuning run is not fatal: the operation is retried at 50 MHz and the failure is remembered.
 
-### Runtime power management
+#### Runtime power management
 
 There is none. The clocks are enabled once at probe and disabled by the devm cleanup action at remove. The controller is never autosuspended, which is reasonable for a device that holds the root filesystem.
 
-## Userspace interface
+### Userspace interface
 
 The controller has no character device of its own; the flash surfaces through MTD exactly as it does on SPI0:
 
@@ -245,9 +249,9 @@ The controller has no character device of its own; the flash surfaces through MT
 
 Because the controller has no interrupt, none of the usual `dmesg` interrupt messages appear. The only runtime messages are the tuning line and a warning when tuning fails.
 
-## Worked examples
+### Worked examples
 
-### Example 1: the boot log on the SPIF variant
+#### Example 1: the boot log on the SPIF variant
 
 ```sh
 dmesg | grep -E 'MTD partitions|spi@c000000|spi2'
@@ -267,7 +271,7 @@ Creating 6 MTD partitions on "spi2.0":
 
 The master name `spi2.0` is the giveaway that SPIF is in use: on the SPI0 variant the same block says `spi0.0`. The tuning line appears only once the first bulk read at 100 MHz happens, which on a normal boot is when the root filesystem is first accessed; its shape is `100 MHz: sample mode M, delay D (window A..B)`. The exact mode and delay are properties of the board, so they are not quoted here; `DTR` is appended when the operation being tuned is a DTR read.
 
-### Example 2: inspect a partition
+#### Example 2: inspect a partition
 
 ```sh
 mtdinfo /dev/mtd0
@@ -292,7 +296,7 @@ spi2.0
 
 `mtdinfo` reads everything from sysfs: the type `nor`, the 4 KiB erase block (the default 4 KiB sector selection), 16 blocks for the 64 KiB bootloader partition, and `Device is writable: false` because the partition carries `read-only`. The `ls` confirms the controller registered as bus 2.
 
-### Example 3: change the tuning region
+#### Example 3: change the tuning region
 
 If a different layout moves the root filesystem, the tuning offset has to follow it, or tuning reads blank flash. The property is in the board file:
 
@@ -304,7 +308,7 @@ If a different layout moves the root filesystem, the tuning offset has to follow
 
 Choose an offset inside a region that is written and non-blank — the kernel partition works too, for example `0x0d1000`. Rebuild the devicetree, boot, and look for the tuning line; if the driver warns `no usable data at the tune offset`, the region was blank or uniform and the offset needs moving. Removing the property is the safe fallback: the controller then stays at 50 MHz and no tuning is attempted.
 
-### Choosing between the two controllers
+#### Choosing between the two controllers
 
 | Aspect | SPI0 (`spi-sun6i`) | SPIF |
 | --- | --- | --- |
@@ -317,7 +321,9 @@ Choose an offset inside a region that is written and non-blank — the kernel pa
 
 SPI0 is the safer choice on a board whose timing is unknown: it has an interrupt, works at 50 MHz without any tuning, and is the configuration the prebuilt images ship. SPIF is the faster choice once the sample point has been measured, and it frees the general-purpose controller and its DMA channels for other devices.
 
-## Limitations
+## Limits, troubleshooting, and links
+
+### Limitations
 
 | Limitation | Detail |
 | --- | --- |
@@ -331,7 +337,7 @@ SPI0 is the safer choice on a board whose timing is unknown: it has an interrupt
 | Write and erase slow | Every erase is a polled command; a large JFFS2 write is much slower than on a NAND |
 | No XIP window | The linear window registers are left alone; all reads go through descriptors |
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -344,7 +350,7 @@ SPI0 is the safer choice on a board whose timing is unknown: it has an interrupt
 | Reads are much slower than expected | The 1-4-4 DTR read was not selected | Check `spi-tx-bus-width = <4>` in the flash node |
 | Reads work but tuning never runs | Every read is under 256 bytes and SDR | Nothing is wrong; the driver stays at 50 MHz until a bulk read appears |
 
-## Related pages
+### Related pages
 
 - [SPI and DMA](spi.md): the general-purpose controller and the DMA engine.
 - [Flash layout](../../../boot/flash-layout.md): offsets, sizes and how the image is written.

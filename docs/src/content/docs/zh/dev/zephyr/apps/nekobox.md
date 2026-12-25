@@ -43,7 +43,9 @@ LVGL 把界面画在 ARGB 帧缓冲层上。视频、照片、游戏和 USB 屏�
 
 开始之前，请先完成[配置开发环境](../zephyr-setup-env.md)和[获取 Zephyr 代码](../zephyr-get-source.md)。
 
-## 准备
+## 编译与使用
+
+### 准备
 
 把文件放在 TF 卡上（FAT 或 exFAT，支持长文件名）。播放器不会格式化卡。
 
@@ -60,7 +62,7 @@ LVGL 把界面画在 ARGB 帧缓冲层上。视频、照片、游戏和 USB 屏�
 
 应用当前未使用卡槽的插卡检测 GPIO，所以有个线程每 3 秒尝试挂载缺失的卡，并发现不再响应的卡。播放器没有卡也能启动，卡出现后会自动接上（界面随后从卡里重新读取保存的主题和亮度）。
 
-## 编译
+### 编译
 
 ```mermaid
 flowchart LR
@@ -77,11 +79,11 @@ west build -b yuzukineko -d build/nekobox zephyr-components/nekobox
 
 顶层 `CMakeLists.txt` 通过 `ZEPHYR_EXTRA_MODULES` 加入放在应用旁边的模拟器、Wi-Fi、DLNA 和 Miracast 模块（`../mgba`、`../gbsp`、`../nes`、`../aic8800`、`../dlna`、`../miracast`），命令行不需要再传参数。输出是 `build/nekobox/zephyr/zephyr.bin`。镜像链接在 XIP 窗口，而不是像其他示例那样链接在 `0x40000000`。
 
-## 运行：从 flash 原地执行
+### 运行：从 flash 原地执行
 
 镜像在 SPI NOR flash 中原地运行：它被链接进 SPIF 控制器的窗口（`CONFIG_XIP`、`boards/yuzukineko.overlay`，`0x0e000000` 起 6 MiB）。代码和只读数据从 flash 取，RAM 里只有 `.data`、`.bss` 和堆。窗口必须在第一条指令之前映射好，这由 SyterKit 的应用 `xip-boot` 完成：它初始化 PSRAM（312 MHz。252 MHz 时，与显示共用总线的视频解码器在繁重场景下会丢 540p/30 fps 影片的画面）和 flash，把 flash 从偏移 `0x80000` 映射到 `0x0e000000`，然后跳过去。控制台是 UART1（PB0/PB1），115200 8N1。
 
-### 开发时
+#### 开发时
 
 引导桩不写进 flash，所以板子每次上电都会进入 FEL，加载器从 RAM 运行。板子处于 FEL 模式时：
 
@@ -115,7 +117,7 @@ xfel exec 0x20000
 
 NOR `0x20000` 的采样参数与 loader 的 RAM 地址属于不同地址空间。此流程保留参数和空启动区。文中 312 MHz 与 540p 的性能现象属于旧构建记录。
 
-### 完整 flash 镜像
+#### 完整 flash 镜像
 
 仅在需要可独立启动的整镜像时使用。本操作会覆盖 NOR 启动区和应用前的参数区，下一次上电不再自动进入 FEL。日常开发使用上面的 RAM loader 流程。
 
@@ -153,7 +155,7 @@ xfel spinor write 0 nekobox-full.img
 
 板子只有一个 USB-C 口，它既是 xfel 下载口，也是 USB 副屏口。先下载，再接其他设备。
 
-### 运行后的输出
+#### 运行后的输出
 
 控制台先打印 `nekobox: boot <ms> ms: main starts`，然后每个启动步骤一行（`nekobox: boot <ms> ms: <名称>`，名称见下面的启动步骤表），再是第一张画面和屏幕尺寸：
 
@@ -175,7 +177,7 @@ nekobox: 1024 x 768
 
 运行中，当某次重绘超过 8 ms（需 `CONFIG_NEKOBOX_DEBUG`），每 5 秒会打印 `ui: worst redraw <n> ms, <n> slower than 30 ms`。启动步骤失败会打印 `nekobox: start failed in stage <n>`。
 
-## 使用
+### 使用
 
 - <strong>主屏</strong>：上方是时钟和日期，下面是磁贴（视频、文件、照片、USB 副屏、NES、Game Boy、计算器、设置）。点击时钟可设置时间。
 - <strong>文件</strong>：一次显示一个目录，滑动滚动，点名字打开。“视频”这样的磁贴打开的浏览器只列这一类文件。
@@ -187,7 +189,7 @@ nekobox: 1024 x 768
 
 游戏运行时后台活动会被暂停：Wi-Fi 芯片关闭、卡扫描等待，让模拟器用上全部 CPU。
 
-## Miracast 无线屏幕镜像
+### Miracast 无线屏幕镜像
 
 首页的 **Miracast** 打开后自动启动接收器，在支持 Miracast 的 Android 手机上的无线显示／屏幕镜像菜单中选择 **NekoBox Miracast**。页面提供停止和重试，离开时结束播放并恢复普通 Wi-Fi 与先前启用的 DLNA。此功能不需要 TF 卡或 ADB，不支持仅有 Google Cast 的发送端。
 
@@ -197,11 +199,11 @@ nekobox: 1024 x 768
 
 4.5 的变化见[版本与迁移指南](../zephyr-4-5.md)。
 
-## DLNA 视频投屏
+### DLNA 视频投屏
 
 可复用协议接口与媒体限制另见 [DLNA 组件](../components/dlna.md)。
 
-### 开始接收
+#### 开始接收
 
 1. 插入可写的 TF 卡，并让 NekoBox 连上 Wi-Fi。下载中的视频会缓存在卡上。
 2. 打开主屏的 **DLNA** 磁贴。如果尚未连接网络，可以直接点这个页面的 **Wi-Fi settings**。
@@ -228,7 +230,7 @@ sequenceDiagram
     D->>P: 控制播放
 ```
 
-### 格式与缓冲
+#### 格式与缓冲
 
 DLNA 把媒体地址交给接收器，由接收器下载并播放视频，不会镜像手机桌面。当前支持 **HTTP 地址的普通 H.264/AAC MP4**，包括 chunked 响应和没有已知内容长度的响应。不支持 HTTPS、播放列表和 fragmented MP4。
 
@@ -236,7 +238,7 @@ DLNA 把媒体地址交给接收器，由接收器下载并播放视频，不会
 
 完整的 MP4 影片头（`moov`）和 **512 KiB** 初始缓冲到达后开始播放。较小文件下载完成后即可播放。影片头位于文件末尾时，需要等整个文件下载完成。加载时间由网速和头部位置决定，暂停后继续或拖到尚未下载的位置时，可能还要等待更多数据。
 
-### 配置与排查
+#### 配置与排查
 
 在配置文件中使用下列 Kconfig 名称时，需要加 `CONFIG_` 前缀：
 
@@ -252,7 +254,9 @@ DLNA 把媒体地址交给接收器，由接收器下载并播放视频，不会
 
 可复用协议模块在 `zephyr-components/dlna`，接收界面和下载 worker 在 `nekobox/src/features/dlna/`。播放器通过 `player_file.c` 刷新增长中的 FAT 文件，在播放线程等待已发布字节，并在播放请求改变时取消等待。下载内容同步到卡后才公布为可读，缓冲等待期间会暂停显示时钟。协议和流式播放的主机检查入口是组件仓库中的 `dlna/tests/host/run.sh` 与 `nekobox/tests/streaming/run.sh`。
 
-## 它是怎么做的
+## 架构与核心子系统
+
+### 它是怎么做的
 
 这一部分按模块讲 NekoBox，每个模块都附上真正干活的代码。特性会用到的头文件都在 `src/` 下，以 `"core/…"`、`"ui/…"`、`"features/…"` 的形式包含。
 
@@ -272,7 +276,7 @@ DLNA 把媒体地址交给接收器，由接收器下载并播放视频，不会
 | DLNA | `src/features/dlna/`、`../dlna/` | 接收页面、控制、HTTP 下载，以及可复用的 UPnP 协议模块 |
 | USB 副屏 | `src/features/usbdisplay/` | 给 PC 用的 motion-JPEG 显示器和触摸屏 |
 
-### 启动流程
+#### 启动流程
 
 `main()` 按顺序运行四个阶段，然后显示第一张画面。它不知道每个阶段里有什么：
 
@@ -438,7 +442,7 @@ static int display_wait_and_lvgl(void)
 NEKOBOX_INIT(NEKOBOX_STAGE_UI, 0, "display up, LVGL", display_wait_and_lvgl);
 ```
 
-### 后台挂起
+#### 后台挂起
 
 游戏需要全部 CPU，所以在后台运行的服务必须在游戏期间让开。服务登记一个函数，挂起开始和结束时会被通知。启动得晚的服务可以一直等到挂起结束：
 
@@ -487,7 +491,7 @@ void nekobox_background_wait(void)
 
 游戏界面在开始时调用 `nekobox_background_hold(true)`，离开时调用 `false`。网络登记了一个关掉 Wi-Fi 芯片的函数。存储卡扫描查看 `nekobox_background_held()` 并跳过这一轮。
 
-## 注册表
+### 注册表
 
 界面没有界面列表、磁贴列表、设置行列表或文件类型列表。每个特性登记自己的，作为 flash 里的只读记录，框架遍历链接段：
 
@@ -612,7 +616,7 @@ ITERABLE_SECTION_ROM(nekobox_settings_row, Z_LINK_ITERABLE_SUBALIGN)
 ITERABLE_SECTION_ROM(nekobox_file_handler, Z_LINK_ITERABLE_SUBALIGN)
 ```
 
-## 界面管理
+### 界面管理
 
 界面按名字找（`ui_goto("player")`）。界面对象在第一次显示时创建，之后一直保留。每次显示时运行 `enter`，离开时运行 `leave`：
 
@@ -769,9 +773,9 @@ void ui_loop(void)
 }
 ```
 
-## 核心服务
+### 核心服务
 
-### 存储卡
+#### 存储卡
 
 `storage.c` 在启动时挂载存储卡，之后由一个线程监视它。应用当前未使用卡槽的插卡检测 GPIO，所以没有卡时每 3 秒尝试一次，已挂载的卡每两轮扫描读一次（扇区 0）。连续两次读失败就认为卡不在了：卸载它并改变世代计数，所有显示卡上数据的界面据此重新查看：
 
@@ -843,7 +847,7 @@ static void storage_watch(void *a, void *b, void *c)
 }
 ```
 
-### 设置文件
+#### 设置文件
 
 `cfg.c` 是一个很小的键值存储，文件是 `/SD:/.nekobox_settings`，每行一个 `key value`，最多 28 项。每次 `cfg_set()` 都重写整个文件。没有卡时修改的设置不会丢：卡出现时，其间设置的值优先于文件里的值，然后文件被重新写入：
 
@@ -896,7 +900,7 @@ void cfg_load(void)
 }
 ```
 
-### 时钟
+#### 时钟
 
 板子上有 RTC，但电池没有保证。`clock.c` 只检查一次 RTC：如果它从未设置，或者年月早于镜像的编译时间，就把它设为编译时间。编译时间从 `__DATE__` 和 `__TIME__` 解析，用公历日期算法转换（不用 libc 的时间函数）：
 
@@ -933,7 +937,7 @@ static void check(void)
 }
 ```
 
-### CPU 频率
+#### CPU 频率
 
 引导程序让 CPU 保持在 600 MHz。`NEKOBOX_CPU_MHZ`（默认 960）是以 72 MHz 为步长到达的。每一步之后运行一次内存测试。电压不变，所以让内存返回错误数据的那一步会立即撤销：
 
@@ -978,7 +982,7 @@ void cpu_clock_setup(void)
 
 测试从 malloc 区取 64 KiB，用哈希序列填满，折叠 50 次。每次折叠必须得到相同的和。
 
-## 主题与控件
+### 主题与控件
 
 颜色是一个全局调色板 `ui_pal`，宏 `C_BG`、`C_TEXT`、`C_ACCENT` ……都从它读取。深色或浅色加上六种强调色之一生成调色板。两者都保存在设置文件里：
 
@@ -1072,9 +1076,9 @@ static void brightness_changed(lv_event_t *e)
 }
 ```
 
-## 绘图加速
+### 绘图加速
 
-### 向量混合
+#### 向量混合
 
 LVGL 的软件渲染器负责绘制界面。它的 ARGB8888 混合函数可以用宏替换，`lv_rvv.h` 把它们指向使用 RISC-V 向量单元的版本：
 
@@ -1187,7 +1191,7 @@ static int rvv_step(void)
 NEKOBOX_INIT(NEKOBOX_STAGE_EARLY, 20, "vector blends", rvv_step);
 ```
 
-### 2D 引擎作为绘制单元
+#### 2D 引擎作为绘制单元
 
 `lv_g2d.c` 把 2D 加速器注册成 LVGL 的一个绘制单元，用来处理大块纯色矩形。它默认关闭（`NEKOBOX_GFX_G2D`）：在板子上实测，这些填充一个接一个地运行，处理器在等待，占用同一条内存总线，主屏连续十次完整重绘用了 1281 ms，而不是 810 ms。代码留下来作为绘制单元的示例：
 
@@ -1227,7 +1231,9 @@ g2d_fill(g2d, &dst, &r, (uint32_t)c.alpha << 24 | (uint32_t)c.red << 16 | (uint3
 cache_rows(buf, &a);
 ```
 
-## 主屏
+## 内置功能模块
+
+### 主屏
 
 主屏没有自己的磁贴。它遍历注册表，每行放四个磁贴。按下磁贴就打开它所指的界面，或者它所指的文件类型的浏览器：
 
@@ -1294,7 +1300,7 @@ static void clock_timer(lv_timer_t *t)
 }
 ```
 
-## 文件浏览器
+### 文件浏览器
 
 一张卡的一个目录里可能有几百个文件。浏览器把一个目录读进一个排好序的数组（最多 512 项），只保留 13 个行对象（`POOL`），在列表滚动时重复使用。放一个很高的不可见占位对象，让滚动条有整个列表的长度：
 
@@ -1404,7 +1410,7 @@ static void row_clicked(lv_event_t *e)
 }
 ```
 
-## 设置
+### 设置
 
 设置界面是一个列表，每一行都来自注册表。模块用 `NEKOBOX_SETTINGS_ROW(sym, order, create, refresh)` 添加一行。`refresh` 在界面显示期间每秒调用一次：
 
@@ -1456,9 +1462,9 @@ static void accent_row(lv_obj_t *list)
 }
 ```
 
-## 视频
+### 视频
 
-### 播放界面
+#### 播放界面
 
 `ui_player.c` 是播放引擎周围的界面。`enter` 时它打开文件，显示时长和格式，设置滑块范围，并且**从视频上次停下的位置继续**，除非那是在开头 5 秒内或结尾前 10 秒内：
 
@@ -1575,7 +1581,7 @@ static void seek_event(lv_event_t *e)
 }
 ```
 
-### 续播和最近列表
+#### 续播和最近列表
 
 `history.c` 把最近的 20 个视频连同它们停下的位置保存在 `/SD:/.nekobox_recent` 里，每行一条 `位置 时长 路径`。更新时把这一项移到最前面并写文件：
 
@@ -1635,7 +1641,7 @@ NEKOBOX_HOME_TILE(videos, .order = 10, .symbol = LV_SYMBOL_VIDEO, .title = "Vide
 	      .kind = "video");
 ```
 
-### 播放引擎
+#### 播放引擎
 
 `player.c`、`player_video.c`、`player_audio.c` 和 `player_raw.c` 里的引擎在 [Bilibili 页面](bilibili.md)里讲了（带序号的请求、音频时钟、`pl_wait_for`、会话循环、显示线程），因为那个应用用的是同样的文件。只有 NekoBox 才需要讲的是会话里的音频部分。AAC 解码器在 CPU 上运行。每个解码好的块通过 I2S 驱动送到 codec。跳转之后的第一帧被丢弃（解码器需要它前面的一帧），时钟基准由它的时间戳设置，声音在视频到达这个位置之前不会开始：
 
@@ -1691,7 +1697,7 @@ while (!pl_req_changed(r->seq) && mp4_next(t, &it, &s) == 0) {
 }
 ```
 
-## 照片
+### 照片
 
 照片由视频引擎解码：JPEG（基线 4:2:0）解出 NV12，原样送到视频层。PNG 解出 RGBA，转换成 XRGB8888，再经缩放的 RGB 路径显示。文件先整个读进内存（最多 6 MiB）：
 
@@ -1731,7 +1737,7 @@ if (ret == 0) {
 }
 ```
 
-### 双指缩放、平移和双击
+#### 双指缩放、平移和双击
 
 LVGL 提供点击和滑动，但不提供双指。所以照片界面直接读取触摸驱动：输入回调保存每个手指的位置（协议有五个槽），一个 33 ms 的定时器把手指变成缩放和平移：
 
@@ -1865,9 +1871,9 @@ struct display_sunxi_yuv yuv = {
 display_sunxi_show_yuv(disp, &yuv);
 ```
 
-## 游戏
+### 游戏
 
-### 一个界面，三个模拟器
+#### 一个界面，三个模拟器
 
 游戏界面运行 NES（nofrendo）、Game Boy 和 Game Boy Color（mGBA）以及 Game Boy Advance（带 RISC-V 重编译器的 gpSP）。两个 Game Boy 内核的函数相同，只是名字不同，所以界面把它们放在一张函数指针表里，按 ROM 的扩展名选择。存档文件是 ROM 的名字加 `.sav`：
 
@@ -1952,7 +1958,7 @@ static void game_leave(void)
 }
 ```
 
-### 帧循环
+#### 帧循环
 
 模拟器线程一次运行一帧。**声音优先于画面**：音频环就是节拍。环里不足 1500 帧时，模拟器开始跳过绘制（四帧里三帧），直到环里又有 2800 帧才恢复（回滞，这样不会每帧都切换）。环超过高水位时，模拟器就等待。模拟和声音始终全速运行，丢掉的只有绘制：
 
@@ -2006,7 +2012,7 @@ while (!quit) {
 }
 ```
 
-### 画面和声音
+#### 画面和声音
 
 四个画面缓冲在模拟器、一个交接槽和显示线程之间轮转，所以模拟器从不画进正在送往屏幕或正在屏幕上的画面。自旋锁只在修改下标时持有：
 
@@ -2085,7 +2091,7 @@ while (!quit) {
 }
 ```
 
-### 屏幕上的按键
+#### 屏幕上的按键
 
 按键是画在画面之上的 LVGL 按钮，但它们不是通过 LVGL 按下的：LVGL 一次只报告一个手指，而游戏需要同时按几个。按键面板自己读五个触摸槽，用每个手指去测每个按键（留 12 像素的余量），并在手指离开之后把按键保持 50 ms，所以手指在两个按键之间滑动时，第一个键不会掉线一帧：
 
@@ -2134,9 +2140,9 @@ static uint32_t pad_mask(void)
 
 模拟器线程在每一帧开始时调用 `pad_mask()`，一个 33 ms 的 LVGL 定时器只负责根据 `pad_bits` 绘制按钮的按下状态。内核把通用的按键位翻译成自己的（`keys_gba()`、`keys_nes()`）。
 
-## 网络
+### 网络
 
-### 一个线程，一个队列，一个多数时候关着的芯片
+#### 一个线程，一个队列，一个多数时候关着的芯片
 
 Wi-Fi 芯片和里面的蓝牙耗电也占内存，而射频很少需要。所以 `net.c` 让芯片保持**关闭**，在有事要做时（扫描、连接、校时）启动它，在 30 秒没有请求之后以及游戏期间再关掉它。DLNA 这样的监听服务通过 `app_net_keep_awake(true)` 保持连接，关闭服务后才恢复空闲超时。这一切由一个从队列取请求的线程完成。界面只投递请求和读取状态：
 
@@ -2235,7 +2241,7 @@ for (;;) {
 
 启动时线程把芯片启动一次，检查蓝牙（`bt_probe()`），连接保存的网络看它是否可用。接收器需要网络时保留连接，否则再把芯片关掉。设置界面显示的就是这个结果。游戏通过登记的钩子把芯片挂起（`net_hold()` 投递 `CMD_PAUSE`），退出游戏后若接收器仍启用，会再次唤醒网络。
 
-### 扫描、连接和事件
+#### 扫描、连接和事件
 
 Zephyr 的 Wi-Fi 管理把结果以事件的形式报告。处理函数收集扫描结果（每个网络名一项，信号最强的优先），并给等待的线程信号量：
 
@@ -2348,7 +2354,7 @@ static void psk_key(const char *ssid, char *key, size_t size)
 }
 ```
 
-### 从网络取得时间
+#### 从网络取得时间
 
 每次成功连接之后，时钟都从 SNTP 服务器设置。三个服务器各试三次。回答是 UTC 秒数。本地时间用 `NEKOBOX_UTC_OFFSET_MIN` 和公历日期算法算出，再设置到 RTC：
 
@@ -2391,7 +2397,7 @@ static void clock_from_unix(int64_t unix_s)
 }
 ```
 
-### 蓝牙
+#### 蓝牙
 
 蓝牙控制器在同一块芯片里。NekoBox 只检查它是否有响应：启用协议栈，广播 300 ms，再关掉。设置界面显示“Works, off when not used”或“Not available”：
 
@@ -2426,9 +2432,9 @@ void bt_probe(void)
 }
 ```
 
-## USB 副屏
+### USB 副屏
 
-### 设备
+#### 设备
 
 开发板把自己变成 PC 的显示器。它是一个复合 USB 设备：接口 0 是显示（Windows 虚拟显示器驱动绑定的厂商接口），接口 1 是五指 HID 触摸屏。驱动应该使用的尺寸、帧率和质量通过**产品字符串**告诉它：
 
@@ -2458,7 +2464,7 @@ usb_touch_init(0);
 usbd_initialize(0, usb_sunxi_otg_base(), usbd_event_handler);
 ```
 
-### 帧
+#### 帧
 
 PC 把桌面作为 JPEG 帧通过批量端点送进两个缓冲之一。一个线程取出缓冲，检查 JPEG 是否完整（以 `FFD8` 开头，在去掉零填充之后以 `FFD9` 结尾），把它作为 motion-JPEG 码流里的一张图送给视频引擎，再交还缓冲。图片大小变化时，码流会被关闭并重新打开：
 
@@ -2546,7 +2552,7 @@ shown = f;
 
 `stream_open()` 先试保留三张，再试两张，再试一张：内存紧张时就用更少的。
 
-### 给 PC 的触摸屏
+#### 给 PC 的触摸屏
 
 面板的触摸事件作为 HID 多点触摸屏送给 PC。面板偶尔会丢一下手指，这会让 PC 上的拖选或长按中断，所以只有手指离开 50 ms 之后才报告抬起，而手指按着期间每 20 ms 重复报告一次，这是 PC 对触摸屏的期望。坐标缩放到 0..32767，并旋转 180 度，以匹配面板相对于 PC 画面的安装方向：
 
@@ -2603,11 +2609,13 @@ static void touch_beat(struct k_work *work)
 
 它在自己的工作队列里运行，因为输入事件是在系统工作队列里送达的，后者不能去等 USB 端点。HID 报告描述符（`usb_touch.c`）声明了五个手指集合，每个有触摸开关、接触 id 和带物理尺寸的 X、Y，后面是接触计数。Windows 会为这样的描述符绑定自带的驱动，不需要安装。
 
-## 计算器
+### 计算器
 
 计算器是一个小状态机：数字构成显示器上的文本，运算符保存第一个操作数（`acc`）和运算符本身，`=` 或下一个运算符则应用它。数字是 double，由自己的小函数解析和格式化（格式化写出九位小数，不用浮点的 `printf`）。按键是一个 LVGL 按钮矩阵，由绘制回调绘制，所以颜色跟随主题。
 
-## 新增一个特性
+## 二次开发与参考
+
+### 新增一个特性
 
 一个特性就是一个目录、一个开关和几条登记。
 
@@ -2645,14 +2653,14 @@ NEKOBOX_HOME_TILE(hello, .order = 66, .symbol = LV_SYMBOL_OK, .title = "Hello",
 
 启动步骤、设置行和文件类型用同样的方式添加，分别用 `NEKOBOX_INIT`、`NEKOBOX_SETTINGS_ROW` 和 `NEKOBOX_FILE_HANDLER`。
 
-## 测试与调试辅助
+### 测试与调试辅助
 
 - `NEKOBOX_DEBUG`（默认打开）在一次重绘超过 8 ms 时，每 5 秒打印 `ui: worst redraw <n> ms, <n> slower than 30 ms`，还有每个界面到第一张画面的时间和滑动列表的帧率。
 - `NEKOBOX_SELFTEST` 自己播放默认视频、跳转、暂停、恢复、改音量。`NEKOBOX_THEME_TEST` 走一遍设置、主题、Wi-Fi 和一个游戏，最后以 `PASS` 或 `FAIL` 结束。
 - `NEKOBOX_SOAK` 把卡上每个视频和游戏各播放两次，每次之后打印空闲内存；内存必须回得来。`NEKOBOX_RADIO_TEST` 把 Wi-Fi 芯片启动、扫描、停止若干次，检查每次停止之后驱动的内存都回到了 arena。
 - `NEKOBOX_PROFILE` 采样游戏线程把时间花在哪里，并打印最忙的代码块。
 
-## 源码布局
+### 源码布局
 
 ```mermaid
 flowchart TD
@@ -2681,7 +2689,7 @@ src/
 
 特性有：`home`、`files`、`settings`（`brightness_row.c`、`theme_rows.c`）、`video`（`player*.c` 是引擎，`ui_player.c`、`recent.c`、`history.c`）、`photos`、`calculator`、`games`、`usbdisplay`、`net`（`net.c`、`wifi_ui.c`、`bt.c`）、`dlna`（`cast.c`、`fetch.c`、`ui_cast.c`、`settings_row.c`）、`miracast`（接收页与生命周期）。
 
-## 配置选项
+### 配置选项
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
@@ -2705,7 +2713,7 @@ src/
 
 `prj.conf` 的主要设置：`XIP`。`SDHC` / FAT / exFAT / 长文件名，并开启 `FS_FATFS_REENTRANT`（音频线程、视频线程和浏览器读同一张卡，不开的话读取会返回 `-EIO`）。`MAIN_STACK_SIZE=16384`。`COMMON_LIBC_MALLOC_ARENA_SIZE=-1`（malloc arena 是镜像之上的全部 RAM：解码器缓冲、显示和游戏的内存都从这里来）。32 位色的 LVGL 加 `DISPLAY_SUNXI_ARGB8888`。输入线程优先级 2、队列 64 条消息，这样长时间重绘不会让触摸队列溢出。`SPEED_OPTIMIZATIONS`。以及 `boards/yuzukineko.conf`（给 GT967 触摸屏用的 I2C 和 INPUT，2 个触摸点）。overlay 里禁用了 `spi0`，因为它占用 flash 的引脚 PC0..PC5。
 
-## 范围
+### 范围
 
 - 界面文字只有英文：LVGL 字体里没有中文字形。
 - AAC 只播放 44.1 和 48 kHz。

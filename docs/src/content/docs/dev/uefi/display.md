@@ -4,7 +4,9 @@ title: "Graphics output and the display stack"
 
 `F101GopDxe` turns the board panel into a UEFI graphics console. It owns a 32-bit frame buffer in memory, scans it out through the display engine, and implements `EFI_GRAPHICS_OUTPUT_PROTOCOL` with `FrameBufferBltLib`. The display pipeline itself is the sunxi display stack, compiled into the driver with an EDK II OS layer.
 
-## Pipeline
+## Pipeline, panel, and pins
+
+### Pipeline
 
 | Node | Resource | Role |
 | --- | --- | --- |
@@ -17,7 +19,7 @@ title: "Graphics output and the display stack"
 
 The graph is described in `F101Pkg/Drivers/F101GopDxe/dpy_board_f101.c`. `f101_display.c` also raises the display engine's priority on the memory bus and gives the RISC-V core a bandwidth limit before probing the pipeline.
 
-## Panel and timing
+### Panel and timing
 
 | Parameter | Value |
 | --- | --- |
@@ -32,7 +34,7 @@ The graph is described in `F101Pkg/Drivers/F101GopDxe/dpy_board_f101.c`. `f101_d
 
 The mode is the only one in the panel description. The GOP driver reports one mode, number 0, and `SetMode(0)` clears the screen to black. There is no mode switching at runtime.
 
-## Pins
+### Pins
 
 | Pins | Function | Use |
 | --- | --- | --- |
@@ -44,7 +46,9 @@ The mode is the only one in the panel description. The GOP driver reports one mo
 
 `rgb_swap` is 5, which is the bit swap the panel expects on the RGB666 bus. PD22 is driven high in the panel's power-on sequence and low in the power-off sequence.
 
-## GOP
+## GOP, MMU, and backlight
+
+### GOP
 
 `F101GopEntry` maps the registers, initializes the pipeline, allocates the frame buffer with `AllocatePages` as `EfiBootServicesData`, zeroes it, writes it back from the data cache and starts the scanout. It then installs a vendor device path and `EFI_GRAPHICS_OUTPUT_PROTOCOL`.
 
@@ -60,7 +64,7 @@ The mode information is:
 
 `Blt` forwards to `FrameBufferBlt` and then writes back the affected rows for `EfiBltVideoFill`, `EfiBltBufferToVideo` and `EfiBltVideoToVideo`. A read from the frame buffer (`EfiBltVideoToBltBuffer`) does not need a writeback. The display engine reads the memory directly, so the cache writeback is what makes a drawing visible.
 
-## MMIO and the MMU
+### MMIO and the MMU
 
 The CPU runs with the MMU on. The driver adds the register windows it touches to the GCD as uncached MMIO:
 
@@ -74,7 +78,7 @@ The CPU runs with the MMU on. The driver adds the register windows it touches to
 
 An access to a range that is not in the memory map faults. This is why the display stack cannot simply use a physical address from the device tree; the EDK II glue has to add the range first.
 
-## OS glue
+### OS glue
 
 The display stack was written for an operating system, so `dpy_os_edk2.c` provides the pieces it expects:
 
@@ -88,16 +92,18 @@ The display stack was written for an operating system, so `dpy_os_edk2.c` provid
 
 `edk_glue.c` contains the memory, cache, time and logging helpers. The display stack's own log goes through `DEBUG()`; the default build logs errors only.
 
-## Backlight
+### Backlight
 
 The backlight is PWM_BL channel 0 on PB0..PB3. The board description sets a 20 µs period (50 kHz), inverted polarity, a 0..255 range and a default level of 250. `F101GopEntry` sets it to 255 after the first scanout. There is no UEFI protocol for it; changing the level means changing the driver or using the same registers from a UEFI application.
 
-## Known behavior
+## Known behavior and other panels
+
+### Known behavior
 
 - The frame buffer is drawn in place while it is scanned out. Redraws can show tearing.
 - A double-buffered version was tried and reverted because it was slower in use. The next step in the repository is to time `Blt` on the board before trying again.
 - `NO_SCANOUT=1 ./build.sh edk2 package` defines `F101_NO_SCANOUT`. The GOP driver still installs and the frame buffer is still allocated, but `f101_display_show` and the backlight are skipped. This isolates display faults from the rest of the firmware.
 
-## A different panel
+### A different panel
 
 The board description is tied to the EVB: 1024×600 RGB, PD0..PD22, PE6/PE7, PB0..PB3 and PD22. A YuzukiNeko has a 1024×768 MIPI DSI panel and a different backlight and supply wiring. The display stack contains DSI and combo D-PHY code, but the EVB graph does not use it. Supporting another panel means adding a board description with its nodes, links, pins, timing and panel commands, then selecting it in the GOP driver. The Zephyr side of the same hardware is documented in [the Zephyr display driver](../zephyr/drivers/display.md).

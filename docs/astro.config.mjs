@@ -10,6 +10,16 @@ const base = '/YuzukiNeko';
 export default defineConfig({
 	site,
 	base,
+	redirects: {
+		'/baseboard': `${base}/hardware/baseboard/`,
+		'/zh/baseboard': `${base}/zh/hardware/baseboard/`,
+		'/shell': `${base}/hardware/shell/`,
+		'/zh/shell': `${base}/zh/hardware/shell/`,
+		'/hardware/files': `${base}/hardware/download/`,
+		'/zh/hardware/files': `${base}/zh/hardware/download/`,
+		'/dev/agent': `${base}/boot/agent-ram-test/`,
+		'/zh/dev/agent': `${base}/zh/boot/agent-ram-test/`,
+	},
 	markdown: {
 		remarkPlugins: [[remarkDocs, { base }]],
 	},

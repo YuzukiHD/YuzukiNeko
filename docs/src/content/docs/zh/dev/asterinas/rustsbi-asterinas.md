@@ -2,29 +2,23 @@
 title: "在 YuzukiNeko 上运行 RustSBI 与 Asterinas"
 ---
 
-本文介绍如何在 YuzukiNeko <strong>F101-S3</strong> 上刷入预编译固件，从 SPI NOR 启动 Asterinas，进入 BusyBox 命令行并运行九个示例。首次体验可以直接使用完整镜像，无需自行编译。需要获取源码并自行编译时，请阅读[从源码构建 RustSBI 与 Asterinas](asterinas-build.md)。
+在 YuzukiNeko <strong>F101-S3</strong> 上刷入预编译固件，从 SPI NOR 启动 [RustSBI](https://github.com/rustsbi/rustsbi) + [Asterinas](https://github.com/asterinas/asterinas)（RV32 移植版）并进入 BusyBox 命令行。首次体验直接刷完整镜像即可；想拉源码自己编译见[从源码构建 RustSBI 与 Asterinas](asterinas-build.md)，组件来源与改动见[组件版本](#组件版本)。
 
-[RustSBI](https://github.com/rustsbi/rustsbi) 是使用 Rust 实现 RISC-V SBI（Supervisor Binary Interface）的项目，为操作系统提供标准的固件服务接口。它让内核通过统一接口使用定时器、核间中断和系统复位等底层服务，减少对具体硬件平台的依赖。
-
-[Asterinas](https://github.com/asterinas/asterinas) 是使用 Rust 编写的操作系统内核。它以兼容 Linux 应用为目标，靠 Rust 的类型系统和内存安全机制提高内核的安全性。
-
-本包使用针对 Neko 适配的 RV32 移植版本，具体来源与改动见[组件版本](#组件版本)。
-
-从上电到命令行，各组件的关系如下：
+从上电到命令行，启动链依次经过五个环节：
 
 ```text
 BROM → SyterKit → RustSBI → Asterinas → BusyBox shell
 ```
 
-| 组件 | 在本镜像中的作用 |
+| 组件 | 作用 |
 | --- | --- |
-| BROM | 芯片内置的启动代码，进入 FEL 下载模式或加载启动程序 |
-| SyterKit | 初始化 RAM，从 SPI NOR 加载后续镜像并交接执行 |
-| RustSBI | 向内核提供 SBI 固件服务接口 |
-| Asterinas | 运行操作系统内核，管理内存、进程等资源 |
-| BusyBox | 提供交互式 shell 和基础命令，供用户运行示例 |
+| BROM | 芯片内置启动代码，负责进入 FEL 或加载引导程序 |
+| SyterKit | 初始化 PSRAM，从 SPI NOR 加载后续镜像并交接 |
+| RustSBI | M 态 SBI 固件，给内核提供定时器、中断和复位服务 |
+| Asterinas | 纯 Rust 编写的操作系统内核（兼容 Linux 应用接口） |
+| BusyBox | 提供交互式 shell 和基础命令 |
 
-下面按“准备与接线 → 刷写与校验 → 启动与示例”的顺序操作。需要更新单个组件时，再阅读[单独替换某个组件](#单独替换某个组件)。
+需要只换其中某一个组件时，直接跳到[单独替换某个组件](#单独替换某个组件)。
 
 ## 开始之前
 
@@ -61,9 +55,9 @@ BROM → SyterKit → RustSBI → Asterinas → BusyBox shell
 > 
 > 元件面朝上、USB-C 接口位于顶部时，`PB0`、`PB1` 分别在右侧排针第 10、11 行，`GND` 在右侧第 2 行；位置见[引脚排布](../../hardware/pinout.md)，接线前请对照对应硬件版本的[原理图](../../hardware/download.md)。开发板由 USB 供电，串口适配器只连接上表三根信号线，电源脚留空；使用 3.3 V 逻辑电平。
 
-在串口终端中选择适配器实际对应的串口，设置为 <strong>115200 波特、8N1、无流控</strong>，并在复位启动系统前打开串口。8N1 表示 8 位数据位、无校验、1 位停止位。主机上的端口号随适配器和电脑而变化，不要固定照抄其他人的端口号。
+在串口终端选好适配器对应的端口，参数设为 <strong>115200 波特、8N1、无流控</strong>，复位启动前先打开串口。
 
-本包的串口输入对<strong>长粘贴字符串</strong>比较敏感，可以把终端的发送延时设为约 <strong>每字符 20 ms</strong>。
+这个镜像对<strong>长粘贴字符串</strong>比较敏感，建议把终端的字符发送延时设为约 <strong>20 ms</strong>。
 
 ## 刷入完整镜像
 

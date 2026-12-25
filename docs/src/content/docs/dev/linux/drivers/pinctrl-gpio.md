@@ -14,9 +14,11 @@ Every pin of the F101 can carry one of several functions. The pinctrl driver hol
 | Kconfig | driver selected by `CONFIG_ARCH_SUNXI`; core `CONFIG_PINCTRL_SUNXI`, `CONFIG_GPIOLIB`, `CONFIG_GPIO_CDEV` |
 | Userspace | `/sys/kernel/debug/pinctrl/2000000.pinctrl/`, `/sys/kernel/debug/gpio`, `/dev/gpiochip0` |
 
-## Hardware
+## Hardware and configuration
 
-### Banks and pin numbering
+### Hardware
+
+#### Banks and pin numbering
 
 The controller calls its ports banks and numbers each pin inside its bank. Linux uses a global number for GPIOs: bank A starts at 0, bank B at 32, bank C at 64, and so on, with 32 numbers reserved per bank even when the bank is not full.
 
@@ -31,7 +33,7 @@ The controller calls its ports banks and numbers each pin inside its bank. Linux
 
 The last pin is `PF6`, number 166. The GPIO chip covers `round_up(166, 32)` = 192 line numbers starting at 0, so `/dev/gpiochip0` reports 192 lines even though only 59 have a pin description. The unused numbers are holes: they are not backed by a pin and every request on them fails.
 
-### Register layout
+#### Register layout
 
 The F101 uses the newer Allwinner register layout, selected by `SUNXI_PINCTRL_NEW_REG_LAYOUT` in the driver. Each bank occupies 0x30 bytes. Mux, data, drive level and pull registers are per pin; the external interrupt block is global.
 
@@ -52,7 +54,7 @@ The bank bases are `0x02000000`, `0x02000030`, `0x02000060`, `0x02000090`, `0x02
 
 The extended bank K at offset 0x500 is not used: the controller describes only six banks, so the `PIO_BANK_K_OFFSET` path in the generic driver is never taken. The window is 0x500 bytes because the EINT block at 0x200 and the group and bias registers at 0x300 share it with the six banks.
 
-### Pin functions
+#### Pin functions
 
 Mux value 0 is `gpio_in` and value 1 is `gpio_out` on every pin. Value 0xe is the external interrupt function, and value 0xf is `io_disabled`. The values in between are the alternate functions of the pin, in the order the datasheet numbers them; the driver lists them in numeric order and the devicetree names one by its string.
 
@@ -66,21 +68,21 @@ Mux value 0 is `gpio_in` and value 1 is `gpio_out` on every pin. Value 0xe is th
 
 The function names are shared across pins. `uart1`, for example, appears on `PB0`, `PB1`, `PD2`, `PD3`, `PD10`, `PD11`, `PD21`, `PD22`, `PE10`, `PE11`, `PF0`, `PF4`, `PF5` and `PF6`; naming `function = "uart1"` selects whichever mux value that pin uses for the function, not a single global value. That is why a pin group must list the pins it actually uses.
 
-### External interrupts
+#### External interrupts
 
 Each bank has one PLIC line and 32 possible EINT sources. The driver builds an `irq_domain` with `irq_banks * IRQ_PER_BANK` = 192 mappings. A GPIO translates to an interrupt through its pin description: the `irq` function carries `(bank, pin)`, and `to_irq` returns `irq_find_mapping(domain, bank * 32 + pin)`. The interrupt is routed to the PLIC line of the bank, so several pins of one bank share one PLIC interrupt and are demultiplexed by the status register.
 
 The devicetree interrupt specifier for a pinctrl interrupt is three cells: bank, pin and flags. `interrupts-extended = <&pio 5 6 IRQ_TYPE_EDGE_FALLING>` would be `PF6`, falling edge. The debounce divider is per bank and comes from the `input-debounce` property, one value per bank; the F101 devicetree does not set it, so the reset divider applies to all six banks.
 
-### Pull and drive strength
+#### Pull and drive strength
 
 The pull field is two bits: 0 is no pull, 1 is a weak pull-up and 2 is a weak pull-down. The driver accepts the generic `bias-pull-up`, `bias-pull-down` and `bias-disable` properties and the old `allwinner,pull` values. There is no selectable bias voltage on this SoC; the descriptor leaves the bias voltage variant at its default, so the group configuration registers at `0x300` are not used for this purpose.
 
 The drive field is four bits, but the binding is in milliamps. The parser rejects a value below 10, clamps anything above 40 to 40, and rounds down to a multiple of 10. The register value is `mA / 10 - 1`, and the read-back path returns `(value + 1) * 10`, so 10 mA is field 0, 20 mA is 1, 30 mA is 2 and 40 mA is 3. The board uses 30 mA on the DSI lanes and 40 mA with pull-ups on the SD card lines.
 
-## Devicetree
+### Devicetree
 
-### SoC node
+#### SoC node
 
 ```text
 pio: pinctrl@2000000 {
@@ -102,7 +104,7 @@ pio: pinctrl@2000000 {
 
 The six interrupt entries are ordered by bank. The driver calls `platform_get_irq()` for index 0 to 5 and registers a chained handler for each. The clock is the APB0 gate; the driver gets it with `devm_clk_get_enabled()` using no name because the node has exactly one clock.
 
-### Pin groups
+#### Pin groups
 
 The SoC devicetree declares fourteen groups. Only some are referenced by an enabled board node; the rest are available for a custom board file.
 
@@ -143,7 +145,7 @@ dsi_pd_pins: dsi-pd-pins {
 };
 ```
 
-### Board consumers
+#### Board consumers
 
 The board file attaches the groups to the peripherals it enables, and takes the card detect line as a GPIO rather than as part of the SD pin group:
 
@@ -180,7 +182,7 @@ The board file attaches the groups to the peripherals it enables, and takes the 
 | `include/dt-bindings/pinctrl/sun4i-a10.h` | Pull values for the legacy `allwinner,pull` binding |
 | `include/dt-bindings/gpio/gpio.h` | `GPIO_ACTIVE_LOW` and the other flags |
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_ARCH_SUNXI=y
@@ -193,33 +195,35 @@ CONFIG_GPIO_CDEV=y
 
 The F101 driver has no Kconfig symbol of its own: `drivers/pinctrl/sunxi/Makefile` builds `pinctrl-sun252i-f101.o` with `obj-$(CONFIG_ARCH_SUNXI)`. `CONFIG_PINCTRL_SUNXI` and `CONFIG_PINCTRL` are selected by `ARCH_SUNXI` in `arch/riscv/Kconfig.socs`, so a kernel that supports the board always has the controller. `CONFIG_GPIO_CDEV` defaults to `y` and gives `/dev/gpiochip0`; `CONFIG_GPIO_SYSFS` is off, so there is no `/sys/class/gpio`.
 
-## Driver internals
+## Driver internals, interface, and examples
 
-### Probe and state
+### Driver internals
+
+#### Probe and state
 
 `sun252i_f101_pinctrl_probe()` calls `sunxi_pinctrl_init_with_flags()` with `SUNXI_PINCTRL_NEW_REG_LAYOUT`. The flag changes the bank stride to `D1_BANK_MEM_SIZE` 0x30, the pull register offset to 0x24 and the drive level field width to 4 bits. The older layout would use 0x24-byte banks, pull at 0x1c and a 2-bit drive field.
 
 `sunxi_pinctrl_init_with_flags()` maps the window, builds the pinctrl state and registers the GPIO chip, the pin ranges, the clock, the six chained interrupt handlers and a linear irq domain of 192 entries. It then masks and clears every EINT before registering the handlers.
 
-### Pin groups and functions
+#### Pin groups and functions
 
 The driver declares one `sunxi_desc_pin` per pin, each with its function list in numeric order. The state builder turns every pin into a pinctrl group of the same name (`PA0`, `PB0`, ...), adds one function entry per distinct function name, and records the group list for each function. The pinmux ops are strict, so two devices cannot request the same pin through two different groups at the same time.
 
 The device tree parser reads the generic `pins` and `function` properties first and falls back to `allwinner,pins` and `allwinner,function`. It reads `drive-strength` or `allwinner,drive`, and `bias-pull-up`, `bias-pull-down`, `bias-disable` or `allwinner,pull`. The packed configuration is applied to the whole group when the map is activated.
 
-### GPIO controller
+#### GPIO controller
 
 There is a single `gpio_chip` for the whole controller. Its label is the device name `2000000.pinctrl`, its base is 0, and its `ngpio` is 192. Each pin is added as a one-pin GPIO range so that the pin controller and the GPIO numbers agree. The chip is not split per bank; one range keeps the global numbering stable across banks.
 
 GPIO direction is not a separate register. `direction_input` sets the pin mux to `gpio_in`, `direction_output` sets it to `gpio_out`, and `get`/`set` read and write the data register. `of_xlate` accepts the three-cell form: bank, pin, flags. `to_irq` finds the `irq` function of the pin and maps its bank and pin number into the domain.
 
-### Interrupt controller
+#### Interrupt controller
 
 When a consumer requests an interrupt from the pin controller, the driver switches the pin mux to the `irq` function if it is not there already, programs the EINT configuration register with the requested type, and enables the bit in the control register. The chained handler reads the status register of the bank, finds the pending bits, and dispatches the matching virtual interrupts. The debounce divider comes from `input-debounce`; the F101 devicetree does not set it, so the reset value applies.
 
-## Userspace interface
+### Userspace interface
 
-### debugfs files
+#### debugfs files
 
 Mount debugfs and the pin controller directory appears:
 
@@ -242,7 +246,7 @@ ls /sys/kernel/debug/pinctrl/2000000.pinctrl/
 
 `CONFIG_GPIO_CDEV` also gives `/dev/gpiochip0`. There is no `gpioinfo` or `gpioget` in the image and no libgpiod, and `CONFIG_GPIO_SYSFS` is off, so the character device is only usable from a program that issues the GPIO ioctls itself. The only runtime mux control is the root-writable `pinmux-select` file; it bypasses the pinctrl state and does not claim the pin, so it is a debugging aid rather than a supported interface.
 
-### GPIO debugfs
+#### GPIO debugfs
 
 `/sys/kernel/debug/gpio` lists the requested and named lines of every chip. It is the only shell-level view of a GPIO value:
 
@@ -250,9 +254,9 @@ ls /sys/kernel/debug/pinctrl/2000000.pinctrl/
 cat /sys/kernel/debug/gpio
 ```
 
-## Worked examples
+### Worked examples
 
-### Read the pin multiplexing
+#### Read the pin multiplexing
 
 ```sh
 cat /sys/kernel/debug/pinctrl/2000000.pinctrl/pinmux-pins
@@ -276,7 +280,7 @@ pin 166 (PF6): GPIO cd
 
 A line with `UNCLAIMED` is a pin no driver requested. A line with `GPIO cd` is a pin requested as a GPIO by the mmc core; the `cd` label comes from the `cd-gpios` consumer name. A pin with a device, function and group is muxed by a pinctrl map.
 
-### Compare a pin with its mux register
+#### Compare a pin with its mux register
 
 ```sh
 cat /sys/kernel/debug/pinctrl/2000000.pinctrl/pins
@@ -295,7 +299,7 @@ pin 32 (PB0) 32:2000000.pinctrl
 pin 166 (PF6) 166:2000000.pinctrl
 ```
 
-### Change a mux for debugging
+#### Change a mux for debugging
 
 The `pinmux-select` file accepts `group function` as a root write. For example, this sets `PB0` to `uart1` without going through the pinctrl state:
 
@@ -305,7 +309,7 @@ echo "PB0 uart1" > /sys/kernel/debug/pinctrl/2000000.pinctrl/pinmux-select
 
 The write does not claim the pin and is not recorded in `pinmux-pins`; the next pinctrl state activation, driver rebind or reboot overwrites it. Changing the console pins this way can cut the only console, so use it only on a pin you can recover by rebooting.
 
-### Read the card detect line
+#### Read the card detect line
 
 `PF6` is requested by the mmc core as an active-low input. The GPIO debugfs view shows its current level:
 
@@ -321,7 +325,7 @@ A representative line with the card inserted:
 
 Removing the card changes `hi` to `lo`. If the line never changes, the pin group, the pull-up or the `GPIO_ACTIVE_LOW` flag is wrong.
 
-### Enable an unused UART
+#### Enable an unused UART
 
 The SoC file already declares `uart0_pe_pins` on `PE0` and `PE1`, but UART0 is disabled. Enabling it needs only the board node:
 
@@ -335,7 +339,9 @@ The SoC file already declares `uart0_pe_pins` on `PE0` and `PE1`, but UART0 is d
 
 After rebuilding the DTB, `/dev/ttyS0` exists and the pins show `function uart0 group uart0_pe_pins` in `pinmux-pins`. The same pattern works for `spi1_pd_pins` and `sdc2_pc_pins`, provided the shared pads are free.
 
-## Limitations and troubleshooting
+## Limits, troubleshooting, and links
+
+### Limitations and troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -356,6 +362,6 @@ A group can mix pins from different banks. The generated function table does not
 
 The `pins` file lists all 59 pins, while the GPIO chip has 192 lines. Line numbers that do not map to a pin are reported by the chip but fail on request.
 
-## Related links
+### Related links
 
 See [UART](uart.md) for the console pin group, [I2C](i2c.md) for the `PB2` and `PB3` group, [microSD](mmc.md) for `PF0` to `PF6`, and [CCU](clock.md) for the APB0 gate that drives the controller. The [Linux introduction](../index.md) lists the other drivers, and [Prebuilt images](../linux-prebuilt.md) shows how the devicetree is rebuilt into the image.

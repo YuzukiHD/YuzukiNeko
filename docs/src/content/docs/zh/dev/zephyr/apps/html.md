@@ -19,11 +19,13 @@ flowchart TB
 
 开始前请先完成 [配置开发环境](../zephyr-setup-env.md) 和 [获取 Zephyr 代码](../zephyr-get-source.md)。
 
-## 准备
+## 快速上手
+
+### 准备
 
 页面、图片、字体都放在 TF 卡上，板子端不需要联网。
 
-### 页面
+#### 页面
 
 示例按下面的顺序找页面（`main.c` 的 `pick_file()`，77–100 行）：
 
@@ -66,7 +68,7 @@ cp ~/f101-zephyr/zephyr-components/litehtml/samples/html_viewer/page.html /path/
 
 页面按 UTF-8 读。编码、`<meta charset>` 之类声明不影响这里：读进来的字节直接交给 litehtml。
 
-### 图片
+#### 图片
 
 `<img>` 和 CSS 的 `background-image` 都走同一个加载回调，但<strong>只认自定义的 `.lhi` 文件</strong>，不支持 PNG、JPEG、GIF、WebP、SVG 直接引用。
 
@@ -138,7 +140,7 @@ python3 mk-lh-assets.py img photo.png SD/img/photo.lhi
 
 页面里写 `<img src="img/photo.lhi" width="320">`，图片会缩放到元素的尺寸（最近邻）。图片是原样放进内存的 RGB565，一张 640×360 的图占 450 KiB，注意缓存上限。
 
-### 字体和汉字
+#### 字体和汉字
 
 屏幕上的字来自两处：
 
@@ -157,7 +159,7 @@ python3 mk-lh-assets.py font /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.
 
 没有 `font.lhf`，或者页面里的字不在里面，非 ASCII 字符画成 `?`。<strong>字体是固定的</strong>：`font-family` 不起作用，不能加载 TTF/OTF/WOFF，也不支持 `@font-face`。
 
-## 编译
+### 编译
 
 以下命令都在工作区里执行。组件依赖 litehtml 子模块，第一次要拉：
 
@@ -191,9 +193,9 @@ target_sources(app PRIVATE src/main.c src/chunked.c src/assets.c)
 
 litehtml 是 C++ 库，而镜像用的是精简 C 库，所以组件的 `CMakeLists.txt` 用 `ExternalProject` 单独编一遍（`ext/`），只用 libstdc++ 里纯头文件的部分，关闭异常，标准流（`iostream` 等）用空壳头文件顶替，编成静态库再链进镜像。缺的几个 C 库函数在 `src/litehtml_libc.c`。在自己的应用里用：把模块加进 `ZEPHYR_EXTRA_MODULES`，`prj.conf` 里写 `CONFIG_CPP=y`、`CONFIG_STD_CPP17=y`、`CONFIG_LITEHTML=y`。
 
-## 运行
+### 运行
 
-### 下载并启动
+#### 下载并启动
 
 1. 第一次运行先不放页面：TF 卡根目录里没有 `.html` 文件，板子显示内置页面。要显示自己的页面时，把 `page.html`（以及 `img/`、`font.lhf`）拷到 TF 卡根目录，插进板子。
 2. 用 [编译与运行](../zephyr-build-run.md) 里的任一种方式下载，控制台是 UART1（PB00/PB01，115200 8N1）。调试用<strong>方式一</strong>：`xfel write 0x20000 init_psram_efex.bin` + `xfel exec 0x20000`、`xfel write 0x40000000 build/html/zephyr/zephyr.bin`、`xfel exec 0x40000000`。每次先给板子断电再上电。
@@ -204,9 +206,9 @@ litehtml 是 C++ 库，而镜像用的是精简 C 库，所以组件的 `CMakeLi
 
 画面是 1024×600 的 RGB565 帧，用 `display_sunxi_show_rgb()` 送到显示引擎的视频层，缩放规则与视频帧相同：保持长宽比，铺满宽度。屏幕是 1024×768，所以上下有黑边。
 
-### 运行后的输出
+#### 运行后的输出
 
-#### 卡上没有 .html：显示内置页面
+##### 卡上没有 .html：显示内置页面
 
 卡已挂载、根目录里没有 `.html` 文件时，串口输出：
 
@@ -227,7 +229,7 @@ page: drawn in 11 ms
 
 照片里是内置页面：标题 `litehtml on the F101`，下面一个带边框的框，写着 `No page found on the SD card. Put a page.html in the root of the card.`。画面在面板中间，上下是黑边。
 
-#### 卡上有页面：加载页面、图片、汉字
+##### 卡上有页面：加载页面、图片、汉字
 
 要显示自己的页面时，卡根目录放好 `page.html`、`font.lhf` 和 `img/a.lhi` 后启动，串口输出：
 
@@ -243,7 +245,7 @@ chunked: piece 0 y 0 drawn in 37 ms
 
 这几行依次表示：`font.lhf` 读入、图片目录登记、页面被分成 3 片（每片约 12 KiB）、第 0 片加载完成，之后每帧约 37 ms。屏幕上显示页面的第一屏。
 
-#### 自动滚动与分片切换
+##### 自动滚动与分片切换
 
 页面比屏幕高时自动往下滚。每 60 帧打印一次 `y`，相邻两行差 120 px，即每帧 2 px，等于 `CONFIG_SAMPLE_HTML_SCROLL_PX=2`。滚到片尾附近时，输出如下：
 
@@ -264,7 +266,9 @@ chunked: piece 1 y 89 drawn in 37 ms
 - 越过 `y=7831`，也就是片尾前一屏，开始同时画两片（`lh_draw_over()`），每帧涨到约 61 ms。
 - 越过 8431 后切到第 1 片，`piece 1 y 89`，帧时间回到 37 ms。
 
-## 渲染流程
+## 渲染原理与页面定制
+
+### 渲染流程
 
 ```mermaid
 flowchart TD
@@ -280,7 +284,7 @@ flowchart TD
     G --> H["循环: lh_draw 画一帧<br/>cache flush<br/>display_sunxi_show_rgb<br/>滚动位置 += SCROLL_PX"]
 ```
 
-### 主程序
+#### 主程序
 
 `main()` 在 `samples/html_viewer/src/main.c` 的 350–472 行。要点：
 
@@ -328,7 +332,7 @@ flowchart TD
 		ret = display_sunxi_show_rgb(disp, &img);
 ```
 
-### 分片显示（默认走这条）
+#### 分片显示（默认走这条）
 
 默认 `CONFIG_SAMPLE_HTML_CHUNK_KB=12`，所以<strong>只要卡上有页面，就走 `chunked.c`</strong>，哪怕页面只有 4 KB。它的做法：
 
@@ -345,7 +349,7 @@ flowchart TD
 
 只想按整页渲染：编译时把 `CONFIG_SAMPLE_HTML_CHUNK_KB` 设成 0。整页模式要把整个文档树放进堆里，页面大了会失败。组件还提供 `LITEHTML_PAGED_HEAP`（按需换页、以 TF 卡上的 `swap.bin` 做后备存储，配置见 `samples/html_viewer/paged.conf`）。
 
-### 渲染层
+#### 渲染层
 
 `ext/src/lh_render.cpp` 里的 `canvas_container` 实现 litehtml 的 `document_container` 接口。对外接口在 `include/litehtml_zephyr/lh.h`：
 
@@ -408,11 +412,11 @@ if (weight >= 600) {
 
 `font.lhf` 里的汉字按字号缩成 `size × size`，字间距就是字号。
 
-## 支持的 HTML / CSS 范围
+### 支持的 HTML / CSS 范围
 
 分两层看：litehtml 能排版什么，和这块渲染层能画什么。下面只写能从源码确认的。
 
-### 能用
+#### 能用
 
 | 类别 | 内容 |
 | --- | --- |
@@ -426,7 +430,7 @@ if (weight >= 600) {
 | 列表标记 | 圆点、空心方块（`circle`）、实心方块，数字编号（`1.` 样式） |
 | 其他 | `overflow` 裁剪（矩形）；`<style>` 内联样式表；选择器；`@media` 里 `width`、`height`、`screen` 等基本条件（视口固定为 1024×600）；CSS 变量 `var()`（litehtml 的 `style.cpp` 里处理了 `var(`） |
 
-### 不支持
+#### 不支持
 
 | 内容 | 实际情况 |
 | --- | --- |
@@ -445,11 +449,11 @@ if (weight >= 600) {
 
 页面如果来自网页，需要经过 `tools/scrape_page.py` 重写，见下一节。
 
-### 把网页转成能显示的页面
+#### 把网页转成能显示的页面
 
 `tools/scrape_page.py URL OUTDIR [--font FONT]` 会抓一个网页：去掉脚本和事件属性，把样式表内联（`@media` 先按视口宽度求值，`display:grid` 改成 flex 换行），图片转 `.lhi`，页面里出现的汉字渲染成 `font.lhf`。`OUTDIR` 整个拷到 TF 卡，显示里面的 `index.html`。它依赖 Pillow，也需要联网。排版仍然只是近似。`tools/host_preview/host_main.cpp` 是同一个渲染层的 PC 版，用来不接板子看结果。
 
-## 怎么改页面内容
+### 怎么改页面内容
 
 不需要重新编译：
 
@@ -479,7 +483,9 @@ if (weight >= 600) {
 </html>
 ```
 
-## 功能与修改位置
+## 配置与代码结构
+
+### 功能与修改位置
 
 | 功能 | 位置 | 怎么改 |
 | --- | --- | --- |
@@ -493,11 +499,11 @@ if (weight >= 600) {
 | 分片大小 | `CONFIG_SAMPLE_HTML_CHUNK_KB` | 0 关闭分片 |
 | 手动滚动、翻页 | <strong>示例没有实现</strong> | 需要自己在 `main()` 的循环里接输入，改 `scroll` 变量 |
 
-### 加手动滚动
+#### 加手动滚动
 
 示例里的 `scroll` 只由 `SCROLL_PX` 驱动。要接输入设备，思路是改 `main.c` 末尾的循环：去掉自动增减，改成由按键或触摸事件改 `scroll`，范围限制在 `0` 到 `max_scroll`。这只适用于整页模式（`CHUNK_KB=0`）。分片模式的滚动在 `chunked.c` 的 `y += CONFIG_SAMPLE_HTML_SCROLL_PX` 那一行。示例没有实现。
 
-### 在自己的程序里用
+#### 在自己的程序里用
 
 渲染层不依赖示例的文件读取，只要有 HTML 字符串和一块 RGB565 缓冲：
 
@@ -517,7 +523,7 @@ lh_draw(page, fb, 1024, 1024, 600, 0, 0xffff);
 lh_free(page);
 ```
 
-## 配置选项
+### 配置选项
 
 示例（`samples/html_viewer/Kconfig`）：
 
@@ -568,7 +574,7 @@ west build -b yuzukineko -d build/html zephyr-components/litehtml/samples/html_v
 | `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=-1` | `malloc` 区域用剩余的全部内存 |
 | `CONFIG_HEAP_MEM_POOL_SIZE=262144` | 内核堆 256 KiB |
 
-## 代码结构
+### 代码结构
 
 | 文件 | 内容 |
 | --- | --- |
@@ -585,7 +591,9 @@ west build -b yuzukineko -d build/html zephyr-components/litehtml/samples/html_v
 | `tools/host_preview/` | PC 版预览 |
 | `litehtml/litehtml/` | litehtml 子模块 |
 
-## 功能范围
+## 范围与排错
+
+### 功能范围
 
 - 文字是固定的 10×16 点阵缩放，没有字体选择和抗锯齿；非 ASCII 字符需要 `font.lhf`，否则显示 `?`。
 - 不支持渐变、圆角、阴影，边框只画实线；不支持 CSS Grid、`calc()`。
@@ -597,7 +605,7 @@ west build -b yuzukineko -d build/html zephyr-components/litehtml/samples/html_v
 - 页面大到放不进内存时必须分片；分片模式下跨片的选择器和需要看整页的规则不起作用，翻到新的一片有停顿。
 - 网页需要先用 `tools/scrape_page.py` 转换，转换后的版式是近似的。
 
-## 排错
+### 排错
 
 | 现象 | 原因与处理 |
 | --- | --- |

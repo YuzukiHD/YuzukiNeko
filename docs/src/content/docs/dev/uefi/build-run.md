@@ -4,7 +4,9 @@ title: "Building and running EDK II"
 
 The build script assumes the F101 west workspace layout: `edk2-build/` sits next to `zephyr/`, `toolchains/` and `tools-local/`, because it resolves the compilers and the host tools from the parent directory by default. A standalone clone works only when `LINUX_GCC`, `ELF_GCC`, `DTC` and the host tool paths are overridden.
 
-## Prerequisites
+## Prerequisites and source setup
+
+### Prerequisites
 
 - A Linux x86_64 host with `bash`, `make`, Python 3 and `git`.
 - The XuanTie `linux-glibc` toolchain for OpenSBI and EDK II. OpenSBI needs a linker with PIE support; the `elf-newlib` toolchain does not provide one.
@@ -18,7 +20,7 @@ The build script assumes the F101 west workspace layout: `edk2-build/` sits next
 | `ELF_GCC` | SyterKit loader | `../toolchains/Xuantie-900-gcc-elf-newlib-x86_64-V3.2.0/bin/riscv64-unknown-elf-` |
 | `DTC` | Device tree | `dtc` on `PATH`, then `../tools-local/usr/bin/dtc` |
 
-## Source layout
+### Source layout
 
 | Path | Content |
 | --- | --- |
@@ -30,7 +32,7 @@ The build script assumes the F101 west workspace layout: `edk2-build/` sits next
 | `patches/syterkit-f101-evb.patch` | Console and application changes for the loader |
 | `tests/sbi_hello/` | S-mode payload for checking OpenSBI and the caches |
 
-## Getting the source
+### Getting the source
 
 ```sh
 cd <workspace root>
@@ -41,7 +43,9 @@ cd edk2-build
 
 `./build.sh all` runs the submodule step first, so `./build.sh submodules` is only needed after a clone made without `--recurse-submodules`.
 
-## Build steps
+## Build steps and outputs
+
+### Build steps
 
 | Argument | What it does |
 | --- | --- |
@@ -64,7 +68,7 @@ cd edk2-build
 | `edk2` | `Build/F101/<target>_GCC/FV/F101_CODE.fd` |
 | `package` | `out/f101-edk2/` with the four runtime files |
 
-## Build options
+### Build options
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -84,7 +88,7 @@ NO_SCANOUT=1 ./build.sh edk2 package
 
 `DEBUG_WAIT` and `NO_SCANOUT` only affect the EDK II step. Running `edk2 package` on its own reuses the OpenSBI, device tree and loader outputs from an earlier build.
 
-## Output
+### Output
 
 | File | Content | Load address |
 | --- | --- | --- |
@@ -95,7 +99,9 @@ NO_SCANOUT=1 ./build.sh edk2 package
 | `README.txt` | Memory map and boot notes | not loaded |
 | `f101-evb.dtb`, `fw_jump.bin` | The two parts of `dtb_sbi.bin` | not loaded |
 
-## Running from FEL
+## Running and partial rebuilds
+
+### Running from FEL
 
 Put the board into FEL, then run the packaged script. The console is UART3 (PE08/PE09) at 115200 8N1, and the boot menu appears on the panel.
 
@@ -118,7 +124,7 @@ xfel exec 0x20000
 `xfel ddr f101-s3` only carries the F101S3 PSRAM table and cannot initialize the 32 MiB PSRAM of F101S4. The EDK II platform is built for the EVB, so the 16 MiB map and the S3 table match. Before running it on an S4 board, initialize PSRAM with the SyterKit `init_psram_efex_s4.bin` helper and check the device tree, panel and console pins; see [PSRAM initialization and RAM boot](../../boot/psram-init.md).
 :::
 
-## Rebuilding one part
+### Rebuilding one part
 
 The step arguments are independent once the submodules exist. A typical loop while changing the device tree or the platform:
 

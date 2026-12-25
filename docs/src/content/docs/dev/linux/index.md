@@ -2,78 +2,61 @@
 title: "Linux development"
 ---
 
-Linux on F101 consists of three parts, and the boot chain is BROM → SyterKit → OpenSBI → Linux → BusyBox:
+Linux on F101 boots along `BROM → SyterKit → OpenSBI → Linux → BusyBox` in either **RV32 (C907)** or **RV64I** mode from 16 MiB SPI NOR, using a read-only SquashFS rootfs topped with a writable JFFS2 overlay.
 
-- <strong>Linux</strong>: the open-source operating system kernel, responsible for processes, memory, filesystems, and device drivers. The kernel used here is based on mainline, from the `sun252i_f101_7.2` branch of [`YuzukiHD/linux-mainline`](https://github.com/YuzukiHD/linux-mainline), currently 7.2. There are configurations for both RV32 (C907) and RV64I modes; it boots from SPI NOR, the root filesystem is SquashFS, with a writable JFFS2 overlay on top.
-- <strong>OpenSBI</strong>: the open-source reference implementation of the RISC-V SBI (Supervisor Binary Interface), running in the highest-privileged M mode, doing on the kernel's behalf the things only M mode can do, such as timers, inter-processor interrupts, and reset. The one used here is from the `sun252i-f101` branch of [`YuzukiHD/opensbi`](https://github.com/YuzukiHD/opensbi), in its `fw_jump` form. SyterKit loads it into RAM at `0x40f80000`; after it finishes initialising, it jumps to the kernel at `0x40000000` and provides SBI services while the kernel runs.
-- <strong>Buildroot</strong>: an open-source build system for embedded Linux that automatically downloads, compiles, and packages a complete system from a single configuration. Here it is used to build the toolchain, kernel, OpenSBI, SyterKit, and the BusyBox root filesystem together into a 16 MiB image. The board configuration lives in the external tree [`YuzukiHD/buildroot-external-yuzukihd`](https://github.com/YuzukiHD/buildroot-external-yuzukihd), while Buildroot itself uses the official mainline [`buildroot/buildroot`](https://github.com/buildroot/buildroot) repository.
+Source repositories:
 
-| Approach | Description |
+- **Kernel**: [`YuzukiHD/linux-mainline`](https://github.com/YuzukiHD/linux-mainline), branch `sun252i_f101_7.2` (Linux 7.2)
+- **OpenSBI**: [`YuzukiHD/opensbi`](https://github.com/YuzukiHD/opensbi), branch `sun252i-f101` (`fw_jump`, loaded at `0x40f80000` by SyterKit, then jumps to the kernel at `0x40000000`)
+- **Buildroot external tree**: [`YuzukiHD/buildroot-external-yuzukihd`](https://github.com/YuzukiHD/buildroot-external-yuzukihd), paired with upstream [`buildroot/buildroot`](https://github.com/buildroot/buildroot) to assemble the 16 MiB flash image
+
+## Ways to get started
+
+| Page | Best for |
 | --- | --- |
-| [Prebuilt images](linux-prebuilt.md) | Ready-made full 16 MiB images (RV32 / RV64I) and their flashing, serial port, and single-component replacement |
-| [Manual build](linux-manual.md) | Build step by step from SyterKit, OpenSBI, and the kernel to a BusyBox root filesystem, and assemble a 16 MiB image (RV32) |
-| [Manual build RV64I](linux-manual-rv64.md) | What to change for the 64-bit image |
-| [Linux + Buildroot](linux-buildroot.md) | Build the image with one command using the Buildroot external tree (RV32 / RV64I) |
+| [Prebuilt Linux images](linux-prebuilt.md) | Flashing a ready-made 16 MiB image (RV32 / RV64I) or replacing a single component |
+| [Linux + Buildroot](linux-buildroot.md) | One-command full image builds using the external tree (recommended for daily work) |
+| [Manual build (RV32)](linux-manual.md) | Building SyterKit, OpenSBI, kernel, and BusyBox step by step |
+| [Manual build (RV64I)](linux-manual-rv64.md) | Extra changes needed when building 64-bit by hand |
 
-## Driver support
+## Driver support status
 
-### Supported and tested
+### Enabled and working
 
-Enabled in the devicetree, compiled into the kernel, and exercised on the board:
+Built into the kernel and tested on hardware:
 
-| Peripheral | Driver | Notes | Documentation |
+| Peripheral | Driver | Notes | Guide |
 | --- | --- | --- | --- |
-| Clocks and resets | `sunxi-ng` CCU | Clock source of every peripheral, including the C907 and PSRAM PLLs | [CCU](drivers/clock.md) |
-| Interrupts and timers | PLIC, CLINT | Built into the C907 | |
-| Pin multiplexing and GPIO | `pinctrl-sun252i-f101` | Six banks, external interrupts, GPIO character device | [PINCTRL](drivers/pinctrl-gpio.md) |
-| Memory bus priority | `sun252i-f101-mbus` | Priorities, bandwidth limits, traffic counters | [MBUS and SRAM](drivers/mbus-sram.md) |
-| On-chip SRAM | `sunxi_sram` | VE, display engine and USB FIFO sections | [MBUS and SRAM](drivers/mbus-sram.md) |
-| UART1 | 8250 DesignWare | Console `ttyS1`, 115200 8N1, `PB0`/`PB1` | [UART](drivers/uart.md) |
-| I2C2 | `i2c-mv64xxx` | `PB2`/`PB3`, userspace through `/dev/i2c-0` (the number is dynamic, see [I2C](drivers/i2c.md)) | [I2C](drivers/i2c.md) |
-| SPI0 and NOR | `spi-sun6i`, `spi-nor`, MTD | 16 MiB flash, root filesystem, DMA transfers | [SPI and DMA](drivers/spi.md), [SPIF](drivers/spif-nor.md) |
-| SPI flash controller | `spi-sunxi-spif` | Alternative controller for the same NOR, own devicetree variant | [SPIF](drivers/spif-nor.md) |
-| DMA | `sun6i-dma` | Eight channels, used by SPI | [SPI and DMA](drivers/spi.md) |
-| microSD | `sunxi-mmc` | SMHC0, 4-bit, 50 MHz, card detect on `PF6` | [SMHC](drivers/mmc.md) |
-| Display | `sun4i-drm`, `sun6i-dsi`, D-PHY, JD9168S panel | 1024x768 MIPI DSI panel, framebuffer console | [Display](drivers/display.md) |
-| G2D | `sun252i-g2d` | V4L2 memory to memory: convert, scale, rotate, flip | [G2D](drivers/g2d.md) |
-| Video engine | `cedrus` | JPEG and H.264 decoding, linear NV12 output | [VE](drivers/vdec.md) |
-| USB | MUSB OTG, EHCI, OHCI, `sun4i-usb-phy` | Device mode with configfs gadgets, host mode with root hubs | [USB](drivers/usb.md) |
+| Clocks & resets | `sunxi-ng` CCU | Peripheral clocks including C907 and PSRAM PLLs | [CCU](drivers/clock.md) |
+| Interrupts & timers | PLIC, CLINT | Built into C907 | |
+| Pinmux & GPIO | `pinctrl-sun252i-f101` | Six ports, external interrupts, GPIO chardev | [PINCTRL](drivers/pinctrl-gpio.md) |
+| Bus priority & SRAM | `sun252i-f101-mbus`, `sunxi_sram` | MBUS throttling and VE/display/USB SRAM mapping | [MBUS and SRAM](drivers/mbus-sram.md) |
+| UART1 | 8250 DesignWare | Console `ttyS1` (`PB0`/`PB1`, 115200 8N1) | [UART](drivers/uart.md) |
+| I2C2 | `i2c-mv64xxx` | `PB2`/`PB3`, exposed as `/dev/i2c-0` (dynamic bus number) | [I2C](drivers/i2c.md) |
+| SPI0, DMA & NOR | `spi-sun6i`, `sun6i-dma`, `spi-nor`, `spi-sunxi-spif` | 16 MiB flash rootfs, 8 DMA channels, SPIF controller | [SPI and DMA](drivers/spi.md), [SPIF](drivers/spif-nor.md) |
+| microSD | `sunxi-mmc` | SMHC0 4-bit 50 MHz, card detect on `PF6` | [SMHC](drivers/mmc.md) |
+| Display | `sun4i-drm`, `sun6i-dsi`, D-PHY, JD9168S | 1024×768 MIPI DSI panel and fbcon | [Display](drivers/display.md) |
+| G2D | `sun252i-g2d` | V4L2 mem2mem convert, scale, rotate, flip | [G2D](drivers/g2d.md) |
+| Video engine | `cedrus` | JPEG and H.264 decode to linear NV12 | [VE](drivers/vdec.md) |
+| USB | MUSB OTG, EHCI, OHCI, `sun4i-usb-phy` | configfs gadgets and USB host mode | [USB](drivers/usb.md) |
 
-### Not enabled
+### Disabled or not implemented
 
 | Peripheral | Status |
 | --- | --- |
-| UART0, UART2 to UART5 | Nodes exist in the SoC devicetree but are `disabled`, and the board configures no pins for them |
-| I2C0, I2C1 | Same: `disabled` nodes, no pin groups in the board file |
-| SPI1 | `disabled`; shares the `PC` pads with SPI0, SMHC2 and SPIF |
-| eMMC (SMHC2) | `disabled`; shares the `PC` pads |
-| Watchdog | The SoC devicetree has the node, but `CONFIG_WATCHDOG` is not enabled, so no driver is built |
-| RTC | Only the RTC clock controller exists; there is no RTC device driver or battery-backed clock |
-| Audio (on-chip codec) | No node and no driver |
-| ADC | No node, `CONFIG_IIO` not enabled |
-| Camera (CSI) | No node and no driver |
-| Network | The kernel is built without `CONFIG_NET`; the USB gadget can declare ECM but there is no stack behind it |
+| UART0, UART2–UART5; I2C0, I2C1 | Nodes exist in SoC DTS as `disabled`; enable and wire pinctrl in `sun252i-f101-yuzukineko-common.dtsi` as needed |
+| SPI1, eMMC (SMHC2) | `disabled`; shares `PC` pins with SPI0 / SPIF |
+| Watchdog | Node exists in DTS, but `CONFIG_WATCHDOG` is off |
+| RTC | Clock controller only; no RTC device driver |
+| Audio (on-chip codec), ADC, camera (CSI) | No DTS nodes or drivers yet |
+| Networking | `CONFIG_NET` is disabled (USB ECM gadgets have no stack underneath) |
 
-To use a peripheral whose node exists but is disabled, set it to `okay` in `sun252i-f101-yuzukineko-common.dtsi`, give it a pin group, and rebuild the devicetree.
+## Apps, drivers, and components
 
-## Apps
-
-- [Buildroot packages](apps/buildroot-packages.md): what the root filesystem contains and how to add a package
-- [BusyBox](apps/busybox.md): the shell, the applets, init and the init scripts
-- [Common commands](apps/linux-commands.md): the commands that work on the board, grouped by task
-
-## Drivers
-
-- [CCU](drivers/clock.md), [MBUS and SRAM](drivers/mbus-sram.md), [PINCTRL](drivers/pinctrl-gpio.md)
-- [UART](drivers/uart.md), [I2C](drivers/i2c.md), [SPI and DMA](drivers/spi.md), [SPIF](drivers/spif-nor.md), [SMHC](drivers/mmc.md)
-- [Display](drivers/display.md), [G2D](drivers/g2d.md), [VE](drivers/vdec.md), [USB](drivers/usb.md)
-
-## Components
-
-- [OpenSBI](components/opensbi.md): the SBI firmware in M mode
-- [SyterKit](components/syterkit.md): the bootloader and the PSRAM bring-up
-- [Buildroot external tree](components/buildroot-external.md): the board configuration and image script
+- **Userspace**: [Buildroot packages](apps/buildroot-packages.md), [BusyBox](apps/busybox.md), [Common commands](apps/linux-commands.md)
+- **Drivers**: [CCU](drivers/clock.md), [MBUS and SRAM](drivers/mbus-sram.md), [PINCTRL](drivers/pinctrl-gpio.md), [UART](drivers/uart.md), [I2C](drivers/i2c.md), [SPI and DMA](drivers/spi.md), [SPIF](drivers/spif-nor.md), [SMHC](drivers/mmc.md), [Display](drivers/display.md), [G2D](drivers/g2d.md), [VE](drivers/vdec.md), [USB](drivers/usb.md)
+- **Boot & build components**: [OpenSBI](components/opensbi.md), [SyterKit](components/syterkit.md), [Buildroot external tree](components/buildroot-external.md)
 
 :::tip
-Before flashing, read [FEL download mode and tools](../../boot/fel.md) and [SPI NOR layout and backup](../../boot/flash-layout.md), and back up the board's Flash. For a pure Rust system, see [Asterinas](../asterinas/rustsbi-asterinas.md).
+Read [FEL download mode and tools](../../boot/fel.md) and back up your flash via [SPI NOR layout and backup](../../boot/flash-layout.md) before writing a full 16 MiB image. Comparing stacks? See [Choosing a system](../index.md).
 :::

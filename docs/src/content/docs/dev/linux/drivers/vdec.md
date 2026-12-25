@@ -15,7 +15,9 @@ The F101 video engine (VE) is a hardware video decoder. On this chip it decodes 
 | Kconfig | `CONFIG_MEDIA_SUPPORT`, `CONFIG_VIDEO_DEV`, `CONFIG_VIDEO_SUNXI_CEDRUS`, `CONFIG_MEDIA_CONTROLLER`, `CONFIG_SUNXI_SRAM`, `CONFIG_VIDEOBUF2_DMA_CONTIG` |
 | Userspace | `/dev/video1` (V4L2 mem2mem decoder), `/dev/media0` (media requests) |
 
-## The hardware
+## Hardware and configuration
+
+### The hardware
 
 The engine is organised as a top block, a decoder section and a conversion block. The top block selects the decoder and manages the SRAM port; the decoder section contains the JPEG/MPEG VLD block, the H.264 decoder and their shared memories; the conversion block turns the tiled macroblock picture into the linear NV12 that the capture queue exposes.
 
@@ -33,7 +35,7 @@ flowchart LR
     SRAM["VE SRAM 44 KiB<br/>ref lists, weights, scaling lists"] -.-> HBLK
 ```
 
-### Top block and decoder numbering
+#### Top block and decoder numbering
 
 The top of the register window is shared by all decoders. `VE_MODE` at `0x00` selects the decoder, the picture width flags and the memory write mode. The F101 variant has `CEDRUS_CAPABILITY_MODE_INVERTED`: the low three bits of the decoder field are inverted, so the driver XORs the value with `VE_MODE_INVERT`.
 
@@ -47,7 +49,7 @@ Only JPEG and H.264 are enabled for the F101 variant, so only the first two rows
 
 `VE_BUF_CTRL` at `0x50` chooses where the H.264 line buffers live. The F101 writes `0x0a`, which is `VE_BUF_CTRL_INTRAPRED_EXT_RAM | VE_BUF_CTRL_DBLK_EXT_RAM`: both the intra-prediction and the deblocking line buffers are in external RAM. The addresses go to `VE_DBLK_DRAM_BUF_ADDR` (`0x54`) and `VE_INTRAPRED_DRAM_BUF_ADDR` (`0x58`). This is the setting that makes H.264 decode at all on this engine revision; the internal SRAM is not given to the decoder.
 
-### SRAM section
+#### SRAM section
 
 The VE SRAM is an `mmio-sram` child of the system controller, 44 KiB at `0x00020000`. Claiming the section writes value 0 to bit 24 of the system control register at `0x03000004`; value 1 would give the area to the CPU. The boot loader also runs from `0x00020000`, so the area is free for the decoder only after Linux has started. The H.264 decoder uses it for the reference picture list, the reference lists 0 and 1, the 8x8 and 4x4 scaling lists and the prediction weight table. The driver writes those structures through the SRAM port:
 
@@ -56,7 +58,7 @@ The VE SRAM is an `mmio-sram` child of the system controller, 44 KiB at `0x00020
 
 The offsets are fixed: prediction weights at `0x000`, the frame buffer list at `0x100`, reference list 0 at `0x190`, reference list 1 at `0x199`, the 8x8 scaling lists at `0x200` and `0x210`, and the 4x4 list at `0x220`.
 
-### JPEG block
+#### JPEG block
 
 The JPEG decoder is a baseline JPEG entropy decoder. Software parses the marker segments (DQT, DHT, SOF0, SOS), builds the Huffman tables in the form the engine wants and loads them through `JPEG_HUFF_ADDR`/`JPEG_HUFF_DATA`. The engine then decodes the scan into tiled macroblocks at `JPEG_RECON_Y` and `JPEG_RECON_C`.
 
@@ -78,7 +80,7 @@ The JPEG decoder is a baseline JPEG entropy decoder. Software parses the marker 
 
 The driver accepts only 4:2:0 pictures, and only when the 32-aligned source size matches the capture size. Other samplings are parsed but rejected at setup. The Huffman tables may be omitted, in which case the standard tables are used. A restart interval is supported.
 
-### H.264 block
+#### H.264 block
 
 The H.264 decoder is a stateless decoder: userspace parses the bitstream and passes SPS, PPS, slice parameters, decode parameters, scaling matrix and prediction weights as V4L2 controls attached to a media request. The driver turns them into the engine's own registers:
 
@@ -95,7 +97,7 @@ Two F101 details matter. First, `VE_H264_VLD_END` must hold the last byte of the
 
 The input format is `V4L2_PIX_FMT_H264_SLICE` with `V4L2_STATELESS_H264_DECODE_MODE_SLICE_BASED` and `V4L2_STATELESS_H264_START_CODE_NONE`. `START_CODE_NONE` means the buffer starts at the NAL header, not at a `00 00 01` start code. The test program strips the start codes itself and queues one slice NAL per request.
 
-### Conversion block
+#### Conversion block
 
 The conversion block is the same for JPEG and H.264. It reads the tiled picture and writes two linear planes: luma at the destination address and chroma at `destination + width * height`. The driver programs it through a fixed register group:
 
@@ -113,7 +115,7 @@ The conversion block is the same for JPEG and H.264. It reads the tiled picture 
 
 Before starting the block the driver writes `VE_MODE` with value 2, the "top mode" that selects the conversion path, and resets the top block. The conversion is a second stage of the same job, not a separate V4L2 buffer.
 
-## Devicetree
+### Devicetree
 
 The SoC node and its SRAM section:
 
@@ -163,7 +165,7 @@ The board enables the engine:
 
 The binding is `Documentation/devicetree/bindings/media/allwinner,sun4i-a10-video-engine.yaml`, which lists the F101 compatible and the required `allwinner,sram` property.
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_MEDIA_SUPPORT=y
@@ -181,9 +183,11 @@ CONFIG_VIDEOBUF2_DMA_CONTIG=y
 
 The options are set in `arch/riscv/configs/sun252i_f101_yuzukineko_defconfig`. `CONFIG_VIDEO_SUNXI_CEDRUS` is a tristate and selects `MEDIA_CONTROLLER`, `SUNXI_SRAM`, `VIDEOBUF2_DMA_CONTIG` and `V4L2_MEM2MEM_DEV`. The driver is in staging, so `CONFIG_STAGING` and `CONFIG_STAGING_MEDIA` are needed as well.
 
-## Driver internals
+## Driver internals and userspace
 
-### Variant and probe
+### Driver internals
+
+#### Variant and probe
 
 The F101 variant advertises three capabilities and a 300 MHz module clock:
 
@@ -200,7 +204,7 @@ The probe requests the interrupt, initialises the optional reserved memory, clai
 
 The video device is registered with `VFL_TYPE_VIDEO` and the media device with `v4l2_m2m_register_media_controller()`. The media device is what makes stateless requests possible: `MEDIA_IOC_REQUEST_ALLOC` creates a request file descriptor, controls and buffers are attached to it, and `MEDIA_REQUEST_IOC_QUEUE` submits them atomically.
 
-### Queues and buffers
+#### Queues and buffers
 
 Both queues are single-planar and use `vb2_dma_contig_memops`. `queue_setup` takes the size from the current format and accepts one plane. `buf_prepare` checks the size and, for capture buffers, sets the payload to `sizeimage`.
 
@@ -213,7 +217,7 @@ The output format decides the codec and whether requests are needed:
 
 `cedrus_s_fmt_vid_out_p()` sets `vq->requires_requests` to true for every format except JPEG, and installs the matching codec operations. Changing the output format is refused while either queue is busy.
 
-### Capture format and alignment
+#### Capture format and alignment
 
 On the F101 both codecs are "converted": `cedrus_cap_converted()` is true for JPEG and for H.264 when the variant has `CEDRUS_CAPABILITY_MODE_INVERTED`. For a converted codec only `V4L2_PIX_FMT_NV12` is usable on the capture queue, and `try_fmt` forces the macroblock alignment:
 
@@ -233,7 +237,7 @@ The visible part is smaller than the buffer when the source is not a multiple of
 
 A player that copies the picture must use the compose width and height and the capture stride, not the capture width and height.
 
-### JPEG job
+#### JPEG job
 
 The JPEG path is stateful and needs no media request. A job has two stages, each ending with an interrupt:
 
@@ -244,7 +248,7 @@ The JPEG path is stateful and needs no media request. A job has two stages, each
 
 The tile buffer is allocated once per streaming session in `cedrus_jpeg_start()`, with the luma plane at `width * height` and a chroma plane of `2 * ALIGN((width + 1) / 2, 16) * ALIGN((height + 1) / 2, 32)`. The output buffer is the V4L2 capture buffer.
 
-### H.264 job
+#### H.264 job
 
 The H.264 path is stateless. `cedrus_device_run()` copies the request controls into the per-context control handler, then `cedrus_h264_setup()` programs the engine:
 
@@ -264,7 +268,7 @@ Each capture buffer owns a tile buffer and a motion-vector/column buffer. The ti
 
 The picture info buffer starts at `18 * 0x1000` bytes, grows by `source_height * 2 * 64`, and is never smaller than 130 KiB; the neighbour info buffer is 32 KiB.
 
-### Interrupts and watchdog
+#### Interrupts and watchdog
 
 The single interrupt line is shared by the decoder and the conversion block. `cedrus_irq()` cancels the watchdog, asks the current codec for its status and handles three cases:
 
@@ -274,13 +278,13 @@ The single interrupt line is shared by the decoder and the conversion block. `ce
 
 The watchdog fires after 2 seconds, logs `frame processing timed out!`, resets the engine and completes the job as an error. The JPEG path uses the same watchdog around both stages.
 
-### Cache and PBMT
+#### Cache and PBMT
 
 The C906/C907 cores run Sv32, which has no PBMT, so DMA buffers are not automatically uncached. The decoder writes the capture buffers in hardware. The tests use MMAP buffers from the DMA allocator, which are not marked non-coherent on this queue; a dma-buf import is marked non-coherent and the `vb2_dma_contig` prepare and finish memops synchronise it around the job. The H.264 line buffers and tile buffers are allocated with `dma_alloc_attrs()` and are intentionally mapped so that the kernel clears them, because the decoder expects the line buffers to start zeroed.
 
-## Userspace
+### Userspace
 
-### Devices
+#### Devices
 
 `/dev/video1` is the decoder. With G2D at `/dev/video0`, the two video nodes are assigned in probe order; confirm with:
 
@@ -290,7 +294,7 @@ cat /sys/class/video4linux/video*/name
 
 The decoder reports driver `cedrus` and card `cedrus`. `/dev/media0` is the media controller for the same device; it is used only for request allocation and queueing.
 
-### Stateless controls
+#### Stateless controls
 
 The H.264 controls are the standard V4L2 stateless H.264 set:
 
@@ -307,7 +311,7 @@ The H.264 controls are the standard V4L2 stateless H.264 set:
 
 `cedrus_try_ctrl()` rejects any SPS that is not 4:2:0, has mismatched luma and chroma bit depths, or has a bit depth other than 8. The profile control accepts Baseline, Main and High; Extended is masked out.
 
-### Example: decode a JPEG
+#### Example: decode a JPEG
 
 The following program decodes one baseline JPEG into linear NV12. It uses the stateful path: no media request, one output buffer and one capture buffer. The output format must carry the picture's real width and height, because the capture format is derived from it; the example assumes a 1920x1080 JPEG, so change the two numbers for another picture.
 
@@ -444,7 +448,7 @@ int main(int argc, char **argv)
 
 The program prints the aligned capture format that the driver chose. For a source whose width and height are already multiples of 32, the numbers are the source size and a stride equal to the width; otherwise both are rounded up.
 
-### Example: decode H.264 with requests
+#### Example: decode H.264 with requests
 
 The test program `fel-stage/src/h264t.c` is a complete stateless client. The essential sequence is:
 
@@ -458,7 +462,7 @@ The test program `fel-stage/src/h264t.c` is a complete stateless client. The ess
 
 The control set is attached to the request, not to the context, so two requests can be in flight without the parameters of one overwriting the other. The driver's request validator accepts exactly one buffer per request, so the test sends one slice per request.
 
-### Worked example: the CRC test
+#### Worked example: the CRC test
 
 Build the program on the host:
 
@@ -498,7 +502,7 @@ H264 PASS
 
 `H264 PASS` means every frame's luma CRC matched the value generated on the host by ffmpeg. Covered profiles are Baseline, Main with CABAC and High with 8x8dct, using I and P frames.
 
-### Playback pipeline
+#### Playback pipeline
 
 `fel-stage/src/hplay.c` chains the decoder to the display:
 
@@ -516,7 +520,9 @@ PLAY DONE
 
 `vplay.c` follows the same pattern for MJPEG.
 
-## Limitations
+## Limits, troubleshooting, and links
+
+### Limitations
 
 | Limitation | Detail |
 | --- | --- |
@@ -531,7 +537,7 @@ PLAY DONE
 | Clock | 300 MHz; 512 MHz hangs the engine |
 | Size | Driver maximum 4096 x 2304, minimum 16 x 16 |
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -543,7 +549,7 @@ PLAY DONE
 | Requests time out | More than one buffer attached, or the request was not queued | Queue exactly one buffer and call `MEDIA_REQUEST_IOC_QUEUE` |
 | Capture buffer has coloured noise | Cache not synchronised between the decoder and the consumer | Use the MMAP path that `vb2_dma_contig` synchronises, or a dma-buf consumer with begin/end CPU access |
 
-## See also
+### See also
 
 - [Linux development](../index.md)
 - [Display - DE, TCON, DSI and the panel](display.md)

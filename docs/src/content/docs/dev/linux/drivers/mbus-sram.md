@@ -13,9 +13,11 @@ Two small blocks decide how the memory bus is shared and which engine owns the o
 | Kconfig | `CONFIG_SUN252I_F101_MBUS`, `CONFIG_SUNXI_SRAM` (default with `CONFIG_ARCH_SUNXI`) |
 | Userspace | `/sys/kernel/debug/sun252i-f101-mbus/{traffic,masters}`, `/sys/kernel/debug/sram` |
 
-## Hardware
+## Hardware and configuration
 
-### MBUS arbitration registers
+### Hardware
+
+#### MBUS arbitration registers
 
 The MBUS window at `0x03102000` contains three register groups. Per-master arbitration lives at `0x210 + 0x10 * m` (MSC) and the bandwidth limit at `0x218 + 0x10 * m` (BWLR), for 40 masters numbered 0 to 39. The traffic monitor starts at `0x09c`.
 
@@ -47,7 +49,7 @@ The MBUS clock is the time base for both the limit and the counters. A limit of 
 
 The devicetree binding only gives symbolic names to the two masters the board configures: `SUN252I_F101_MBUS_MASTER_DE` is 16 and `SUN252I_F101_MBUS_MASTER_RISCV` is 39. Other master numbers come from the hardware manual and are not named in the header.
 
-### System control and SRAM
+#### System control and SRAM
 
 The system controller at `0x03000000` is mostly a mux block. The register at `+0x00` reads as zero and ignores writes on this SoC, from both Linux and OpenSBI; only the mux at `+0x04` is writable and effective. Three sections are modelled, and two of them share the same three bits.
 
@@ -61,9 +63,9 @@ The VE memory is the 0xb000-byte `mmio-sram` at `0x00020000`, the same SRAM regi
 
 The display engine and the USB controller want opposite values of the same field. The DE writes 5 when it claims its section; the OTG writes 0 when it claims the USB section. The display engine also works with 0, which is the state the board runs in when both are active and the OTG claim is the last one. With the bits left at 5, the gadget never leaves the `default` state and enumeration does not finish. See [USB](usb.md) for the role switch and gadget side.
 
-## Devicetree
+### Devicetree
 
-### MBUS
+#### MBUS
 
 The MBUS node has the bus clock and the MBUS clock, and one reset. Masters that need a non-default setting are child nodes with the master number in `reg`.
 
@@ -100,7 +102,7 @@ The board enables it, gives the display engine the highest priority and caps the
 
 The names come from `include/dt-bindings/memory/sun252i-f101-mbus.h`. `16` is the display engine; `39` is the RISC-V cluster. A child with a `reg` of 40 or more, or with no valid `reg`, is skipped with a warning. A priority above 3 is rejected with a warning and left unchanged. The `bandwidth-limit-mbps` property has no upper check in the driver: the computed field is clamped to 0xfff by `FIELD_MAX()`.
 
-### System control and SRAM
+#### System control and SRAM
 
 The system controller contains an `mmio-sram` child at `0x20000`. The VE section is a child of that SRAM node. The DE and USB sections are declared directly under the SoC node because they are only phandles for the driver and have no address of their own.
 
@@ -135,7 +137,7 @@ de_sram_section: sram-section-de {
 };
 ```
 
-### Consumers
+#### Consumers
 
 A device asks for a section with `allwinner,sram`; the second cell is the value that means "this device". The driver looks up the section node by its compatible, checks the second cell against the table, and writes the corresponding register value on the first claim.
 
@@ -161,7 +163,7 @@ usb_otg: usb@4100000 {
 
 The DE and USB section nodes are not inside the system controller in this devicetree, while the binding describes sections as children of `sram`. The driver only needs the compatible and the phandle, so it works, but the node placement is not covered by the binding schema. Treat it as a known layout quirk when running `dtbs_check`.
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_SUN252I_F101_MBUS=y
@@ -173,39 +175,41 @@ CONFIG_DEBUG_FS=y
 
 `CONFIG_SUN252I_F101_MBUS` depends on `ARCH_SUNXI` or `COMPILE_TEST` and is a tristate, but the board builds it in.
 
-## Driver internals
+## Driver internals, interface, and examples
 
-### MBUS probe
+### Driver internals
+
+#### MBUS probe
 
 `f101_mbus_probe()` maps the 4 KiB window, gets the reset with `devm_reset_control_get_optional_exclusive_deasserted()`, enables the `bus` and `mbus` clocks with `devm_clk_get_enabled()`, and stores `clk_get_rate() / 1000000` as the MBUS clock in MHz. If the clock rate is zero the probe fails, because the limit conversion would divide by zero.
 
 It then starts the monitor by writing the window and the enable bit to `PMU_CTRL`, walks the available child nodes and applies `priority` and `bandwidth-limit-mbps`, creates the debugfs directory and logs the clock in MHz. The reset is deasserted before any register is touched. With the reset still asserted the whole window reads back as `0x4`, which looks like a dead controller rather than a reset problem.
 
-### Limit encoding
+#### Limit encoding
 
 `f101_mbus_set_limit()` reads the BWLR, clears the limit field and the enable bit, and writes the new value. A request of 0 mbps is encoded as "enable clear", not as a zero limit. A non-zero request is converted with `div_u64(256 * mbps, clk_mhz)`. The result is a rate in 1/256-byte units per cycle; the debugfs `masters` file converts it back with `limit * clk_mhz / 256` and prints MB/s. Integer truncation means a low MBUS clock can round the effective limit below the requested value.
 
-### Monitor window
+#### Monitor window
 
 The driver writes the window field before setting the enable bit. The property name says microseconds, and the value is placed in bits 31:16 without scaling. A window of 50000 is the default. The counter registers at `0x0a0` onward are read directly by the `traffic` file; the driver does not scale, latch or reset them. Consecutive reads therefore show overlapping traffic, not a rate per second.
 
 Removal only deletes the debugfs directory; it does not stop the monitor or restore the arbitration registers. The values written at probe stay in the hardware until the next power cycle.
 
-### SRAM probe and claim
+#### SRAM probe and claim
 
 `sunxi_sram_probe()` stores the platform device, maps the system-control window, and calls `of_platform_populate()` so the `mmio-sram` node is probed by the generic SRAM driver. It then creates `/sys/kernel/debug/sram`. For `allwinner,sun252i-f101-system-control` the variant data is the plain A10 variant: no EMAC clocks and no LDO control, so `of_syscon_register_regmap()` is not called.
 
 `sunxi_sram_claim()` iterates every `allwinner,sram` phandle of the device. For each one it checks that the section node is available, matches its compatible, and maps the second cell through the function table. The first claim of a section reads `+0x04`, clears the width of the field, and writes the value shifted into place. Later claims of the same section only increment `claim_cnt`; they do not rewrite the register, so two consumers of the same section share the first value.
 
-### Claim counting and release
+#### Claim counting and release
 
 `sunxi_sram_release()` decrements the count and does nothing else. It does not restore the previous owner and does not write the register. If a driver probes, claims, and is removed, the field stays at the value it wrote. The DE and VE consumers claim at probe and release only when their driver is removed; the OTG claims in `sunxi_musb_init()` and releases in `sunxi_musb_exit()`.
 
 The claim order between the display engine and the OTG controller decides the final value of bits 27:25. The MUSB driver claims when the MUSB core initializes, the mixer claims when the DRM component binds. On the board as built the OTG claim is the last one, so the field reads 0 and both the display and the gadget work. If a future probe order leaves 5 in the field, the gadget stalls in `default`; see the troubleshooting table.
 
-## Userspace interface
+### Userspace interface
 
-### MBUS debugfs
+#### MBUS debugfs
 
 After mounting debugfs, two read-only files appear:
 
@@ -218,13 +222,13 @@ cat /sys/kernel/debug/sun252i-f101-mbus/traffic
 
 `masters` prints 40 lines, one per master, in the form `NN priority P limit L MB/s`, or `NN priority P limit none` when bit 31 is clear. `traffic` prints 16 lines, one per group, in the form `name value`, left-aligned in eight columns. Both files re-read the hardware on every open; there is no cached snapshot.
 
-### SRAM debugfs
+#### SRAM debugfs
 
 `/sys/kernel/debug/sram` walks the `mmio-sram` children of the system controller and prints each section, its function table and a `*` next to the function whose register value is current. Only the VE section appears, because the DE and USB sections are not below the `mmio-sram` node in this devicetree. A change to bits 27:25 made by the display engine or the OTG controller is therefore invisible in this file even though the register value changed.
 
 The MBUS clock used by both limit conversions is `/sys/kernel/debug/clk/mbus/clk_rate`. Read it before interpreting a limit, especially on a board whose boot chain selected a different PLL for the MBUS.
 
-### Raw register access
+#### Raw register access
 
 The ownership field is readable and writable from the shell with `devmem`:
 
@@ -234,9 +238,9 @@ devmem 0x03000004
 
 Bits 24 and 27:25 are the two ownership fields. A read of the whole word is safe; a write changes SRAM ownership and can break the display engine or the video engine, so do not write it unless you are deliberately recovering from a bad claim order.
 
-## Worked examples
+### Worked examples
 
-### Read the arbitration settings
+#### Read the arbitration settings
 
 ```sh
 cat /sys/kernel/debug/sun252i-f101-mbus/masters
@@ -255,7 +259,7 @@ A representative excerpt, trimmed to the lines the board configures:
 
 The display engine has priority 3 and no bandwidth limit. The CPU has priority 0 and a 500 MB/s limit. Every other master keeps the reset value: priority 0, no limit.
 
-### Read the traffic counters
+#### Read the traffic counters
 
 ```sh
 cat /sys/kernel/debug/sun252i-f101-mbus/traffic
@@ -284,7 +288,7 @@ total    ...
 
 The `total` group is not necessarily the sum of the others, because the hardware assigns each transaction to one group and some groups may overlap the reserved bucket. Read twice in a row to see which groups are active rather than idle.
 
-### Verify the bandwidth register
+#### Verify the bandwidth register
 
 Convert the requested 500 MB/s into the register encoding and compare it with the hardware:
 
@@ -298,7 +302,7 @@ devmem 0x03102488
 
 `0x03102488` is `0x03102000 + 0x218 + 0x10 * 39`, the BWLR of master 39. Bits 27:16 should equal the computed limit and bit 31 should be set. If the computed value exceeds 0xfff, the driver clamps it and the effective limit is lower than 500 MB/s.
 
-### Inspect one arbitration register
+#### Inspect one arbitration register
 
 The MSC register of the display engine is at `0x03102000 + 0x210 + 0x10 * 16`, which is `0x03102310`:
 
@@ -308,7 +312,7 @@ devmem 0x03102310
 
 Bits 3:2 hold the priority. With the board setting of 3, the low byte reads `0x0c` when the other bits are zero. This is the same value the `masters` file decodes, and it is useful when a child node is present but the `masters` line still shows priority 0: the register write never happened.
 
-### Check SRAM ownership
+#### Check SRAM ownership
 
 ```sh
 cat /sys/kernel/debug/sram
@@ -329,7 +333,9 @@ sram@00020000
 
 The same command works while the display engine and the OTG controller are active, but their sections do not appear in this file. Read `0x03000004` to see bits 27:25. The board's working state has them at 0.
 
-## Limitations and troubleshooting
+## Limits, troubleshooting, and links
+
+### Limitations and troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -346,6 +352,6 @@ The same command works while the display engine and the OTG controller are activ
 
 The MBUS debugfs files and the SRAM debugfs file are both read-only. Neither block has a character device, an ioctl interface or an interrupt, so a userspace monitor has to poll the debugfs files.
 
-## Related links
+### Related links
 
 See [CCU](clock.md) for `RST_BUS_DRAM` and the MBUS clock, [Pin multiplexing and GPIO](pinctrl-gpio.md) for the APB0 clock, and [USB](usb.md) for the FIFO RAM claim and the role switch that depends on it. The [Linux introduction](../index.md) lists the drivers that consume these settings, and [Prebuilt images](../linux-prebuilt.md) describes the FEL stage that uses the SRAM at `0x00020000` before Linux starts.

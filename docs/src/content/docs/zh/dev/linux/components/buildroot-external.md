@@ -10,7 +10,9 @@ title: "Buildroot 外部树"
 external tree 位于提交 `1e250e5`（2026-09-22）。本仓库的 Buildroot 检出报告 `2026.08-1413-g302f5b6a2f`、`BR2_VERSION` 为 `2026.11-git`。文档引用的预编译镜像由 `2026.08-323-g45f1c387e0` 构建。Buildroot 的包基础设施在这些版本之间稳定，但具体选项集合和生成的镜像大小会不同。
 :::
 
-## BR2_EXTERNAL 是什么
+## 外部树结构与配置
+
+### BR2_EXTERNAL 是什么
 
 Buildroot 是单一构建系统。`BR2_EXTERNAL` 是官方提供的、在不 fork Buildroot 树的前提下添加板级、包和配置的方式。作为 external tree 使用的目录必须包含 `external.desc`，通常还带下面另外两个文件：
 
@@ -37,7 +39,7 @@ include $(sort \
 
 因为通配只深入 `boot/` 和 `package/` 下一层，新组件必须放在 `boot/<name>/<name>.mk` 或 `package/<name>/<name>.mk`。更深的目录不会被拾取。根 `Config.in` 目前只 source 了 `boot/syterkit/Config.in`。工具链包是作为依赖拉进来的 host 包，没有菜单项。
 
-## 目录结构
+### 目录结构
 
 ```text
 buildroot-external-yuzukihd/
@@ -61,7 +63,7 @@ buildroot-external-yuzukihd/
 
 `board/yuzukihd/yuzukineko/bin/` 在当前树里是空的。更早的版本在这里保存预编译的 `spinor-boot_spi.bin`。提交 `1e250e5` 把它们删掉，改为让 Buildroot 从源码构建 SyterKit。
 
-## 六个 defconfig
+### 六个 defconfig
 
 六个配置都针对同一颗 SoC，区别在架构、工具链和产物。
 
@@ -86,7 +88,7 @@ buildroot-external-yuzukihd/
 
 RV64I NOR defconfig 还改了 OpenSBI 变量：增加 `PLATFORM_RISCV_XLEN=64`、`PLATFORM_RISCV_ABI=lp64` 和不带向量扩展的 ISA 字符串，而 RV32 defconfig 只传 `PLATFORM_DEFCONFIG`、`FW_JUMP_ADDR` 和 `FW_JUMP_FDT_ADDR`。
 
-## 关键 defconfig 选项
+### 关键 defconfig 选项
 
 NOR defconfig 很短，但每一行都有作用。下表列出决定构建内容和各部件来源的选项。除特别说明外，值取自 RV32 内置 musl 的情况。
 
@@ -118,7 +120,9 @@ NOR defconfig 很短，但每一行都有作用。下表列出决定构建内容
 
 RV64I NOR defconfig 改了架构选项、内核 defconfig 和 DTS，以及 OpenSBI 变量，这就是同一个 post-image 脚本能组装两种不同镜像的原因。
 
-## 构建
+## 构建、分区与工具链集成
+
+### 构建
 
 构建目录放在源码树外，`BR2_EXTERNAL` 必须是绝对路径，或相对于运行 `make` 的目录：
 
@@ -144,13 +148,13 @@ build/br-rv32/images/spinor-boot_spi.bin
 
 第一次构建要下载内核、OpenSBI、SyterKit 和 BusyBox，并编译 musl 工具链，所以耗时较长。后续构建复用输出目录。镜像大小和完整构建报告见 [Linux + Buildroot](../linux-buildroot.md)。
 
-## 板级目录
+### 板级目录
 
-### readme.txt
+#### readme.txt
 
 `board/yuzukihd/yuzukineko/readme.txt` 是板子的树内参考。它记录 ramdisk 和 NOR defconfig、defconfig/架构/bootloader/DTB 矩阵、内置 musl 配置使用玄铁 ELF 工具链而玄铁 musl32 配置复用根文件系统工具链这一事实、精确的 NOR 布局，以及控制台设置（UART1 / `ttyS1`，115200）。它早于 RV64I ramdisk 变体，只列了两个 ramdisk defconfig。树里有三个。它还记录了 `BR2_TARGET_SYTERKIT_DEFCONFIG` 和 `BR2_TARGET_SYTERKIT_IMAGE` 的约定：镜像路径的父目录名就是 SyterKit make 目标，basename 安装到 `images/` 下。
 
-### post-image-nor.sh
+#### post-image-nor.sh
 
 脚本由 Buildroot 作为 post-image 脚本调用。它正好接受三个参数 `<images-dir> --arch <rv32|rv64i>`，并根据架构推出 bootloader 和 DTB 名。它检查五个输入是否存在，创建一个填满 `0xFF` 的 16 MiB 镜像，然后按固定偏移写入各组件。
 
@@ -194,7 +198,7 @@ fi
 
 最后一步打印 `REGION`、`OFFSET`、`SIZE`、`LIMIT`、`CONTENT` 表，随后是 `done` 和磁盘上的大小。这段输出在 [Linux + Buildroot](../linux-buildroot.md) 中有引用。
 
-### 根文件系统 overlay
+#### 根文件系统 overlay
 
 `overlay/` 由 `BR2_ROOTFS_OVERLAY` 合并进根文件系统。它包含三样东西：自定义 `/sbin/init`、`/etc/init.d/S40network` 占位脚本，以及两个由 `.gitkeep` 保留的空挂载目录（`/mnt/overlay`、`/mnt/root`）。
 
@@ -243,7 +247,7 @@ exit 0
 
 没有它，BusyBox 的网络初始化脚本会去配置内核根本没有的接口，每次启动都打印 `ENOSYS` 噪音。
 
-### 内核与 BusyBox 片段
+#### 内核与 BusyBox 片段
 
 `linux-nor.fragment` 合并进板级内核 defconfig。它只打开 NOR 启动需要的东西：
 
@@ -267,7 +271,7 @@ CONFIG_PIVOT_ROOT=y
 
 `/sbin/init` 需要 `pivot_root` applet。没有它，overlay 能挂上，但根切不过去。
 
-## 分区与持久化
+### 分区与持久化
 
 内核设备树把同样的布局定义成固定 MTD 分区，overlay 因此能按名字找到自己的 upper：
 
@@ -284,7 +288,7 @@ CONFIG_PIVOT_ROOT=y
 
 overlay 不是根文件系统的副本。SquashFS 始终是 lower 层，永不被修改。启动后创建或修改的每个文件都落在 JFFS2 的 `upper` 目录里，overlayfs 的 `work` 目录保存 copy-up 状态。删除 lower 层里记录的文件会在 upper 里生成 whiteout，而不是删除 SquashFS 里的内容。
 
-## 固定组件版本
+### 固定组件版本
 
 external tree 对有的组件按提交固定，对有的按分支获取。这个区别在重建产生不同二进制时很重要。
 
@@ -300,7 +304,7 @@ external tree 对有的组件按提交固定，对有的按分支获取。这个
 
 SyterKit 是唯一按提交固定的固件组件。OpenSBI 和 Linux 按分支名获取，所以不同时间构建会得到不同的 `fw_jump.bin` 和 `Image`。文档里的哈希描述的是某一次构建，不是保证。
 
-## SyterKit 启动集成
+### SyterKit 启动集成
 
 `boot/syterkit/` 是一个带 Kconfig 菜单的普通 Buildroot 包。它有三个用户可见的选择和两个路径：
 
@@ -332,7 +336,7 @@ configure 步骤先跑 SyterKit defconfig，然后在生成的 `.config` 里关�
 
 build 步骤把 `BR2_TARGET_SYTERKIT_IMAGE` 的父目录作为 make 目标。这就是为什么变量必须指向具体二进制，例如 `build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin`：父目录 `spinor-boot` 就是目标名。install 步骤把二进制以原 basename 复制到 `$(BINARIES_DIR)`，`post-image-nor.sh` 在那里找它。
 
-## 玄铁工具链包
+### 玄铁工具链包
 
 `package/xuantie-riscv-toolchain/` 下载预编译的玄铁-900 GCC 14 ELF/Newlib 工具链并安装到 host 目录。它是 `host-generic-package`，所以不出现在菜单里。`boot/syterkit` 把它作为依赖拉进来。
 
@@ -347,7 +351,9 @@ install 步骤从解压目录复制 `bin`、`include`、`lib`、`lib64`、`libex
 
 同一条工具链在仓库根目录也单独提供为 `Xuantie-900-gcc-elf-newlib-x86_64-V3.2.0`，手动构建 SyterKit 用的就是它。Buildroot 包和手动工具链必须是同一版本。混用会为 C907 选项生成不同的代码。
 
-## 添加板子
+## 扩展板卡与软件包
+
+### 添加板子
 
 新板子沿用 YuzukiNeko 的形状：
 
@@ -359,7 +365,7 @@ install 步骤从解压目录复制 `bin`、`include`、`lib`、`lib64`、`libex
 
 板子不需要改 `external.mk`，因为板级文件是按路径引用的。`boot/<name>/<name>.mk` 下的新 bootloader 包会被现有通配拾取。
 
-## 添加包
+### 添加包
 
 target 包放在 `package/<name>/`，包含 `<name>.mk`，如果需要在菜单里出现再加 `Config.in`：
 

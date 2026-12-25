@@ -4,13 +4,15 @@ title: "PSRAM initialization and RAM boot"
 
 F101S3 and F101S4 use different PSRAM parameters: S3 is a 16 MiB APS128M, S4 is a 32 MiB W958. `xfel ddr f101-s3` carries only the fixed S3 table and cannot drive S4. Every image that runs from PSRAM (Zephyr, RT-Thread, ESP-IDF and bare-metal programs) must first be preceded by the SyterKit returning eFEX helper, and the helper's `dram_para` table must match the board.
 
-## Why not xfel ddr
+## Background and parameter tables
+
+### Why not xfel ddr
 
 The FES payload of `xfel ddr f101-s3` has one S3 table built in: 252 MHz, type 3, ZQ `0x007bfbfb`, 16 MiB. It has no 32 MiB W958 table and cannot switch on the eFuse. S4 needs type 8, ZQ `0x007bfffb`, 32 MiB, the W958 RDQ window, and the UI delay training result in `dram_tpr4` (`0x9c099c09` at 252 MHz). Its clock is 252 MHz. The W958 part is not stable at 252 MHz with the bare vendor table; full-capacity memtester passes once UI delay training centers the PHY window (V1.6 additionally raises C7 on VCC-PSRAM from 2.2 uF to 10 uF and C8/C9/C10/C13 from 2.2 uF to 4.7 uF for decoupling margin; C25 stays 1 uF).
 
 SyterKit's `init_psram_efex.bin` is a returning eFEX application: it runs in FEL/SRAM, initializes PSRAM and UART1, then returns to FEL. Its parameter table is part of the image, and it can also be overridden at run time, so one source tree can produce separate S3 and S4 images.
 
-## Parameter table layout
+### Parameter table layout
 
 `sunxi_psram_t.parameters` is 32 32-bit words; the first 24 correspond to the fields of `lpsram_para_t`:
 
@@ -29,7 +31,7 @@ SyterKit's `init_psram_efex.bin` is a returning eFEX application: it runs in FEL
 
 The driver reads the chip type from eFuse by default, overwrites `dram_type`, and clamps clock and capacity by type. The rest of the table, especially `dram_clk`, `dram_zq` and `dram_tpr11`, is not corrected automatically and must match the board. Set `dram_tpr13` to 1 only when eFuse detection is unavailable or a specific type must be forced.
 
-## Parameters for S3 and S4
+### Parameters for S3 and S4
 
 | Field | F101S3 (APS128M) | F101S4 (W958) |
 | --- | --- | --- |
@@ -44,7 +46,9 @@ The driver reads the chip type from eFuse by default, overwrites `dram_type`, an
 
 ESP-IDF images must also set `CONFIG_ESP_F101_PSRAM_MB` to 16 or 32 to match the board; it controls the linker RAM length and the heap end. Zephyr and RT-Thread memory nodes likewise need the real capacity, otherwise they use only the first 16 MiB.
 
-## Edit the source per board and build
+## Building or patching the helper
+
+### Edit the source per board and build
 
 Edit the `psram` structure in `soc/sun252iw2/app_efex/init_psram/main.c`. For S3:
 
@@ -92,7 +96,7 @@ cp ../out/syterkit-efex-s3/build/soc/sun252iw2/app_efex/init_psram/init_psram_ef
 
 Replace `s3` with `s4` and the table with the S4 version to produce `init_psram_efex_s4.bin`. `memory_size` may stay at 32 MiB; after initialization the driver replaces it with the measured size.
 
-## Override parameters with efex-param.py
+### Override parameters with efex-param.py
 
 Instead of maintaining two source tables, keep the default S4 image and write the S3 values into its parameter area with `tools/efex-param.py`. Create the S3 image first:
 
@@ -119,7 +123,7 @@ python3 -I tools/efex-param.py set init_psram_efex_s4.bin \
 python3 -I tools/efex-param.py dump init_psram_efex_s3.bin
 ```
 
-## Getting efex-param.py
+### Getting efex-param.py
 
 The script ships with SyterKit as `SyterKit/tools/efex-param.py` (SyterKit `main` @ `61ac087b0`). If the source tree is not at hand, save the listing below as `efex-param.py` and run it with `python3 -I efex-param.py ...`:
 
@@ -339,7 +343,9 @@ if __name__ == "__main__":
     main()
 ```
 
-## Run and read back
+## Running and testing
+
+### Run and read back
 
 Write the helper that matches the board:
 
@@ -396,7 +402,7 @@ LPSRAM simple test OK.
 
 and the parameter dump should contain `psram.size_mb 32` (0x20) and `psram.init_ok 1`.
 
-## Full-capacity memtester
+### Full-capacity memtester
 
 `memtester` is a second returning eFEX application in the same build (`soc/sun252iw2/app_efex/memtester/main.c`, built when `CONFIG_COMPONENT_MEMTESTER=y`, which `rv32_efex_defconfig` enables). It initializes the PSRAM with the same parameter table, enables the data cache while keeping the Boot ROM cache configuration, and runs the stuck-address test plus 15 data patterns over the entire detected capacity. With the cache enabled a full 32 MiB pass takes several minutes; without it the same test takes far longer.
 

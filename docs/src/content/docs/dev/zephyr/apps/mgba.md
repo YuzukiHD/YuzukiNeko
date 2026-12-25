@@ -22,9 +22,11 @@ There is no separate timer: each time the emulator finishes a frame it checks th
 
 Before you start, first complete [Setting up the development environment](../zephyr-setup-env.md) and [Getting the Zephyr source](../zephyr-get-source.md).
 
-## Preparation
+## Getting started
 
-### ROM and TF card
+### Preparation
+
+#### ROM and TF card
 
 <strong>You must supply the ROM yourself; neither this page nor the repository provides any game files.</strong> Use only games you legally own (for example, a file dumped from your own cartridge).
 
@@ -39,7 +41,7 @@ Before you start, first complete [Setting up the development environment](../zep
 
 The ROM is read into memory in one piece, so its size is limited by `CONFIG_MGBA_MAX_ROM_SIZE_MB`. A ROM larger than 10 MiB (up to 32 MiB) needs on-demand paging: add `-DEXTRA_CONF_FILE=…/paged.conf` at build time so the ROM is a file mapping and a page is read from the card only when it is used; see [Configuration options](#configuration-options). `paged.conf` does not change how the ROM is chosen; it is still `game.gba` or the first file in the root directory.
 
-### Fetching the mGBA submodule
+#### Fetching the mGBA submodule
 
 mGBA itself is a git submodule in the component and must be fetched before the first build:
 
@@ -48,7 +50,7 @@ cd ~/f101-zephyr/zephyr-components/mgba
 git submodule update --init mgba
 ```
 
-## Building
+### Building
 
 Run this in the workspace:
 
@@ -71,7 +73,7 @@ The sample's `CMakeLists.txt` brings in the component module two directories up 
 list(APPEND ZEPHYR_EXTRA_MODULES ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 ```
 
-## Running
+### Running
 
 Download it with either method in [Building and running](../zephyr-build-run.md); the console is UART1 (115200 8N1).
 
@@ -84,7 +86,7 @@ The board has only one USB-C port, which is both the xfel download port and the 
 
 Insert the TF card with the ROM into the slot first, then power up and download.
 
-### Output after running
+#### Output after running
 
 The serial console prints the following in order (the TF card holds an 8 MiB `.gba`, and the file name in the log is written as `game`; after that, one line of statistics every 5 seconds):
 
@@ -99,15 +101,15 @@ gba: 306 frames, emulation 4224 us/frame, sound 244898 frames pushed, queued 272
 gba: 300 frames, emulation 11407 us/frame, sound 241097 frames pushed, queued 3179, underruns 0, ring empty 36, slab full 932, skipped 150
 ```
 
-### Display and touchscreen initialization
+#### Display and touchscreen initialization
 
 `display_sunxi` reports `1024x768 @ 60 Hz`, which means the video plane is available; `gt967` reports the firmware version and `up to 5 point(s)`, which means the touchscreen can recognize 5 fingers at once.
 
-### TF card and ROM reading
+#### TF card and ROM reading
 
 The console prints `ROM /SD:/game.gba, save /SD:/game.sav`, followed by `gba: ROM …, 8388608 bytes`: the TF card is mounted, the ROM is chosen and read into memory in one piece. The game picture then appears on the screen, with the semi-transparent buttons overlaid on it.
 
-### Emulation speed and sound queue
+#### Emulation speed and sound queue
 
 After that there is one line of statistics every 5 seconds. In 5 seconds it emulates about 300 frames (about 60 fps) and pushes about 240000 stereo frames into the sound buffer (48 kHz × 5 seconds), and `underruns` is 0. The `emulation` figure varies with the game scene; the two 5-second windows are 4224 μs and 11407 μs, both within the 16700 μs frame time.
 
@@ -124,7 +126,7 @@ The meaning of each field:
 | `slab full` | times the sound thread could not get a free block (it appears when emulation is faster than playback, which is normal) |
 | `skipped` | frames whose drawing was skipped; by default one frame is drawn every two |
 
-### The picture on the screen
+#### The picture on the screen
 
 The game picture is scaled up and shown in the middle of the panel, with the semi-transparent on-screen buttons overlaid on it; when a finger holds a button, that button turns orange.
 
@@ -132,9 +134,11 @@ The game picture is scaled up and shown in the middle of the panel, with the sem
 
 The photo shows the selection screen of The Legend of Zelda: A Link to the Past & Four Swords. Button positions: L and R at the top-left and top-right, the D-pad at the lower left, A and B at the lower right, and SELECT and START at the bottom center.
 
-## Scaling and output path
+## Video, audio, and on-screen controls
 
-### Picture
+### Scaling and output path
+
+#### Picture
 
 The picture is RGB565 all the way, with no CPU scaling; the upscaling is left to the display engine's video plane:
 
@@ -172,7 +176,7 @@ static void video_main(void *a, void *b, void *c)
 }
 ```
 
-### Scaling rule
+#### Scaling rule
 
 The scaling is in `display_sunxi_show_rgb()` in the driver `zephyr/drivers/display/sunxi/display_sunxi.c`: <strong>keep the aspect ratio and scale to just fit the whole screen</strong>, centered, with even width and height.
 
@@ -197,7 +201,7 @@ The target screen is 1024×768:
 
 The source picture size comes from the `width` and `height` returned by `gba_frame()` (the core reports them itself) and is not hard-coded. The upscaling is linear interpolation; integer scaling (pixel art) and filters are not supported, and the scaling mode cannot be selected in the application.
 
-### Frame skipping
+#### Frame skipping
 
 By default one frame is drawn every two (`CONFIG_SAMPLE_GBA_VIDEO_DIV=2`, about 30 fps). A skipped frame runs only the emulation and the sound, not the renderer, which leaves time for heavy scenes. There is a second layer in the main loop: when the sound queue drops below `SKIP_BELOW` (1500 frames) it goes into "catch-up" and draws at least one frame in four, until the queue climbs back to `SKIP_RESUME` (2800 frames). `main.c` lines 311–329:
 
@@ -225,7 +229,7 @@ while (true) {
 }
 ```
 
-## Sound
+### Sound
 
 The sample rate of the sound the core produces is decided by the game; `resample()` in `gba_player.c` (lines 142–174) converts it to the output sample rate (`CONFIG_SAMPLE_GBA_RATE`, default 48000, also settable to 44100) with 16.16 fixed-point linear interpolation, and outputs 16-bit signed stereo.
 
@@ -252,7 +256,7 @@ A few constants in `audio.c` decide the buffer sizes:
 
 An I2S write returning `-EIO` means the stream broke; `audio_main()` `PREPARE`s again and pre-fills again, and that is where `underruns` in the statistics line comes from.
 
-## On-screen buttons: UI and event implementation
+### On-screen buttons: UI and event implementation
 
 The on-screen buttons are implemented in `src/pad.c`, a single file of 215 lines. Two points stand out in the design:
 
@@ -272,7 +276,7 @@ flowchart TD
     MAIN --> EMU["mGBA core<br/>setKeys()"]
 ```
 
-### Creating the widgets
+#### Creating the widgets
 
 Each button is an `lv_button` with an `lv_label` inside it (the D-pad uses LVGL's built-in symbols, the rest use text). `key_add()` does two things at once: it creates the button and sets the styles, and it records its position and key bit in the `pad_keys_tbl` array, which the touch hit test uses. `pad.c` lines 140–167:
 
@@ -318,7 +322,7 @@ The screen background must be transparent, otherwise it would cover the video pl
 lv_obj_set_style_bg_opa(lv_screen_active(), LV_OPA_TRANSP, 0);
 ```
 
-### LVGL's own events
+#### LVGL's own events
 
 The button also carries a `key_event` callback, which handles the press and release events LVGL produces itself (when LVGL pointer input is connected, for example). It responds to only three events: `LV_EVENT_PRESSED` sets the bit, `LV_EVENT_RELEASED` and `LV_EVENT_PRESS_LOST` clear it, and every other event (drawing, style changes, `PRESSING` and so on, which keep arriving while the button is held) is ignored. `pad.c` lines 122–138:
 
@@ -344,7 +348,7 @@ static void key_event(lv_event_t *e)
 
 The sample does not configure an LVGL pointer input device, so this callback is never triggered in the sample; with a touchscreen, `keys` is overwritten wholesale every 16 ms by the result of `touch_scan()`.
 
-### Touch events to GBA key bits
+#### Touch events to GBA key bits
 
 The touchscreen is `zephyr,touch` in the devicetree's `chosen` (on `yuzukineko` it is the GT967, on I2C1). `pad.c` registers a callback with `INPUT_CALLBACK_DEFINE`, and every touch event that comes in reaches it. The event sequence for multi-touch is "select the slot first, then give that slot's coordinates and press state", so the callback keeps the current slot in `cur_slot`. Lines 54–80:
 
@@ -441,7 +445,7 @@ The key bit values come from `include/mgba_zephyr/gba.h` and match the bit order
 | R | `GBA_KEY_R` | `BIT(8)` |
 | L | `GBA_KEY_L` | `BIT(9)` |
 
-### Threads and state passing
+#### Threads and state passing
 
 `pad_start()` starts a thread named `pad` (priority 7, 4096-byte stack); in `pad_main()` the buttons are created first, then it enters a loop: every 16 ms it scans the touch, writes `keys`, and calls `lv_timer_handler()` once to let LVGL refresh. Lines 193–199:
 
@@ -467,7 +471,7 @@ CONFIG_INPUT_THREAD_PRIORITY=4
 CONFIG_INPUT_QUEUE_MAX_MSGS=64
 ```
 
-### Default layout
+#### Default layout
 
 The layout is drawn for a 1024×600 screen, and `dy = screen height - 600` moves the lower buttons down, so on a taller screen the D-pad and buttons still sit against the bottom edge. The `yuzukineko` screen is 768 high, so `dy = 168`. `pad_main()` lines 177–191:
 
@@ -506,7 +510,7 @@ The actual coordinates on the 768-high screen (`x, y, width × height`):
 
 The buttons are stacked on the picture: after scaling, the picture fills the width of 1024 (see [Scaling rule](#scaling-rule)).
 
-### How to change the layout
+#### How to change the layout
 
 | What you want to change | Where to change it |
 | --- | --- |
@@ -522,12 +526,14 @@ The buttons are stacked on the picture: after scaling, the picture fills the wid
 
 Example of adding a button: adding a "fast-forward" button to the left of START that accelerates while held (this only demonstrates how to add a button; the sample itself has no fast-forward) requires a matching key bit in `gba.h`, and a GBA has only the 10 keys in the table above, so an extra key must be interpreted by you in `main()`.
 
-### Limits
+#### Limits
 
 - <strong>Touchscreen only</strong>. On a board without `zephyr,touch`, `HAS_TOUCH` is 0 and the buttons can only be driven by LVGL's pointer input, but the sample does not configure LVGL pointer input, so there is no usable input on such a board. Physical buttons, gamepads, and USB keyboards are not supported.
 - There is no pause, fast-forward, save state, cheat codes, or menu. The only saves are the game's own battery saves (`.sav`).
 
-## Features and where to change them
+## Configuration and customization
+
+### Features and where to change them
 
 | Feature | Location | How to change |
 | --- | --- | --- |
@@ -544,7 +550,7 @@ Example of adding a button: adding a "fast-forward" button to the left of START 
 
 `cpu_clock_setup()` raises the CPU clock toward the target in 72 MHz steps, self-testing with a checked loop after each step; if the self-test fails it falls back to the previous frequency, and the voltage is not changed. The sample sets 1008 MHz, and if the raise does not succeed the log prints `cpu: … MHz refused` or `cpu: … MHz BAD`.
 
-## Configuration options
+### Configuration options
 
 Sample options (`samples/gba_player/Kconfig`):
 
@@ -593,7 +599,9 @@ The main playback-related options in `prj.conf` and `boards/yuzukineko.conf`:
 | `CONFIG_SUN252I_F101_RVV=y` | the kernel supports saving the vector registers |
 | `CONFIG_VDEC=n`, `CONFIG_G2D=n` and so on | unused drivers are turned off |
 
-## Scope
+## Scope, troubleshooting, and layout
+
+### Scope
 
 - Only bare ROM files are recognized; archives (`.zip`, `.7z`) are not supported. The file goes in the TF card's root directory, and subdirectories are not scanned.
 - A ROM read in one piece is at most 10 MiB (the sample's setting); a larger ROM uses on-demand paging, see [Configuration options](#configuration-options).
@@ -602,7 +610,7 @@ The main playback-related options in `prj.conf` and `boards/yuzukineko.conf`:
 - There is only one kind of scaling: scale up to full screen keeping the aspect ratio; for integer scaling or filters, change the display driver.
 - When `emulation … us/frame` in the statistics line is above 16700 the emulation cannot keep up with real time; the main loop catches up by skipping frames, the picture frame rate drops, and keeping the sound uninterrupted takes priority.
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause and handling |
 | --- | --- |
@@ -611,7 +619,7 @@ The main playback-related options in `prj.conf` and `boards/yuzukineko.conf`:
 | `emulation` in the statistics line is above 16700 μs | the emulation cannot keep up with real time and the main loop skips frames automatically; `CONFIG_SAMPLE_GBA_VIDEO_DIV` can be raised |
 | `underruns` is not 0 | an I2S underrun; `audio_main()` re-prepares and pre-fills |
 
-## Code structure
+### Code structure
 
 | File | Contents |
 | --- | --- |
@@ -624,7 +632,7 @@ The main playback-related options in `prj.conf` and `boards/yuzukineko.conf`:
 | `samples/gba_player/src/audio.c` | sound ring buffer, I2S, and codec |
 | `samples/gba_player/src/pad.c` | LVGL on-screen buttons and the touch hit test |
 
-### Flow of execution
+#### Flow of execution
 
 What `main()` does, in order:
 

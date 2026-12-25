@@ -12,7 +12,9 @@ WiFi 部分在另一篇：[AIC8800 WIFI](aic8800-wifi.md)。芯片的 SDIO 总�
 
 控制器自报 HCI 和 LMP 版本 5.4，厂商号 0x0b3b，本地地址是控制器提供的公共地址，WiFi 的 MAC 是另一个地址。Zephyr 主机里没有打开 `BT_CLASSIC`，所以只有低功耗（LE）。LE 的广播者、观察者、外设、中心角色由主机的 Kconfig 选择。
 
-## 架构
+## 架构与配置
+
+### 架构
 
 ```mermaid
 flowchart TB
@@ -37,7 +39,7 @@ flowchart TB
 | 固件与补丁 | `zephyr-components/aic8800/host/drv/aic_bsp/` | 蓝牙补丁表和配置（模式、波特率、流控、发射功率）；随 WiFi 固件经 SDIO 下载 |
 | UART | `ns16550` 兼容的 `uart2` | 115200，开硬件流控；引脚在板级设备树的 `uart2_pins` |
 
-## 数据流
+### 数据流
 
 `bt_enable()` 一次调用里发生的事：
 
@@ -81,7 +83,7 @@ flowchart LR
 * 接收：UART 接收中断把字节读进 FIFO，H:4 的 RX 线程按包头拼成 HCI 包，交给主机；主机的 RX 线程再分发事件，扫描回调和连接回调都在这个线程里执行，回调里不要阻塞。
 * 主机做 ACL 流控时会发 `Host Buffer Size` 命令，控制器回答“不支持”，`bt_enable()` 就会失败，所以 `CONFIG_AIC8800_BT` 打开时，驱动的 Kconfig 把 `CONFIG_BT_HCI_ACL_FLOW_CONTROL` 的默认值改成 `n`。
 
-## 设备树
+### 设备树
 
 蓝牙用到三处设备树：UART2 和挂在它下面的 HCI 节点、`chosen` 里指向 HCI 节点的 `zephyr,bt-hci`、WiFi 节点里的 `bt-reset-gpios`。
 
@@ -91,7 +93,7 @@ flowchart LR
 | `zephyr/dts/bindings/bluetooth/zephyr,bt-hci-uart.yaml` | UART 上的 HCI 设备的绑定（Zephyr 自带），H:4 驱动匹配它 |
 | `boards/yuzukihd/yuzukineko/yuzukineko.dts` | 板级设备树：打开 UART2 和 HCI 节点，接 `bt-reset-gpios` |
 
-### 板级设备树：yuzukineko.dts
+#### 板级设备树：yuzukineko.dts
 
 选择 HCI 设备。主机的 `bt_enable()` 用 `zephyr,bt-hci` 找传输：
 
@@ -150,7 +152,7 @@ UART2 和它下面的 HCI 节点：
 };
 ```
 
-### 绑定的属性
+#### 绑定的属性
 
 `aicsemi,aic8800` 里和蓝牙有关的只有一项：
 
@@ -160,7 +162,7 @@ UART2 和它下面的 HCI 节点：
 
 `zephyr,bt-hci-uart`（Zephyr 自带）：`bt-hci-name` 默认 `"H:4"`，`bt-hci-bus` 默认 `"uart"`，另有 `bt-hci-quirks`、`bt-hci-vs-ext`，本板都不设。
 
-## Kconfig
+### Kconfig
 
 驱动自己的蓝牙选项只有一个，其余是 Zephyr 蓝牙主机的选项。
 
@@ -188,7 +190,9 @@ UART2 和它下面的 HCI 节点：
 
 其余为 AIC8800 驱动自带的网络栈等选项（`NETWORKING`、`WIFI`、`SDHC`……），由 `CONFIG_AIC8800` 选中，演示的 `prj.conf` 里也写了出来，列表见 WiFi 篇。
 
-## 接口详解
+## 接口与连接流程
+
+### 接口详解
 
 蓝牙应用接口是 Zephyr 的，头文件在 `<zephyr/bluetooth/>` 下，这个组件没有另外的应用接口。下面每个接口一个小标题：原型、行为和示例函数，示例函数都在文末[完整 demo 程序](#完整-demo-程序)的 `main.c` 里，板上输出来自文末的[完整日志](#板子上的完整日志)。
 
@@ -212,7 +216,7 @@ UART2 和它下面的 HCI 节点：
 #define MAX_DEVICES	32
 ```
 
-### bt_enable
+#### bt_enable
 
 ```c
 int bt_enable(bt_ready_cb_t cb);
@@ -249,7 +253,7 @@ bt_enable ok
 
 那条 `<wrn>` 是主机的提示：控制器有 14 个 ACL 缓冲，主机只准备了 3 个发送上下文（由 `CONFIG_BT_MAX_CONN=1` 决定）。只有一个连接时没有影响。
 
-### bt_id_get
+#### bt_id_get
 
 ```c
 void bt_id_get(bt_addr_le_t *addrs, size_t *count);
@@ -279,7 +283,7 @@ static void show_identity(void)
 identity 0: C0:E3:50:B5:3B:23 (public)
 ```
 
-### bt_addr_le_to_str
+#### bt_addr_le_to_str
 
 ```c
 static inline int bt_addr_le_to_str(const bt_addr_le_t *addr, char *str, size_t len);
@@ -287,7 +291,7 @@ static inline int bt_addr_le_to_str(const bt_addr_le_t *addr, char *str, size_t 
 
 把 LE 地址格式化成 `"XX:XX:XX:XX:XX:XX (public)"` 或 `"(random)"` 的字符串。`str` 至少要 `BT_ADDR_LE_STR_LEN` 字节。`show_identity()` 里用它打印本地地址，下面扫描的列表里用它打印对端地址。上面 `bt_id_get` 的输出就是它的输出。
 
-### bt_get_name
+#### bt_get_name
 
 ```c
 const char *bt_get_name(void);
@@ -299,7 +303,7 @@ const char *bt_get_name(void);
 device name: F101-AIC8800
 ```
 
-### bt_le_adv_start
+#### bt_le_adv_start
 
 ```c
 int bt_le_adv_start(const struct bt_le_adv_param *param,
@@ -342,7 +346,7 @@ advertising as "F101-AIC8800"
 
 返回 0 说明控制器接受了设置广播参数、广播数据、扫描响应数据和使能广播这几条 HCI 命令。
 
-### bt_le_adv_stop
+#### bt_le_adv_stop
 
 ```c
 int bt_le_adv_stop(void);
@@ -371,7 +375,7 @@ static int stop_advertising(void)
 advertising stopped
 ```
 
-### bt_le_scan_start
+#### bt_le_scan_start
 
 ```c
 int bt_le_scan_start(const struct bt_le_scan_param *param, bt_le_scan_cb_t cb);
@@ -406,7 +410,7 @@ static int start_scan(void)
 scanning
 ```
 
-### bt_le_scan_cb_t
+#### bt_le_scan_cb_t
 
 ```c
 typedef void bt_le_scan_cb_t(const bt_addr_le_t *addr, int8_t rssi,
@@ -453,7 +457,7 @@ static void scan_report(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 }
 ```
 
-### bt_data_parse
+#### bt_data_parse
 
 ```c
 void bt_data_parse(struct net_buf_simple *ad,
@@ -481,7 +485,7 @@ static bool ad_field(struct bt_data *data, void *user_data)
 
 板上能看到的结果是扫描列表最后一列的名字，来自这个回调：`Mijia Scale S400 XXXX` 这个设备的广播里带了完整名字。其他设备没有名字（空白），多半是不带名字的信标或使用了随机地址的手机、耳机。
 
-### bt_addr_le_cmp
+#### bt_addr_le_cmp
 
 ```c
 static inline int bt_addr_le_cmp(const bt_addr_le_t *a, const bt_addr_le_t *b);
@@ -489,7 +493,7 @@ static inline int bt_addr_le_cmp(const bt_addr_le_t *a, const bt_addr_le_t *b);
 
 比较两个 LE 地址（类型和 6 字节），相等返回 0。`scan_report()` 用它找出这个地址以前有没有见过。
 
-### bt_le_scan_stop
+#### bt_le_scan_stop
 
 ```c
 int bt_le_scan_stop(void);
@@ -548,7 +552,7 @@ static int stop_scan(void)
  8  1C:78:4B:XX:XX:XX (public)  rssi  -98  reports   2  connectable
 ```
 
-## 连接
+### 连接
 
 连接需要一个可连接的对端，并且要事先知道它的地址。演示把对端地址放在 `main.c` 的 `CONNECT_ADDR` 宏里，默认是空串；地址为空时输出只有一行：
 
@@ -558,7 +562,7 @@ CONNECT_ADDR is empty, no connection tried
 
 把 `CONNECT_ADDR` 设成扫描列表里一个自己的设备的地址（大写，例如 `"2C:19:5C:E0:6E:60"`），重新编译。`connect_to()` 会在扫描列表里找到它、连接、发现它的 GATT 主服务、断开。这部分代码和 Zephyr 的蓝牙主机一起编译通过，下面是它用到的接口。
 
-### BT_CONN_CB_DEFINE
+#### BT_CONN_CB_DEFINE
 
 ```c
 BT_CONN_CB_DEFINE(conn_cbs) = {
@@ -582,7 +586,7 @@ static void disconnected_cb(struct bt_conn *conn, uint8_t reason)
 }
 ```
 
-### bt_conn_le_create
+#### bt_conn_le_create
 
 ```c
 int bt_conn_le_create(const bt_addr_le_t *peer, const struct bt_conn_le_create_param *create_param,
@@ -591,7 +595,7 @@ int bt_conn_le_create(const bt_addr_le_t *peer, const struct bt_conn_le_create_p
 
 作为中心向 `peer` 发起连接（需要 `CONFIG_BT_CENTRAL`）。成功返回 0，并在 `*conn` 里给出连接对象，这时只是请求已发出，连上还是失败由 `connected` 回调告诉你。`BT_CONN_LE_CREATE_CONN` 是默认的建立参数，`BT_LE_CONN_PARAM_DEFAULT` 是默认连接参数。`connect_to()` 用信号量等回调，最多等 15 秒。
 
-### bt_gatt_discover
+#### bt_gatt_discover
 
 ```c
 int bt_gatt_discover(struct bt_conn *conn, struct bt_gatt_discover_params *params);
@@ -618,7 +622,7 @@ static uint8_t discover_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr
 }
 ```
 
-### bt_conn_disconnect
+#### bt_conn_disconnect
 
 ```c
 int bt_conn_disconnect(struct bt_conn *conn, uint8_t reason);
@@ -626,7 +630,7 @@ int bt_conn_disconnect(struct bt_conn *conn, uint8_t reason);
 
 断开连接，`reason` 是 HCI 错误码，常用 `BT_HCI_ERR_REMOTE_USER_TERM_CONN`。断开完成后调用 `disconnected` 回调。
 
-### bt_conn_unref
+#### bt_conn_unref
 
 ```c
 void bt_conn_unref(struct bt_conn *conn);
@@ -692,27 +696,29 @@ static int connect_to(const char *want)
 }
 ```
 
-## 验证项
+## 验证与范围
+
+### 验证项
 
 每一项写清楚验证了什么、怎么验证的、板上看到了什么。板上输出的原文都在文末的[完整日志](#板子上的完整日志)里。
 
-### 芯片启动和 HCI 传输
+#### 芯片启动和 HCI 传输
 
 验证 `bt_enable()` 能把芯片拉起来并打开 H:4 传输。方法是应用启动后直接调用 `bt_enable(NULL)`，不先使用 WiFi。日志里先是 SDIO 枚举、`Upload firmware`、`Start app`，然后是 `bt_hci_core` 的 `HCI transport: H:4` 和控制器的版本，最后 `bt_enable ok`。应用启动到 `bt_enable` 返回约 3.2 秒。
 
-### 本地地址
+#### 本地地址
 
 验证主机读到了控制器的地址。方法是 `bt_id_get()` 取地址，`bt_addr_le_to_str()` 格式化。输出 `identity 0: C0:E3:50:B5:3B:23 (public)`，和 `bt_hci_core` 打印的 `Identity` 一致。
 
-### 广播
+#### 广播
 
 验证控制器接受广播参数、广播数据和扫描响应数据，并能启动、停止广播。方法是 `bt_le_adv_start()` 返回 0，等 5 秒后 `bt_le_adv_stop()` 返回 0。
 
-### 扫描
+#### 扫描
 
 验证接收路径：控制器的 LE 广播报告经 UART 到主机，再到扫描回调。方法是主动扫描 10 秒，回调里按地址去重、解析广播数据里的名字。收到 165 个报告、8 个不同的地址，其中一个带完整名字，名字由 `bt_data_parse()` 解出。这一项同时证明 UART2 的接收方向和硬件流控工作正常。
 
-## 功能范围
+### 功能范围
 
 * 广播被空中收到：用一部装了 BLE 扫描应用的手机，在广播的 5 秒内打开扫描，查找名为 `F101-AIC8800` 的设备。
 * 连接和 GATT 发现：`connect_to()` 需要一个可连接的 LE 设备，把它的地址填进 `CONNECT_ADDR`。
@@ -721,7 +727,9 @@ static int connect_to(const char *want)
 * 低功耗模式：固件配置里 `lpm_enable` 为 0。
 * 经典蓝牙（BR/EDR）：不支持。
 
-## 完整 demo 程序
+## 完整示例与日志
+
+### 完整 demo 程序
 
 
 
@@ -733,7 +741,7 @@ aic8800_bt_api/
     └── main.c
 ```
 
-### CMakeLists.txt
+#### CMakeLists.txt
 
 ```cmake
 cmake_minimum_required(VERSION 3.20.0)
@@ -747,7 +755,7 @@ project(aic8800_bt_api)
 target_sources(app PRIVATE src/main.c)
 ```
 
-### prj.conf
+#### prj.conf
 
 ```ini
 # AIC8800 驱动，它通过 SDIO 下载固件并拉起 WiFi 和蓝牙两部分
@@ -811,7 +819,7 @@ CONFIG_BT_LOG_LEVEL_INF=y
 CONFIG_MINIMAL_LIBC=y
 ```
 
-### src/main.c
+#### src/main.c
 
 ```c
 /*
@@ -1148,7 +1156,7 @@ int main(void)
 }
 ```
 
-### 编译和运行
+#### 编译和运行
 
 ```sh
 . ~/f101-zephyr/env.sh
@@ -1160,7 +1168,7 @@ west build -b yuzukineko -d build/aic8800-bt examples/aic8800_bt_api
 
 下载运行的方法见[编译与运行](../zephyr-build-run.md)。`uart2` 的引脚 PE8、PE9 和 `i2c0` 共用，`smhc2` 的引脚和 I2S0、USB 主机的 VBUS 开关共用，运行本演示时不要同时用这些外设。
 
-## 板子上的完整日志
+### 板子上的完整日志
 
 下面是演示的完整串口日志，从 Zephyr 的启动横幅开始：前面是芯片启动（上电、SDIO 枚举、芯片识别、蓝牙补丁和固件下载，同样的过程 WiFi 篇也有），然后是 `bt_enable` 读到的控制器信息、广播 5 秒、扫描 10 秒和扫描列表。
 

@@ -18,7 +18,9 @@ F101 上有六个基于 Synopsys DesignWare 8250 核的串口。Linux 在 8250 �
 | Kconfig | `CONFIG_SERIAL_8250`、`CONFIG_SERIAL_8250_DW`、`CONFIG_SERIAL_8250_CONSOLE` |
 | 用户态 | `/dev/ttyS1`、`/sys/class/tty/ttyS1`、`getty`、`stty`、`microcom` |
 
-## 硬件工作原理
+## 硬件与配置
+
+### 硬件工作原理
 
 DesignWare APB UART 是一套 16550A 兼容的寄存器，外加几个扩展寄存器。这颗 SoC 没有把寄存器按一字节间隔摆放：`reg-shift = <2>` 与 `reg-io-width = <4>` 表示每个寄存器序号都要乘以四，并按 32 位字访问。`8250_dw.c` 里的 `dw8250_serial_in32()` 和 `dw8250_serial_out32()` 正是这么做的，所以下表就是 `devmem` 读到的字节偏移。
 
@@ -43,7 +45,7 @@ DesignWare APB UART 是一套 16550A 兼容的寄存器，外加几个扩展寄�
 
 寄存器文件是 32 位宽的，因此 F101 的端口配置成 `UPIO_MEM32` 而不是默认的 8 位 `UPIO_MEM`。`serial_port.c` 把 `reg-io-width = <4>` 映射为 `UPIO_MEM32`，把 `reg-shift = <2>` 映射为 `port->regshift`，端口的 `serial_in`/`serial_out` 就变成 `8250_dw.c` 里的 32 位访问器。
 
-### 需要记住的寄存器位
+#### 需要记住的寄存器位
 
 端口出问题时，行为几乎都集中在这三个寄存器里。
 
@@ -72,7 +74,7 @@ DesignWare 核的 IIR 还会报厂商自定义的 "busy" 码（7），这不是�
 
 还有一个数字值得记住。115200 8N1 下一个字符是 10 个位时间，即 86.8 µs，N 字节的 FIFO 能顶上 N × 86.8 µs 的线路时间。接收中断在 FIFO 达到 FCR 里的触发深度时触发。核心从 16550A 的默认值 `UART_FCR_R_TRIG_10`（四档里的第二档）开始，DesignWare 核再按自己的 FIFO 大小换算这一档。触发深度和 FIFO 大小都不能从设备树配置，所以做低延迟协议时要保持报文短，接受这种成批处理。
 
-### 六个端口
+#### 六个端口
 
 | 标签 | 节点 | PLIC | 板级状态 |
 | --- | --- | --- | --- |
@@ -83,7 +85,7 @@ DesignWare 核的 IIR 还会报厂商自定义的 "busy" 码（7），这不是�
 | `uart4` | `serial@2501000` | 6 | 禁用；无引脚组 |
 | `uart5` | `serial@2501400` | 7 | 禁用；无引脚组 |
 
-## 设备树
+### 设备树
 
 SoC 设备树用一个模板声明全部六个端口。UART1 长这样：
 
@@ -140,7 +142,7 @@ uart1_pb_pins: uart1-pb-pins {
 
 绑定文件是 `Documentation/devicetree/bindings/serial/snps-dw-apb-uart.yaml`。它要求 `compatible`、`reg`、`interrupts` 和至少 `apb_pclk` 时钟，并说明了 `reg-shift`、`reg-io-width`、`fifo-size`、`snps,uart-16550-compatible` 以及 `dcd-override`/`dsr-override`/`cts-override`/`ri-override` 这些属性。`baudclk` 和 `apb_pclk` 这两个时钟名就是 `8250_dw` 查找的名字。
 
-## 控制台与 earlycon
+### 控制台与 earlycon
 
 chosen 节点同时给出内核命令行和标准输出路径：
 
@@ -165,7 +167,7 @@ ttyS1::respawn:/sbin/getty -L  ttyS1 115200 vt100 # GENERIC_SERIAL
 
 root 账户没有密码，所以提示符直接接受 `root`。改控制台速率要同时改三处：设备树里的 `console=`、`stdout-path`，以及 `/etc/inittab` 里的 getty 行。只改内核命令行，getty 仍会用旧速率打开端口。
 
-### 从复位到登录提示
+#### 从复位到登录提示
 
 在 shell 出现之前，端口要经过好几手：
 
@@ -177,7 +179,7 @@ root 账户没有密码，所以提示符直接接受 `root`。改控制台速�
 
 这个过程中只要复位一次，就会出现"早启动有输出、之后没声音"或者反过来的现象。
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_SERIAL_8250=y
@@ -189,11 +191,13 @@ CONFIG_SERIAL_8250_DW=y
 
 板级 defconfig `arch/riscv/configs/sun252i_f101_yuzukineko_defconfig` 正好设置这三项。它没有调高 `CONFIG_SERIAL_8250_NR_UARTS`，默认是 4。核心最多保留 `nr_uarts` 个端口槽，`serial8250_find_match_or_unused()` 只在 `port->line < nr_uarts` 时才接受请求的行号。alias 号是 4 或 5 的端口会退到第一个空槽。出厂板不受影响——只使能了 UART1，行号 1 放得下——但若同时使能 UART4 和 UART5，要让它们显示成 `ttyS4` 和 `ttyS5`，就得设 `CONFIG_SERIAL_8250_NR_UARTS=6`。
 
-## 驱动内部
+## 驱动实现、接口与示例
+
+### 驱动内部
 
 虽然 `8250_of.c` 和 `8250_dw.c` 都放在 8250 目录里，只有 `8250_dw` 匹配这个节点：它的匹配表里有 `snps,dw-apb-uart`，而 `8250_of` 只列了旧的 `ns8250`/`ns16xxx` compatible。没有第二个驱动来抢这个设备。8250 核心（`8250_core.c`、`8250_port.c`）仍然拥有端口结构、tty 和控制台。`8250_dw` 是创建端口并提供寄存器访问器和 DesignWare 专有行为的平台驱动。
 
-### 探测路径
+#### 探测路径
 
 `8250_dw.c` 里的 `dw8250_probe()`：
 
@@ -206,7 +210,7 @@ CONFIG_SERIAL_8250_DW=y
 
 端口带 `UPF_FIXED_PORT` 标志，8250 核心不会去探测杂项寄存器自动判断类型。控制台出问题时有两个细节值得记住。第一，`data->clk` 先按 `"baudclk"` 查，查不到就取第一个无名时钟。两者都没有时 `dw8250_probe()` 以 "clock rate not defined" 失败。第二，复位查找是可选的，所以没有 `resets` 属性的设备树照样能探测，写了多个复位项也不需要改驱动。
 
-### 中断
+#### 中断
 
 端口使用 PLIC 的一根电平高有效中断。设备树解析器设置 `UPF_SHARE_IRQ`，中断线在端口打开时由 8250 核心申请。`dw8250_handle_irq()` 在 `serial8250_handle_irq()` 之上补了两件事：
 
@@ -215,15 +219,15 @@ CONFIG_SERIAL_8250_DW=y
 
 端口不在 DMA 模式：设备树没有 `dmas` 属性，defconfig 也没开 `CONFIG_SERIAL_8250_DMA`。数据全部经 FIFO 和中断阈值搬运。
 
-### 运行时电源管理
+#### 运行时电源管理
 
 `dw8250_do_pm()` 是端口的 `pm` 回调：打开端口时取运行时 PM 引用，关闭时释放。驱动的运行时 suspend 回调关掉两个时钟，resume 回调重新打开，所以关闭的端口完全没时钟。8250 核心每次打开都会重新配置线路，所以分频不会随时钟一起丢掉。
 
-### 错误路径
+#### 错误路径
 
 缺 `reg` 属性会在映射之前就被拒绝（"no registers defined"）。缺时钟会让探测以 "clock rate not defined" 失败，不会出现 `/dev/ttyS1`。缺复位不致命，因为复位查找是可选的。无效的 `reg-io-width` 会被 `uart_read_and_validate_port_properties()` 以 "Unsupported reg-io-width" 拒绝。只接受 1、2 和 4。中断缺失时 `dw8250_probe()` 把 `-ENXIO` 当成"改用轮询"，端口照样注册。`univ8250_setup_irq()` 为无中断端口启用定时器轮询。
 
-### 串口核心的行为
+#### 串口核心的行为
 
 在两个驱动之上是 `serial_core.c`，用户能感觉到的大部分行为来自它，而不是 `8250_dw`：
 
@@ -233,7 +237,7 @@ CONFIG_SERIAL_8250_DW=y
 - **控制台写。** 控制台路径不用中断。`serial8250_console_write()` 拿端口锁，轮询 LSR 逐字节写，最后等发送器空，所以一次长 printk 可能占住端口几毫秒。
 - **轮询。** 设备树端口没有中断时，`uart_read_port_properties()` 把 `port->irq` 留在 0，`UPF_SHARE_IRQ` 仍然设置，核心退回定时器轮询。
 
-## 用户态接口
+### 用户态接口
 
 | 路径 | 含义 |
 | --- | --- |
@@ -259,9 +263,9 @@ CONFIG_SERIAL_8250_DW=y
 
 没有直接操作分频的接口。`TIOCGSERIAL` 用 `struct serial_struct` 报告端口，`TIOCSSERIAL` 也接受，但对 `UPF_FIXED_PORT` 端口只应用关闭延时、自定义分频、`UPF_USR_MASK` 标志和 FIFO 大小。中断、映射地址和输入时钟都不能从用户态改。
 
-## 工作示例
+### 工作示例
 
-### 示例 1：控制台当前是什么配置
+#### 示例 1：控制台当前是什么配置
 
 ```sh
 cat /proc/cmdline
@@ -279,7 +283,7 @@ speed 115200 baud; line = 0;
 
 `/proc/cmdline` 原样显示设备树 `bootargs`，包括两个 console 词和 early console。不带参数的 `stty` 只打印速率和线路规程。`line = 0` 就是 `N_TTY`。`ls` 的结果说明只有 UART1 注册了。
 
-### 示例 2：使用一个未使用的端口
+#### 示例 2：使用一个未使用的端口
 
 UART0 的节点和引脚组在 SoC 设备树里已经有了，所以把它启用只是改板级文件再重新构建：
 
@@ -300,7 +304,7 @@ microcom -s 115200 /dev/ttyS0
 
 `stty` 设成 115200 8N1、无流控、raw 输入。随后 `microcom` 在 shell 的 stdin/stdout 和端口之间复制字节。没给 `-X` 时，`Ctrl-X` 退出 `microcom`。UART2 到 UART5 要先补引脚组。SoC 设备树没有声明它们，而承载这些端口的封装球号在树里也没有文档。
 
-### 示例 3：从 sysfs 读端口参数
+#### 示例 3：从 sysfs 读端口参数
 
 ```sh
 cat /sys/class/tty/ttyS1/uartclk
@@ -318,7 +322,9 @@ cat /sys/class/tty/ttyS1/irq
 
 这三个文件是 tty 设备本身的属性，由 `serial_core.c` 的 `tty_dev_attrs` 创建。`uartclk` 是驱动算分频用的 24 MHz `apb-uart` 速率，`line` 是 alias 号，`irq` 是设备树里的 PLIC 源。如果 `uartclk` 读出来是 0，说明时钟查找失败了。那种情况下端口根本不会注册，所以非零值也顺带证明时钟就在设备树说的位置上。
 
-## 限制
+## 限制、排错与参考
+
+### 限制
 
 | 限制 | 说明 |
 | --- | --- |
@@ -329,7 +335,7 @@ cat /sys/class/tty/ttyS1/irq
 | 控制台固定 115200 | 内核、bootloader、getty 和主机终端必须一致；设备树只描述内核这一侧 |
 | 没有调制解调器信号 | DCD/DSR/RI 没有连接；若有程序等载波，用 `*-override` 属性伪造 |
 
-## 故障排查
+### 故障排查
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
@@ -341,7 +347,7 @@ cat /sys/class/tty/ttyS1/irq
 | 使能 UART4/UART5 后出来的是 `ttyS2` 而不是 `ttyS4` | 行号 4 放不进 `nr_uarts` | 设 `CONFIG_SERIAL_8250_NR_UARTS=6` |
 | 控制台能用，但程序看不到 CTS | CTS 没有引出 | 在节点里用 `cts-override`，或者不要开硬件流控 |
 
-## 相关页面
+### 相关页面
 
 - [Linux 开发](../index.md)：启动链和内核配置。
 - [引脚复用与 GPIO](pinctrl-gpio.md)：`PB0`/`PB1` 组是怎么生效的。

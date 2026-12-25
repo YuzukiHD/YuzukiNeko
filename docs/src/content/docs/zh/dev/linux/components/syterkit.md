@@ -10,7 +10,9 @@ SyterKit 是 YuzukiNeko 上 Allwinner Boot ROM 之后运行的第一段代码。
 仓库内的 SyterKit 是 0.5.0，位于提交 `5d426c0a`。Buildroot external tree 固定使用自己的副本，提交为 `f95d29d611ce439a2510957b0f312b5b439f53b8`。两者对这里描述的启动路径足够接近，但不是同一棵树。下面的尺寸来自仓库内 `out-usb` 和 `out-efex` 的构建。
 :::
 
-## SyterKit 做什么
+## 架构、启动路径与引导应用
+
+### SyterKit 做什么
 
 F101 的 Boot ROM 把一个 eGON 镜像装入 SRAM 并跳过去。该镜像受限于从 `0x00020000` 开始的 64 KiB SRAM 窗口。OpenSBI 约 260 KiB，Linux 有好几 MiB，两者都不可能由 Boot ROM 直接装入。SyterKit 填补这个缺口：
 
@@ -20,7 +22,7 @@ F101 的 Boot ROM 把一个 eGON 镜像装入 SRAM 并跳过去。该镜像受�
 
 SyterKit 同时是一个小型裸机框架：同一棵树还能构建显示测试、SD 卡测试、USB 测试、RV64 应用和 eFEX PSRAM 初始化器。对 Linux 来说只有启动应用重要。
 
-## 启动路径
+### 启动路径
 
 ```mermaid
 flowchart TB
@@ -35,7 +37,7 @@ flowchart TB
 
 两个应用留下的 PSRAM 镜像完全相同，所以 OpenSBI 和 Linux 无法分辨跑的是哪一个。区别只在于字节从哪里来，以及 PSRAM 是 SyterKit 自己初始化的还是上一次 eFEX 运行初始化的。
 
-### FEL 路径：先 init_psram，再 usb-boot
+#### FEL 路径：先 init_psram，再 usb-boot
 
 FEL 开发布局下 NOR 偏移 `0x000000` 处没有有效的启动镜像，所以板子上电进入 FEL。主机随后有两件事：初始化 PSRAM，放置载荷。PSRAM 初始化是一个独立的返回型 eFEX 应用，否则 `xfel write` 写 6 MiB 内核时会在初始化器运行前把它覆盖掉。
 
@@ -51,15 +53,15 @@ xfel exec  0x00020000
 
 `usb-boot` 故意不重新跑 PSRAM 初始化：那样可能破坏主机刚写好的镜像。它初始化控制台和时钟，校验设备树头并跳到 OpenSBI。
 
-### NOR 路径：spinor-boot
+#### NOR 路径：spinor-boot
 
 当 NOR 偏移 `0x000000` 处有有效的 SyterKit 镜像时，Boot ROM 会装入并运行它。`spinor-boot` 随后自己初始化 PSRAM，通过 SPIF 控制器探测 SPI NOR，读取三个固定区域并启动，全程不需要主机参与。
 
 NOR 镜像必须按 SPI 启动路径构建：用 `spinor-boot_spi.bin`，不是 `spinor-boot_fel.bin`。`_spi.bin` 变体做了填充，并带有 Boot ROM 要校验的 eGON 校验和。
 
-## eFEX init_psram 应用
+### eFEX init_psram 应用
 
-### eFEX 是什么
+#### eFEX 是什么
 
 eFEX 应用是一种返回到 FEL 循环、而不是跳进内核的 FEL 载荷。它的 eGON 头仍然是 0x30 字节，但偏移 `+0x30` 处放了一个 16 字节描述符，包含魔数 `"SKEP"`、4 KiB 参数区的 SRAM 地址、大小和 ABI 版本。头里的 `ret_addr`（`+0x1c`）指向同一个区域，所以只知道 Boot ROM 结果指针的主机也能找到它。
 
@@ -78,7 +80,7 @@ eFEX 应用是一种返回到 FEL 循环、而不是跳进内核的 FEL 载荷�
 
 每个内存组字段布局相同：`id 0x00` 是 `para[index]`，`0x01` 是参数个数，`0x02` 是 CPU 可见基地址，`0x03` 是窗口大小，输出是 `0x10`（`size_mb`）和 `0x11`（`init_ok`）。UART 和 TWI 字段在扫描结束后整体应用，所以它们在表里的顺序无关。
 
-### 运行它
+#### 运行它
 
 ```sh
 xfel write 0x00020000 init_psram_efex.bin
@@ -87,7 +89,7 @@ xfel exec  0x00020000
 
 应用把 UART1 初始化为 115200，初始化时钟树，然后带着板级参数表调用 `sunxi_psram_init()`。成功时它报告测到的容量并返回 0。eFEX 入口在返回 FEL 前写入 `status = "DONE"`、`ret = 0`、输出项和新的校验和。
 
-### 参数区
+#### 参数区
 
 这个区域链接在镜像内的固定 SRAM 地址，本次构建是 `0x00025110`（镜像偏移 `0x30` 的描述符里存着它）。所有字段小端：
 
@@ -115,7 +117,7 @@ python3 SyterKit/tools/efex-param.py dump efex-param.bin
 
 要检查的三个字段是 `status`、PSRAM 的 `size_mb` 和 `init_ok`。如果头部或校验和无效，目标会重置参数表、使用编译默认值、仍然记录结果，并把 `status` 设为 `BADP`。`BADP` 表示主机参数表被拒绝，不是 PSRAM 失败。
 
-### 单次运行修改 PSRAM 设置
+#### 单次运行修改 PSRAM 设置
 
 `init_psram` 把整张参数表保存在 C 结构里，主机可以针对一次运行覆盖任意字而不重新编译。时钟是 `psram.para[0]`，编码为组 `0x05`、id `0x00`、索引 0。主机辅助脚本认识同样的编码：
 
@@ -125,7 +127,7 @@ python3 SyterKit/tools/efex-param.py set init_psram_efex.bin psram.para[0]=252
 
 覆盖只在这一次运行有效；编译默认值仍是 252 MHz。参数表见 [PSRAM](#psram)。
 
-## spinor-boot
+### spinor-boot
 
 `boards/yuzukineko/app_sram/spinor-boot/main.c` 是 NOR 读取端。它的常量定义了整个布局：
 
@@ -158,7 +160,7 @@ flash 偏移由同一组常量推出：bootloader 槽 64 KiB，设备树接在 `
 
 第 5 到 7 步的任何失败都会跳到 `fallback`，打印警告并挂上 shell，之后可以在 shell 里运行 `boot` 命令。这条路径不复位：板子停在 shell 里，直到用户复位或手动装入镜像。
 
-### RV64 handoff SPL
+#### RV64 handoff SPL
 
 `spinor-boot-rv64i` 是同一个读取端，但链接为 RV32，因为 C907 总是从 RV32 模式开始。它的交接方式不同：不直接跳到 `fw_jump`，而是把核心复位进 RV64，落在一小段裸指令 stub 上：
 
@@ -176,7 +178,9 @@ static const uint32_t f101_rv64_entry[] __attribute__((section(".text.rv64_entry
 
 为了到达那里，它向 `0x02001d0c` 写 `1` 强制 RV64 ISA 模式，把 stub 地址写到 `0x06010100` 的复位向量，把 `0x200` 写到 `0x06010108`，清 `0x0601016c`，然后触发看门狗。核心复位进 RV64 并从 stub 开始。这里用的是 OpenSBI 在 `srst` 中使用的同一块看门狗。
 
-## 固定内存与 flash 布局
+## 内存布局、PSRAM 与构建配置
+
+### 固定内存与 flash 布局
 
 | 载荷 | NOR 偏移 | NOR 预留 | PSRAM 地址 | RAM 预留 |
 | --- | --- | --- | --- | --- |
@@ -191,9 +195,9 @@ static const uint32_t f101_rv64_entry[] __attribute__((section(".text.rv64_entry
 
 bootloader 使用的 16 MiB PSRAM 窗口比 32 MiB 的颗粒小。内核设备树声明完整的 32 MiB 内存，但 loader 只预留 `0x41000000` 以下的地址。上半部分在启动期间不被触碰，启动后可供 Linux 使用。
 
-## PSRAM
+### PSRAM
 
-### 颗粒与时钟
+#### 颗粒与时钟
 
 板子使用 32 MiB W958 PSRAM。驱动从芯片 ID 识别颗粒（`0x4700` 或 `0x7000` 视为 32 MiB W958，厂商表里的 type 8）。时钟是 252 MHz。该板卡上裸的厂商表在 252 MHz 下不稳定；填入 UI delay training 结果 `dram_tpr4 = 0x9c099c09`、`dram_tpr10 = 0x851d0000` 后，全容量 memtester 在 252 MHz 下通过。V1.6 把 VCC-PSRAM 的 C7 从 2.2 uF 增大到 10 uF，C8/C9/C10/C13 增大到 4.7 uF，以增加去耦余量（C25 保持 1 uF）。
 
@@ -207,7 +211,7 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 
 同样的值也编译进 `soc/sun252iw2/app_efex/init_psram/main.c` 的 eFEX 初始化器，所以 FEL 路径不依赖设备树。
 
-### 参数表
+#### 参数表
 
 `include/drivers/psram/lpsram.h` 里的 `lpsram_para_t` 给表里的 24 个字命名。sun252iw2 驱动把这块参数交给 `soc/sun252iw2/lib/libpsram.a` 里的预编译库。板级取值：
 
@@ -240,7 +244,7 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 
 设备树解析器接受 1 到 32 个字，其余补零，所以板级文件可以只列需要的字。库里的按类型清理代码（`lpsram_para_merge_config()`）把 W958 时钟钳到最多 252 MHz，把 `dram_para1` 位宽钳到 32，并在 `dram_zq` 为 0 时填入 `0x7b7bfb`。板级的显式值优先。全容量 memtester 作为第二个 eFEX 应用提供，见 [PSRAM 初始化与 RAM 启动](../../../boot/psram-init.md#全容量-memtester)。
 
-## defconfig 与产物
+### defconfig 与产物
 
 板级目录有五个 defconfig。其中三个与 Linux bring-up 和 RV64 工作相关，另外两个用于显示测试和 Rust 实验。
 
@@ -265,7 +269,7 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 
 当前 eFEX 构建中 `init_psram_efex.bin` 是 24,848 字节，`memtester_efex.bin` 是 32,288 字节；较早的 in-tree 构建中 Linux 启动产物 `usb-boot_fel.bin` 是 20,256 字节，`spinor-boot_spi.bin` 是 49,152 字节。
 
-## SRAM 预算
+### SRAM 预算
 
 两个启动应用和 eFEX 初始化器都链接在 `0x00020000`，最大 64 KiB。eFEX 参数区是镜像的一部分，链接在 `.data` 之后，所以它占用同一预算里的 4 KiB。
 
@@ -281,7 +285,9 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 
 SPL 刻意做得很小。需要更多空间的东西，包括 Linux 镜像和 OpenSBI，都由主机放进 PSRAM 或从 NOR 读取，绝不链接进 SRAM 镜像。
 
-## 用玄铁 ELF 工具链构建
+## 构建与 NOR 替换
+
+### 用玄铁 ELF 工具链构建
 
 SyterKit 使用裸机 elf-newlib 工具链，不是 Linux 的 glibc 或 musl 工具链。仓库内的工具链是 `Xuantie-900-gcc-elf-newlib-x86_64-V3.2.0`：
 
@@ -310,7 +316,7 @@ out-efex/build/soc/sun252iw2/app_efex/memtester/memtester_efex.bin
 
 `CROSS_COMPILE` 必须指向 ELF 工具链。glibc 和 musl Linux 工具链能编译 SyterKit 的一部分，但 C907 专用选项和裸机启动代码需要 elf-newlib。Buildroot external tree 出于同样原因，通过它的 `xuantie-riscv-toolchain` 包选择这条工具链。
 
-## 在 NOR 中替换 SyterKit
+### 在 NOR 中替换 SyterKit
 
 只涉及偏移 0 开始的 64 KiB 区域。先备份 flash，见 [SPI NOR 布局与备份](../../../boot/flash-layout.md)。然后：
 
@@ -325,7 +331,9 @@ xfel spinor read  0x0 0xC000 spinor-boot-verify.bin
 向偏移零写入有效启动镜像会改变上电行为：板子不再进入 FEL，而是从 NOR 启动。要找回 FEL，用 `xfel spinor erase 0x0 0x10000` 擦掉该区域，或恢复空白镜像。
 :::
 
-## 串口控制台与调试
+## 串口调试与排错
+
+### 串口控制台与调试
 
 `spinor-boot` 在 UART1、115200 上打印 banner。PSRAM 初始化失败会在挂上 shell 之前直接停止。SPI NOR 探测、读取或 DTB 校验失败时会打印警告并挂上一个小 shell，而不是启动。shell 提供应用命令 `boot` 和下面的内建命令。没有 `regdump` 命令。寄存器检查用 `read32`、`write32` 和 `hexdump`，它们的参数都是十六进制。
 
@@ -352,7 +360,7 @@ help boot
 
 `read32 0x40f40000` 返回 `0xedfe0dd0`。内存里的字节是 `d0 0d fe ed`，也就是大端的 DTB 魔数 `0xd00dfeed`。这是判断设备树是否已就位的最快方法。`boot` 命令会重跑与自动流程相同的校验和交接，所以手动用 `xfel` 装入镜像后很有用。
 
-## 排错
+### 排错
 
 | 现象 | 可能原因 | 检查什么 |
 | --- | --- | --- |

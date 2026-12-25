@@ -234,11 +234,13 @@ DSI 编码器 `allwinner,sun252iw2-mipi-dsi`：`reg`、`interrupts`、`phy`（�
 | `de-active` | 数据使能的有效电平 |
 | `pixelclk-active` | 1 表示在像素时钟的上升沿输出数据，0 表示下降沿 |
 
-## 适配一块并口 RGB 屏
+## 屏幕适配指南
+
+### 适配一块并口 RGB 屏
 
 以 `f101_evb` 上的 1024×600 RGB666 屏为例。适配分六步，每一步的数据都来自屏的规格书。
 
-### 第一步：时序
+#### 第一步：时序
 
 从规格书的时序表里抄下面这些数，写进 `display-timings`：
 
@@ -257,7 +259,7 @@ DSI 编码器 `allwinner,sun252iw2-mipi-dsi`：`reg`、`interrupts`、`phy`（�
 
 检查像素时钟：（1024 + 20 + 161 + 35）×（600 + 10 + 15 + 25）= 1240 × 650 = 806 000 个像素时钟一帧，除 49 MHz，帧率是 60.8 Hz。算出的帧率要在规格书允许的范围里。
 
-### 第二步：数据格式和引脚
+#### 第二步：数据格式和引脚
 
 `bus-format` 告诉驱动屏幕有几根数据线、怎么排列：
 
@@ -288,7 +290,7 @@ DSI 编码器 `allwinner,sun252iw2-mipi-dsi`：`reg`、`interrupts`、`phy`（�
 
 完整的 22 个脚见 `f101_evb.dts`。每个引脚各复用功能的名字（`LCD0-Dx`、`LCD0-CLK`、`LCD0-DE`、`LCD0-HSYNC`、`LCD0-VSYNC`）见[引脚复用表](../../../hardware/mux.md)。
 
-### 第三步：打开流水线，连起来
+#### 第三步：打开流水线，连起来
 
 ```c
 &de0 { status = "okay"; brightness = <50>; contrast = <50>; saturation = <57>; hue = <50>; };
@@ -336,7 +338,7 @@ chosen {
 };
 ```
 
-### 第四步：面板节点
+#### 第四步：面板节点
 
 ```c
 / {
@@ -375,7 +377,7 @@ chosen {
 };
 ```
 
-### 第五步：背光
+#### 第五步：背光
 
 PWM 背光，周期 20 µs（50 kHz），低电平点亮，启动亮度 250（满量程 255）。`pwms` 引用的是 `f101_evb` 上的 PWM_BL，用法见 [PWM](pwm.md)：
 
@@ -399,7 +401,7 @@ backlight0: backlight {
 };
 ```
 
-### 第六步：需要 SPI 初始化的屏
+#### 第六步：需要 SPI 初始化的屏
 
 有些 RGB 屏（比如 ST7701S、ILI9806 一类驱动芯片的屏）上电后要先通过一个 3 线或 4 线的 SPI 接口写寄存器，才开始显示。`panel-simple` 用软件模拟 SPI 发这些命令：
 
@@ -424,15 +426,15 @@ panel0: panel {
 
 `spi-mode` 取 `"none"`（默认）、`"3wire-9bit"` 或 `"4wire-8bit"`（4 线时再加 `spi-dc-gpios`）。这一段是写法示范，具体的寄存器和值以你的屏的初始化代码为准。`f101_evb` 上的屏不需要 SPI 初始化。
 
-### LVDS 屏
+#### LVDS 屏
 
 LVDS 屏用 `panel-simple` 加 `bus-format = "rgb666-1x7x3-spwg"`（或 `rgb888-1x7x4-spwg`、`rgb888-1x7x4-jeida`），编码器节点是 `lvds0`，用 D-PHY。`samples/drivers/display/boards/evb_lvds.overlay` 是一个 1280×800 单路 LVDS 屏的 overlay。
 
-## 适配一块 MIPI DSI 屏
+### 适配一块 MIPI DSI 屏
 
 以 `yuzukineko` 载板上的 1024×768 IPS 屏（驱动芯片 JD9168S，4 条数据通道）为例。DSI 屏跟 RGB 屏的区别是：数据走差分的 DSI 通道，屏的初始化命令也走 DSI，用 `init-sequence` 里的 DCS 命令发。
 
-### 第一步：时序
+#### 第一步：时序
 
 规格书里的时序抄进 `display-timings`，和 RGB 屏一样（下面表里是板级文件里实际用的值，和规格书给的值不同，原因见后面的适配一节）：
 
@@ -447,7 +449,7 @@ LVDS 屏用 `panel-simple` 加 `bus-format = "rgb666-1x7x3-spwg"`（或 `rgb888-
 
 DSI 每条数据通道的位速率由像素时钟推出来：每个像素 24 位，分到 4 条通道上，54 MHz × 24 ÷ 4 = 324 Mbit/s，启动日志里的 `dphy: D-PHY 4 lane(s), HS clock 324000000 Hz` 就是这个数。通道数和像素格式一改，这个速率跟着变，要保证在 D-PHY 和屏都支持的范围里。
 
-### 第二步：引脚和 D-PHY
+#### 第二步：引脚和 D-PHY
 
 DSI 的差分对是专用功能，写进 `dsi_pins`。`allwinner,drive-level` 加大驱动能力：
 
@@ -467,7 +469,7 @@ DSI 的差分对是专用功能，写进 `dsi_pins`。`allwinner,drive-level` �
 };
 ```
 
-### 第三步：打开流水线，连起来
+#### 第三步：打开流水线，连起来
 
 和 RGB 一样先打开 `de0`、`tcon_top0`、`tcon_lcd0`、`display`（`width`、`height` 写 1024、768），再打开 D-PHY 和 DSI 编码器，把输出连到面板：
 
@@ -497,7 +499,7 @@ DSI 的差分对是专用功能，写进 `dsi_pins`。`allwinner,drive-level` �
 };
 ```
 
-### 第四步：面板节点
+#### 第四步：面板节点
 
 ```c
 / {
@@ -573,7 +575,7 @@ DSI 的差分对是专用功能，写进 `dsi_pins`。`allwinner,drive-level` �
 
 初始化命令从屏厂给的初始化代码里来，怎么转换见后面的[从屏厂资料适配新的 MIPI 屏](#从屏厂资料适配新的-mipi-屏)。
 
-### 第五步：背光
+#### 第五步：背光
 
 载板屏的背光接在通用 PWM 的通道 2（PD22），低电平点亮，见 [PWM](pwm.md)：
 
@@ -588,7 +590,7 @@ DSI 的差分对是专用功能，写进 `dsi_pins`。`allwinner,drive-level` �
 };
 ```
 
-### 调试
+#### 调试
 
 | 现象 | 可能的原因 |
 | --- | --- |
@@ -601,11 +603,11 @@ DSI 的差分对是专用功能，写进 `dsi_pins`。`allwinner,drive-level` �
 | 画面闪烁、撕裂 | 像素时钟太低或太高；`pixelclk-active` 反了；RGB 屏试 `clk-phase` |
 | 想排除显示引擎，只看时序是否被屏接受 | `CONFIG_DISPLAY_BOOT_COLORBAR=y`，启动时 TCON 直接输出彩条，不经过显示引擎 |
 
-## 从屏厂资料适配新的 MIPI 屏
+### 从屏厂资料适配新的 MIPI 屏
 
 屏厂给的东西不能直接用：它的格式是给别的平台写的。适配的工作就是把屏厂资料里的每一项，对应到设备树 `panel-dsi` 节点的一个属性上。下面用载板屏 D320C2403V1（MIPI）做例子，从拿到资料开始，一步一步做到屏亮。
 
-### 屏厂给了什么
+#### 屏厂给了什么
 
 | 资料 | 内容 | 用来填什么 |
 | --- | --- | --- |
@@ -614,7 +616,7 @@ DSI 的差分对是专用功能，写进 `dsi_pins`。`allwinner,drive-level` �
 | `JD9168S_DS_Preliminary_V0.10_20221130.pdf`（驱动芯片数据手册） | 复位时序、睡眠命令的等待时间、DSI 视频模式的时序限制 | `power-on-sequence`、`exit-sequence`、`display-timings` 的合理范围 |
 | 触摸芯片的资料和驱动（`GT967 Datasheet English.pdf`、`gt9xx.c`、`gt9xx.h`） | 触摸控制器 | 不属于显示，由 Zephyr 的 GT967 触摸驱动 `drivers/input/input_gt967.c` 管 |
 
-### 第一步：从规格书抄接口信息
+#### 第一步：从规格书抄接口信息
 
 模组规格书里和显示接口有关的数据，逐项对应到设备树：
 
@@ -632,7 +634,7 @@ DSI 的差分对是专用功能，写进 `dsi_pins`。`allwinner,drive-level` �
 
 引脚上的差分对（D0P/D0N……）在 FPC 上连到 SoC 的 DSI 引脚，SoC 一侧固定是 PD12…PD21 复用功能 4，设备树里就是 `dsi_pins`，不用改。驱动芯片用引脚 `LANSEL` 选 2、3 还是 4 条通道，由模组上的接线决定。规格书里的引脚表有 4 对数据线，所以用 4 条。
 
-### 第二步：时序
+#### 第二步：时序
 
 规格书第 8 节 “Timing Characteristics” 给了一段代码形式的参数：
 
@@ -714,7 +716,7 @@ dsi: horizontal blanking too short for DSI sync packets
 2. 先过驱动的检查：`hsync-len`、`hback-porch`、`hfront-porch` 不能小于上面表里的最小值（RGB888 是 4、4、5），否则日志里出现 `horizontal blanking too short for DSI sync packets`；再按驱动芯片数据手册的限制检查：HS + HBP ≥ 500 ns、HFP ≥ 400 ns，VS 和 VBP 不能太小。规格书的数不够就放宽，同时保证帧率还在 60 Hz 附近（像素时钟 ≥ 总像素数 × 帧率）；
 3. 每条数据通道的位速率 = 像素时钟 × 每像素位数 ÷ 通道数（54 MHz × 24 ÷ 4 = 324 Mbit/s），要在芯片和 D-PHY 支持的范围里。
 
-### 第三步：把初始化代码转成 init-sequence
+#### 第三步：把初始化代码转成 init-sequence
 
 `INIT.txt` 的内容是这样的（节选）：
 
@@ -826,7 +828,7 @@ init-sequence = <SUNXI_CMD_DCS(0, 4, 0xdf 0x91 0x68 0xf9)
 
 初始化代码里的中间寄存器（`df`、`de`、`b2`、`c1`、`c8` 这些）是屏厂和驱动芯片约定的，不用懂，原样搬运，顺序不要变。
 
-### 第四步：上电、复位、睡眠时序
+#### 第四步：上电、复位、睡眠时序
 
 驱动芯片数据手册里和时序有关的数：
 
@@ -853,7 +855,7 @@ power-off-sequence = <SUNXI_CMD_GPIO(SUNXI_PIN(ALLWINNER_PIO_PD, 9), 0)>;
 
 复位脚的有效电平在 `SUNXI_CMD_GPIO` 里直接写物理电平（0 或 1），不看 `GPIO_ACTIVE_LOW`。`LCD_REST` 低有效，所以“拉低”是 0。
 
-### 第五步：组装、编译、上板
+#### 第五步：组装、编译、上板
 
 把上面几步的结果放进 `panel-dsi` 节点（完整的节点见前面“适配一块 MIPI DSI 屏”）：
 
@@ -894,7 +896,7 @@ display: dphy: D-PHY 4 lane(s), HS clock 324000000 Hz
 | `1024x768@59.918Hz` | 由 `display-timings` 算出来的帧率 |
 | `HS clock 324000000 Hz` | 每条数据通道的位速率，见第二步 |
 
-### 屏厂代码是别的格式时
+#### 屏厂代码是别的格式时
 
 屏厂不一定给 `INIT.txt` 这种格式，常见的几种写法和转换：
 
@@ -910,7 +912,7 @@ display: dphy: D-PHY 4 lane(s), HS clock 324000000 Hz
 
 规则只有两条：把命令和它的参数连成一串，数出一共几个字节。把紧跟其后的延时放到这条命令的第一个参数里。所有字节原样保留，不要重新排列。如果屏厂代码里区分 DCS 和 Generic，就用对应的宏，分不清时先用 DCS。
 
-### 适配新屏的检查清单
+#### 适配新屏的检查清单
 
 1. 规格书：分辨率、尺寸、通道数、色深 → `width`/`height`/`width-mm`/`height-mm`/`data-lanes`/`mipi-dsi-format`；
 2. 规格书：时序 → `display-timings`，对着驱动芯片数据手册检查前后沿的限制，算帧率和位速率；

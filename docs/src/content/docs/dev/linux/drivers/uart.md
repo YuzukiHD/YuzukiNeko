@@ -18,7 +18,9 @@ This chapter covers the register layout and the clocking of the port, the two de
 | Kconfig | `CONFIG_SERIAL_8250`, `CONFIG_SERIAL_8250_DW`, `CONFIG_SERIAL_8250_CONSOLE` |
 | Userspace | `/dev/ttyS1`, `/sys/class/tty/ttyS1`, `getty`, `stty`, `microcom` |
 
-## How the hardware works
+## Hardware and configuration
+
+### How the hardware works
 
 The DesignWare APB UART is a 16550A-compatible register file with a few extra registers. The SoC does not place the registers one byte apart: `reg-shift = <2>` and `reg-io-width = <4>` mean each register index is multiplied by four and accessed as a 32-bit word. `dw8250_serial_in32()` and `dw8250_serial_out32()` in `8250_dw.c` do exactly that, so the addresses below are the byte offsets a `devmem` read would use.
 
@@ -43,7 +45,7 @@ Baud rate generation is the standard 16× divider: the input clock is divided by
 
 Because the register file is 32-bit wide, the F101 port is configured as `UPIO_MEM32` rather than the 8-bit `UPIO_MEM` default. `serial_port.c` maps `reg-io-width = <4>` to `UPIO_MEM32` and `reg-shift = <2>` to `port->regshift`, so the port's `serial_in`/`serial_out` become the 32-bit DesignWare accessors in `8250_dw.c`.
 
-### Register bits worth knowing
+#### Register bits worth knowing
 
 Three registers carry almost all of the behaviour that matters when a port misbehaves.
 
@@ -72,7 +74,7 @@ The IIR on the DesignWare core can also report the vendor-specific "busy" code (
 
 One more number is worth keeping in mind. At 115200 8N1 a character is 10 bit times, so 86.8 µs, and a FIFO of N bytes holds N × 86.8 µs of line time. The receive interrupt fires when the FIFO reaches the trigger level in FCR; the core starts from the 16550A default `UART_FCR_R_TRIG_10` (the second of four levels) and the DesignWare core scales that level to its own FIFO size. Neither the trigger level nor the FIFO size is configurable from the devicetree, so for low-latency protocols keep messages short and accept the batching.
 
-### The six ports
+#### The six ports
 
 | Label | Node | PLIC | Board |
 | --- | --- | --- | --- |
@@ -83,7 +85,7 @@ One more number is worth keeping in mind. At 115200 8N1 a character is 10 bit ti
 | `uart4` | `serial@2501000` | 6 | Disabled; no pin group |
 | `uart5` | `serial@2501400` | 7 | Disabled; no pin group |
 
-## Devicetree
+### Devicetree
 
 The SoC devicetree declares all six ports from one template. UART1 looks like this:
 
@@ -140,7 +142,7 @@ Only TX and RX are routed; there is no RTS/CTS pair in the group, so hardware fl
 
 The binding is `Documentation/devicetree/bindings/serial/snps-dw-apb-uart.yaml`. It requires `compatible`, `reg`, `interrupts`, and at least the `apb_pclk` clock, and it documents `reg-shift`, `reg-io-width`, `fifo-size`, `snps,uart-16550-compatible`, and the `dcd-override`/`dsr-override`/`cts-override`/`ri-override` properties. The clock names `baudclk` and `apb_pclk` are the ones `8250_dw` looks up.
 
-## Console and earlycon
+### Console and earlycon
 
 The chosen node supplies both the kernel command line and the standard output path:
 
@@ -165,7 +167,7 @@ ttyS1::respawn:/sbin/getty -L  ttyS1 115200 vt100 # GENERIC_SERIAL
 
 The root account has no password, so the prompt accepts `root` directly. Changing the console speed means changing three things together: the `console=` and `stdout-path` in the devicetree, and the getty line in `/etc/inittab`; changing only the kernel command line leaves getty opening the port at the old rate.
 
-### From reset to the login prompt
+#### From reset to the login prompt
 
 The port changes hands several times before a shell appears:
 
@@ -177,7 +179,7 @@ The port changes hands several times before a shell appears:
 
 A reset in the middle of this sequence is why a port can print the early boot and then go silent, or the reverse.
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_SERIAL_8250=y
@@ -189,11 +191,13 @@ CONFIG_SERIAL_8250_DW=y
 
 The board defconfig `arch/riscv/configs/sun252i_f101_yuzukineko_defconfig` sets exactly these three. It does not raise `CONFIG_SERIAL_8250_NR_UARTS`, whose default is 4. The core keeps at most `nr_uarts` port slots, and `serial8250_find_match_or_unused()` only honours a requested line number when `port->line < nr_uarts`; a port whose alias number is 4 or 5 falls back to the first free slot. The stock board is unaffected — only UART1 is enabled, and line 1 fits — but enabling UART4 and UART5 as well needs `CONFIG_SERIAL_8250_NR_UARTS=6` for them to appear as `ttyS4` and `ttyS5`.
 
-## Driver internals
+## Driver internals, interface, and examples
+
+### Driver internals
 
 Although `8250_of.c` and `8250_dw.c` both live in the 8250 directory, only `8250_dw` matches this node: its match table contains `snps,dw-apb-uart`, while `8250_of` lists only the legacy `ns8250`/`ns16xxx` compatibles. There is no second driver racing for the device. The 8250 core (`8250_core.c`, `8250_port.c`) still owns the port structure, the tty and the console; `8250_dw` is the platform driver that creates the port and supplies the register accessors and the DesignWare-specific behaviour.
 
-### Probe path
+#### Probe path
 
 `dw8250_probe()` in `8250_dw.c`:
 
@@ -206,7 +210,7 @@ Although `8250_of.c` and `8250_dw.c` both live in the 8250 directory, only `8250
 
 The port is marked `UPF_FIXED_PORT`, so the 8250 core does not try to autoconfigure the type by probing scratch registers. Two details are worth remembering when the console misbehaves. First, `data->clk` is looked up as `"baudclk"` and, if absent, as the first unnamed clock; if neither exists `dw8250_probe()` fails with "clock rate not defined". Second, the reset lookup is optional, so a DT without a `resets` property still probes, and a DT with several entries is handled without a driver change.
 
-### Interrupts
+#### Interrupts
 
 The port uses one level-high interrupt from the PLIC. The DT parser sets `UPF_SHARE_IRQ`, and the line is requested by the 8250 core when the port is opened. `dw8250_handle_irq()` adds two things to `serial8250_handle_irq()`:
 
@@ -215,17 +219,17 @@ The port uses one level-high interrupt from the PLIC. The DT parser sets `UPF_SH
 
 The port is not in DMA mode: the DT has no `dmas` property and the defconfig does not enable `CONFIG_SERIAL_8250_DMA`. All movement goes through the FIFO and the 64-byte-ish interrupt thresholds.
 
-### Runtime power management
+#### Runtime power management
 
 `8250_dw` implements runtime PM; `dw8250_do_pm()` takes a runtime-PM reference when the port is opened and releases it on close, and the driver's suspend/resume callbacks disable and re-enable `apb_pclk`. There is no separate register save/restore in the driver, so the 8250 core's port state is what comes back.
 
 `dw8250_do_pm()` is the port's `pm` callback: opening the port takes a runtime-PM reference and closing it releases the reference. The driver's runtime suspend callback disables both clocks and the resume callback re-enables them, so a closed port is fully unclocked. The 8250 core programs the line again on every open, so the divisor is not lost with the clocks.
 
-### Error paths
+#### Error paths
 
 A missing `reg` property is rejected before any mapping ("no registers defined"). A missing clock fails probe with "clock rate not defined" and leaves no `/dev/ttyS1`. A missing reset is not fatal because the reset lookup is optional. An invalid `reg-io-width` is rejected by `uart_read_and_validate_port_properties()` with "Unsupported reg-io-width"; only 1, 2 and 4 are accepted. If the interrupt is missing, `dw8250_probe()` treats `-ENXIO` as "poll instead" and the port still registers; a polled console is slow but functional.
 
-### Serial core behaviour
+#### Serial core behaviour
 
 Above the two drivers sits `serial_core.c`, and most of what a user notices comes from there rather than from `8250_dw`:
 
@@ -235,7 +239,7 @@ Above the two drivers sits `serial_core.c`, and most of what a user notices come
 - **Console writes.** The console path does not use interrupts. `serial8250_console_write()` takes the port lock, writes bytes while polling LSR, and waits for TX empty at the end, so a long printk can hold the port for milliseconds.
 - **Polling.** When the DT port has no interrupt, `uart_read_port_properties()` leaves `port->irq` at 0, `UPF_SHARE_IRQ` is still set, and the core falls back to a timer-driven poll.
 
-## Userspace interface
+### Userspace interface
 
 | Path | Meaning |
 | --- | --- |
@@ -261,9 +265,9 @@ At the ioctl level the port answers the standard tty requests:
 
 There is no raw divisor access. `TIOCGSERIAL` reports the port in a `struct serial_struct`, and `TIOCSSERIAL` is accepted, but for a `UPF_FIXED_PORT` port it only applies the closing delays, the custom divisor, the `UPF_USR_MASK` flags and the FIFO size; the IRQ, the mapped address and the input clock cannot be changed from user space.
 
-## Worked examples
+### Worked examples
 
-### Example 1: what the console is set to
+#### Example 1: what the console is set to
 
 ```sh
 cat /proc/cmdline
@@ -281,7 +285,7 @@ speed 115200 baud; line = 0;
 
 `/proc/cmdline` shows the devicetree `bootargs` verbatim, including the two console words and the early console. `stty` with no flags prints only the speed and the line discipline; `line = 0` is `N_TTY`. The `ls` output confirms that only UART1 is registered.
 
-### Example 2: use an unused port
+#### Example 2: use an unused port
 
 UART0's node and pin group already exist in the SoC devicetree, so bringing it up is a board-file change and a rebuild:
 
@@ -302,7 +306,7 @@ microcom -s 115200 /dev/ttyS0
 
 `stty` sets 115200 8N1 with no flow control and raw input; `microcom` then copies bytes between the shell's stdin/stdout and the port. `Ctrl-X` leaves `microcom` unless `-X` was given. UART2 to UART5 need a new pin group first; the SoC devicetree does not declare one, and the package balls that carry those ports are not documented in the tree.
 
-### Example 3: read the port parameters from sysfs
+#### Example 3: read the port parameters from sysfs
 
 ```sh
 cat /sys/class/tty/ttyS1/uartclk
@@ -320,7 +324,9 @@ Representative output:
 
 The three files are attributes of the tty device itself, created by `serial_core.c` from `tty_dev_attrs`. `uartclk` is the 24 MHz `apb-uart` rate the driver uses for the divisor, `line` is the alias number, and `irq` is the PLIC source from the devicetree. If `uartclk` reads 0 the clock lookup failed; the port would not have registered in that case, so a nonzero value is also a quick check that the clock is where the devicetree says it is.
 
-## Limitations
+## Limits, troubleshooting, and links
+
+### Limitations
 
 | Limitation | Detail |
 | --- | --- |
@@ -331,7 +337,7 @@ The three files are attributes of the tty device itself, created by `serial_core
 | Fixed 115200 console | Kernel, bootloader, getty and the host terminal must agree; only the kernel side is described by the devicetree |
 | No modem signals | DCD/DSR/RI are not connected; the `*-override` properties are the way to fake them if a program waits for carrier |
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -343,7 +349,7 @@ The three files are attributes of the tty device itself, created by `serial_core
 | Enabling UART4/UART5 gives `ttyS2` instead of `ttyS4` | Line number 4 does not fit in `nr_uarts` | Set `CONFIG_SERIAL_8250_NR_UARTS=6` |
 | Console works but a program sees no CTS | CTS is not routed | Use `cts-override` in the node, or do not enable hardware flow control |
 
-## Related pages
+### Related pages
 
 - [Linux development](../index.md) for the boot chain and the kernel configuration.
 - [Pin multiplexing and GPIO](pinctrl-gpio.md) for how the `PB0`/`PB1` group is applied.

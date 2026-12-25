@@ -14,6 +14,6 @@ Carrier board for the YuzukiNeko module. `V1.0/` holds the design outputs:
 
 The base board enclosure is in `V1.0/04_3D/3DShell_PCB2.zip` (top and bottom STL); the bottom part is also available as `V1.0/04_3D/3DShell_3DShell_PCB2_B.stl`. This is a different file from the core board enclosure in `03_Shell_3D/`.
 
-- Base board documentation: <https://yuzukihd.github.io/YuzukiNeko/baseboard/>
+- Base board documentation: <https://yuzukihd.github.io/YuzukiNeko/hardware/baseboard/>
 - Hardware downloads: <https://yuzukihd.github.io/YuzukiNeko/hardware/download/>
-- Enclosures: <https://yuzukihd.github.io/YuzukiNeko/shell/>
+- Enclosures: <https://yuzukihd.github.io/YuzukiNeko/hardware/shell/>

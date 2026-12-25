@@ -19,13 +19,15 @@ This page explains how it is built, module by module, with the code of each one:
 
 Before you start, first complete [Setting up the development environment](../zephyr-setup-env.md) and [Getting the Zephyr source](../zephyr-get-source.md).
 
-## 4.5 compatibility
+## Getting started
+
+### 4.5 compatibility
 
 The 4.5 branch updates TLS/PSA configuration, LVGL 9.6 text measurement and image caching, and RVV alpha-boundary blending. Build it with the matching Zephyr branch and a fresh output directory. The application compiled successfully; the detailed UI/internal code and target observations below retain the 4.2.2 baseline. Network login, CDN playback, audio, touch and sustained memory behavior on 4.5 still need board tests.
 
 4.5 compatibility changes are in the [version and migration guide](../zephyr-4-5.md).
 
-## Build and run
+### Build and run
 
 ```mermaid
 flowchart LR
@@ -67,7 +69,9 @@ What the card needs:
 | `/SD:/bilibili/auth.cfg` | the login, written after the QR code was confirmed |
 | `/SD:/bilibili/settings.cfg` | volume and brightness |
 
-## Overall structure
+## Architecture and core modules
+
+### Overall structure
 
 ```mermaid
 flowchart TB
@@ -108,7 +112,7 @@ flowchart TB
 
 On the player page the interface runs below the video thread: at the same priority the redraws cost 2 to 10 late pictures per 5 seconds, at priority 8 it is zero or one.
 
-## Commands and the worker thread
+### Commands and the worker thread
 
 The user interface never waits for the network. Every action is a command in a message queue (`app_cmd()` may be called from any thread), and the worker thread takes them one by one. The commands are declared in `src/core/app.h`:
 
@@ -202,7 +206,7 @@ static void worker_main(void *a, void *b, void *c)
 }
 ```
 
-### Lists
+#### Lists
 
 A list is a fixed array the worker fills and the user interface reads, protected by a mutex. `gen` counts how often the list was replaced, so the interface knows when to rebuild its cards:
 
@@ -257,7 +261,7 @@ static void list_store(enum list_id list, int page, const struct bili_video *v, 
 
 `load()` picks the interface by list (`bili_api_feed`, `bili_api_popular`, `bili_api_follow`, `bili_api_search`), stores the result and puts a status text for the interface.
 
-### From the worker to the interface
+#### From the worker to the interface
 
 The worker never touches an LVGL object. It writes into a small block of pending state under a mutex and the UI thread takes it at the start of every round (`ui_run()` in `src/ui/ui.c`):
 
@@ -340,7 +344,7 @@ uint32_t ui_run(void)
 
 A status text that is set twice before the interface looks at it shows only the last one, which is what a status line should do. The return value of `ui_run()` is how long the caller may sleep: on the player page with comments it is a fixed beat (`beat += 33`), not "40 ms after the work", because even steps look smooth.
 
-## The HTTP client
+### The HTTP client
 
 `src/net/http.c` is a small HTTP/1.1 client on Zephyr sockets. It exists because the answers must be streamed: a video is megabytes, the heap is not, so the body goes to a callback as it arrives.
 
@@ -369,7 +373,7 @@ int http_get_text(const char *url, const struct http_opts *opts, char *buf, size
 		  struct http_result *res);	/* the whole body in one buffer */
 ```
 
-### The connection
+#### The connection
 
 For `https` the socket is a native Zephyr TLS socket: the protocol is chosen when the socket is made and the host name goes in as an option:
 
@@ -416,7 +420,7 @@ static int tcp_connect(const char *host, const char *port, int tls_native, int v
 }
 ```
 
-### The request
+#### The request
 
 The headers are the ones a browser sends: the CDN refuses a request without the `Referer`. A `Range` header is added when the caller wants to continue a file, and the caller's own lines (the cookies) go last:
 
@@ -448,7 +452,7 @@ strcpy(req + ret, "\r\n");
 
 `Connection: close` keeps the client simple: every request is its own connection and the end of the body is the end of the connection or the length the server announced. The connection time, the time to the first byte and the total are measured and returned in `struct http_result` (they are what the logs print when a download is slow).
 
-### The parser
+#### The parser
 
 The answer is read in blocks of `RECV_SIZE` and given to a state machine (`src/net/http_parse.c`) that knows the header, a body with a length, a body until close and chunked bodies. It is a separate file so that it can be tested on the host:
 
@@ -509,11 +513,11 @@ for (;;) {
 
 The `Set-Cookie` fields of the answer are collected into `res->set_cookie`; the login needs them.
 
-## The signed web interface
+### The signed web interface
 
 All of it is in `src/api/bili_api.c`, with the signature in `src/net/wbi.c`, the MD5 in `src/net/md5.c`, and the parsers in `src/api/bili_parse.c`.
 
-### The signing key
+#### The signing key
 
 Most list and play interfaces want a signature (WBI). The key is not secret: the answer of `/x/web-interface/nav` carries two image addresses (`wbi_img.img_url` and `sub_url`) even when nobody is logged in (the answer code is `-101`, the data is still there). The 32 characters in front of the extension of each file name are joined to 64 characters and shuffled with a fixed table of 64 positions; the first 32 characters of the result are the key:
 
@@ -591,7 +595,7 @@ static int load_key(void)
 }
 ```
 
-### Signing a request
+#### Signing a request
 
 `wbi_query()` takes the parameters as `name=value` strings and writes the query with its signature:
 
@@ -667,7 +671,7 @@ static int64_t stamp(void)
 }
 ```
 
-### One call, with the two kinds of retry
+#### One call, with the two kinds of retry
 
 `call()` is the only way a signed request is made. It signs, sends, reads the `code` of the answer and recovers from the two failures the site is known for, once each:
 
@@ -758,7 +762,7 @@ static const char *headers(void)
 }
 ```
 
-### The interfaces
+#### The interfaces
 
 | Function | Interface |
 | --- | --- |
@@ -798,7 +802,7 @@ int bili_api_feed(int page, struct bili_video *out, int max)
 }
 ```
 
-### Reading JSON without a tree
+#### Reading JSON without a tree
 
 The answers are 10 to 500 KiB of JSON and the heap is small, so `src/net/json.c` does not build a tree. A value is a pointer to its first character in the answer; nothing is copied until a string is asked for:
 
@@ -865,7 +869,7 @@ int bili_parse_playurl(const char *json, struct bili_stream *out)
 
 The text must be valid JSON; every function returns NULL instead of walking past the end of a cut-off answer. The parsers have host tests with recorded answers (see the test aids below).
 
-## Finding the video stream
+### Finding the video stream
 
 ```mermaid
 sequenceDiagram
@@ -932,9 +936,9 @@ int bili_api_stream(const struct bili_video *v, struct bili_stream *out)
 - Higher qualities (720P and up) need a login with more rights and use DASH; they are not used. The login of this client only personalises the lists.
 - The answer carries `durl[0].url` (a CDN address with a signature and a deadline), the size in bytes and the length in milliseconds.
 
-## Playing while downloading
+### Playing while downloading
 
-### The sequence
+#### The sequence
 
 `play()` in `src/main.c` is the whole sequence, run by the worker thread:
 
@@ -985,7 +989,7 @@ static void play(enum list_id list, int index)
 
 The page opens first, then the covers are thrown out, because the 640×360 decoder needs about 6 MB and the covers held them. `player_growing` is `static` because the player keeps the pointer until it is closed: a variable of an inner block would be gone by then (that was a real bug: the board froze at the first pause).
 
-### The download thread
+#### The download thread
 
 `src/net/download.c` downloads into a file of the card in blocks of 64 KiB. The file is written through a stage buffer, synced after every block, and the number of bytes that are in the file and in its directory entry is published for the player to read:
 
@@ -1088,7 +1092,7 @@ uint64_t dl_avail(void *ctx, int *state)
 }
 ```
 
-### Reading a file that is not complete
+#### Reading a file that is not complete
 
 The player (`src/player/player.c`, built from the NekoBox player with this one addition) reads the file through one function. When a read needs bytes that are not in the file yet, it waits for the download and then opens its own handle again, because a FAT file handle keeps the size it saw when it was opened:
 
@@ -1156,7 +1160,7 @@ int pl_file_read(void *ctx, uint64_t off, void *buf, size_t len)
 
 The `moov` box of the files of this site is at the front, so the demuxer can read the track tables after the first few kilobytes. The player opens the video and the audio with a reader each; both go through `pl_file_read()`.
 
-### Waiting for a first stock
+#### Waiting for a first stock
 
 A file that is still downloading is opened held on its first picture (`PLAYER_PAUSED`: the first picture is shown and nothing plays), and the application waits for some seconds of the stream before it starts the sound and the video with `player_play()`, so the slow start of the connection does not eat the first seconds:
 
@@ -1212,7 +1216,7 @@ static void prebuffer(const struct bili_stream *s, const struct player_info *inf
 
 `want` is `BILI_PREBUFFER_SEC` seconds (6) of the average bit rate of the file, at least 256 KiB; the wait ends at once when the download is over, failed, cancelled, or after `BILI_PREBUFFER_TIMEOUT_SEC` (20 s). The percentage is the one of the stock, not of the file: the file has megabytes and its percentage would stand at 1 or 2 for the whole wait. In `play_loop()` the message `buffering...` comes back when the picture stands for more than 1.5 seconds later on, which means the download fell behind.
 
-### The player threads
+#### The player threads
 
 Three threads run the player. They talk through a request that carries a sequence number; a new request (a seek, a pause) makes the running session end and the next one start at the requested position:
 
@@ -1385,9 +1389,9 @@ static void disp_main(void *a, void *b, void *c)
 
 The picture goes to the video plane as NV12 with the BT.709 matrix (`display_sunxi_show_yuv()`); the video engine and the display engine read the same memory and the CPU never touches the pixels.
 
-## The comments
+### The comments
 
-### Fetch and inflate
+#### Fetch and inflate
 
 The comments of a video are one XML file (`/x/v1/dm/list.so?oid=<cid>`) that the server sends as raw deflate. Neither is kept whole: the body goes through a streaming inflater (`src/net/inflate.c`, a deflate decoder of our own) into a streaming XML scanner (`src/api/danmaku.c`), in blocks as the TLS records arrive:
 
@@ -1420,7 +1424,7 @@ static int dm_body(void *ctx, const uint8_t *d, size_t n)
 }
 ```
 
-### The scanner and the set
+#### The scanner and the set
 
 The scanner is a small state machine: text outside a tag, a tag, and the text of a `<d p="...">` element. The attribute `p` is `time,mode,size,color,...`:
 
@@ -1489,7 +1493,7 @@ uint32_t dm_find(const struct dm_set *set, uint32_t t_ms)
 }
 ```
 
-### Showing them
+#### Showing them
 
 ![A video playing on the board with scrolling comments over it](figures/bilibili-danmaku.webp)
 
@@ -1582,7 +1586,7 @@ p = now + clk_off;
 
 When a round took longer than 60 ms, `density_div` becomes 2 and every second comment is left out until the rounds are fast again.
 
-### Moving them as a picture
+#### Moving them as a picture
 
 Moving 20 labels makes LVGL draw the old and the new place of each, 20 small redraws of text over a video. Because they all move by the same distance, `ui_danmaku.c` moves the layer instead as one picture, with the 2D accelerator, and lets LVGL draw only the strip that came in at the right. LVGL's own refresh calls `dm_strips()` at its start (`LV_EVENT_REFR_START`):
 
@@ -1688,9 +1692,9 @@ lv_obj_update_layout(layer);		/* the style change is applied now, with nothing m
 lv_display_enable_invalidation(d, true);
 ```
 
-## The user interface
+### The user interface
 
-### Fonts and colours
+#### Fonts and colours
 
 The screen is 1024×768. LVGL draws on the ARGB plane and the display engine blends it over the video plane. The palette is dark (`src/ui/ui_priv.h`):
 
@@ -1759,7 +1763,7 @@ void ui_fonts_init(void)
 
 The array lives in the flash window and is never copied to RAM. Kerning is off (`LV_TINY_TTF_CACHE_KERNING_CNT=0` from CMake): the kerning cache of TinyTTF returned entries to the glyph cache and glyphs overlapped.
 
-### The home page
+#### The home page
 
 ![Bilibili home page on the board screen: cover cards of the popular tab](figures/bilibili-home.webp)
 
@@ -1811,7 +1815,7 @@ static void show_tab(int t)
 lv_obj_add_flag(tab_btn[2], LV_OBJ_FLAG_HIDDEN);	/* "following": until there is a login */
 ```
 
-### The card grid
+#### The card grid
 
 `ui_card.c` builds a card as a plain LVGL object with a cover image, a duration label, the title (two lines), the number of views and the uploader. The position is computed from the index, so no layout is used:
 
@@ -1884,7 +1888,7 @@ static void window_rows(struct ui_grid *g, int *first, int *last)
 
 When the end of the list is near, `ui_grid_more()` asks the worker for the next page (`CMD_MORE`), once for each list length (`asked_at`).
 
-### Scrolling by moving the picture
+#### Scrolling by moving the picture
 
 The same idea as for the comments, applied to the grid: when the finger scrolls the list by `dy` pixels, LVGL moves all the cards and would draw the whole list again. `scrolled()` instead lets the accelerator move the picture and marks only the rows that came in:
 
@@ -1928,7 +1932,7 @@ static void scrolled(lv_event_t *e)
 
 At the start of the next refresh (`add_strips()`, `LV_EVENT_REFR_START`) the invalidation is switched on again, `shift_rows()` moves the picture of the list by the steps of the whole frame, and the rows that came in are marked dirty so LVGL draws only them. A cover that arrives while this goes on keeps its dirty area (`move_pending()` moves it by the same step), so it is not drawn twice. The state that LVGL sets on a list at the start and at the end of a scroll refreshes its style and used to draw the whole list; `state_guard_on/off` switch the invalidation off around it.
 
-### Covers
+#### Covers
 
 A cover goes from the image server through the video engine to the screen without the CPU converting a pixel. Cards ask for a cover by its address; a pool of three threads (`BILI_COVER_THREADS`) fetches and decodes, and a cache of `BILI_COVER_CACHE` (24) pictures keeps them with reference counts:
 
@@ -2009,7 +2013,7 @@ g2d_blit(g2d, &src, &sr, &dst, &dr, G2D_ROTATE_0, G2D_FLAG_YUV_FULL_RANGE);
 
 The result has a row distance of 960 bytes and 64 byte alignment (with other strides LVGL drew noise). While a video plays `cover_pause(true)` stops the threads and `cover_flush()` frees the pictures, since the decoder needs the memory.
 
-### Search
+#### Search
 
 ![Search page with the trending words and the on-screen keyboard](figures/bilibili-search.webp)
 
@@ -2037,7 +2041,7 @@ lv_ime_pinyin_set_keyboard(ime, kb);
 
 The dictionary (`src/ui/pinyin_dict.c`) is generated by `tools/make_pinyin_dict.py`: for every toneless syllable, the characters that the font has, by falling frequency (the frequencies come from the dictionary of jieba, the syllables from pypinyin). The input method takes the first entry that starts with the typed letters, so the entries are sorted and "ni" comes before "nian". The row of trending words under the field comes from `CMD_HOT`; a tap puts the word in the field and starts the search. The results are a list like the others; the worker adds `cid` with `/x/player/pagelist` when a result is played.
 
-### The player page
+#### The player page
 
 ```mermaid
 stateDiagram-v2
@@ -2105,7 +2109,7 @@ if (bars_visible && !paused && k_uptime_get() - last_touch > HIDE_MS) {
 
 One message pill carries everything that is said to the user. When it is visible the comments are not moved as a picture (`!ui_play_msg_visible()` in `ui_danmaku_run()`), because the pill is drawn in the same area.
 
-### The account
+#### The account
 
 ![The me page after the QR code login: account numbers and the logout button](figures/bilibili-account.webp)
 
@@ -2193,7 +2197,7 @@ n = snprintf(buf, sizeof(buf), "SESSDATA=%s\nbili_jct=%s\nDedeUserID=%s\n", acc.
 
 From then on `account_cookie()` adds them to the `Cookie:` line of every request (see `headers()` above). A saved login is checked at the start with `/x/web-interface/nav` and dropped when the server does not accept it (`login_check()`). After the login the recommendations are loaded again (now personal), the `following` tab appears, and the account page shows the name, the picture (`cover_load_square()`), the coins and the numbers from `/x/web-interface/nav/stat`.
 
-### Wi-Fi
+#### Wi-Fi
 
 ![Settings page with the Wi-Fi networks, the volume and the brightness](figures/bilibili-settings.webp)
 
@@ -2249,7 +2253,9 @@ int wifi_join(const char *ssid, const char *psk, int timeout_s)
 
 The two semaphores are given by a handler of the net management events (`NET_EVENT_WIFI_CONNECT_RESULT`, `NET_EVENT_IPV4_ADDR_ADD`). The settings page shows the state and the last error, scans with `NET_REQUEST_WIFI_SCAN`, and offers disconnect, reconnect and forget; forget deletes `wifi.cfg` and needs two taps within 3 seconds (the first tap changes the button text and starts the timer). Volume and brightness are two sliders: the first calls `player_set_volume()`, the second `display_set_brightness()` on the display; both are saved in `settings.cfg` by `CMD_SAVE_SETTINGS` so the card is not written at every step of a finger.
 
-## The network on the board
+## Runtime, debugging, and limits
+
+### The network on the board
 
 Things that were found when the client ran directly, without a proxy:
 
@@ -2277,7 +2283,7 @@ Things that were found when the client ran directly, without a proxy:
 - <strong>DNS</strong>: `api.bilibili.com` answers with six addresses (`DNS_RESOLVER_AI_MAX_ENTRIES=8`) and the cover threads look names up at the same time (`DNS_NUM_CONCUR_QUERIES=6`).
 - <strong>Network buffers</strong> have to hold the TCP window; with too few, packets were dropped and every loss cost a retransmission time out.
 
-## Memory
+### Memory
 
 The image is about 10.4 MB of the 16 MB; the text and the read-only data (font, Wi-Fi firmware) stay in the flash window. Measured on the board:
 
@@ -2289,13 +2295,13 @@ The image is about 10.4 MB of the 16 MB; the text and the read-only data (font, 
 
 The video decoder takes its pictures from a budget (`VDEC_SUNXI_MAX_MEMORY_KB`, 6144 here; with 4300 some streams stood still at 100 to 400 ms) and `CONFIG_VDEC_SUNXI_H264_EXTRA_PICTURES` keeps spare pictures (with too few the display showed torn pictures). The LVGL code, the user interface files and the cover decoder run from RAM (`BILI_UI_RAM`): code in the flash window is slow on a cache miss.
 
-## Test aids
+### Test aids
 
 - `BILI_SELFTEST` runs the interface by itself on the board: scroll rounds, searches, a Wi-Fi leave/join/forget round, playing hot videos with a pause, a resume and nine quick taps on the button. It prints `selftest: PASS (0 failures)` at the end and checks that the free memory and the LVGL heap return to the reference after each video.
 - The recorder `src/debug/crumbs.c` keeps the last 256 context switches and interrupt entries in memory that a reset does not clear, and a watchdog that a thread feeds once a second resets the board when everything stops. After the reset the board waits in FEL with the memory intact; starting the loader again <strong>without a power cycle</strong> prints the ring (`S` switched in, `I` interrupt entered, `X` left, then the thread name; `N` is a note that code leaves with `bili_crumb("...")`). A freeze on pause was found this way: the last note was `r-grow` of the video thread, and the player was reading through a pointer to a variable of an inner block of `play()`.
 - The host tests (`tests/host/run.sh`, a directory that is kept next to the sources and is not part of the repository) build the HTTP parser, the JSON reader, the MD5 and the signature, the parsers with recorded answers, the danmaku scanner and the inflater with the sanitizers on the build machine.
 
-## Limits
+### Limits
 
 - 360P only (one MP4 file); 720P and up are not used.
 - A very large video (the 87 MB file of a popular list) does not play: the decoder runs out of memory.

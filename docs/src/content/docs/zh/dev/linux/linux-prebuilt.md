@@ -1,5 +1,5 @@
 ---
-title: "预编译镜像"
+title: "Linux 预编译镜像"
 ---
 
 仓库 `02_Firmware/Linux-Buildroot/` 提供 YuzukiNeko <strong>F101-S3</strong> 用 Buildroot 构建的 SPI NOR 启动镜像。启动链为：
@@ -66,10 +66,10 @@ BROM → SyterKit → OpenSBI → Linux → BusyBox
 console=ttyS1,115200n8 earlycon=uart8250,mmio32,0x02500400 loglevel=8 printk.time=1 root=/dev/mtdblock4 rootfstype=squashfs ro
 ```
 
-控制台是 UART1 / `ttyS1`。启动时先把 SquashFS 根挂载为只读，再由 `/sbin/init` 在上面搭好 overlayfs，然后出现登录提示。配置里没有设置 root 密码，因此适用 Buildroot 的默认值：用 `root` 登录，密码为空。
+控制台走 UART1（`PB0` TX / `PB1` RX，系统内对应 `ttyS1`）。启动时先把 SquashFS 根挂载为只读，再由 `/sbin/init` 叠上可写的 overlayfs。配置未设 root 密码，用 `root` 直接回车登录。
 
 :::tip
-本包的说明没有指明控制台接在哪一组排针引脚上。请对照[原理图](../../hardware/download.md)确认串口引脚。
+接线前请对照对应硬件版本的[原理图](../../hardware/download.md)确认排针（V1.3 的丝印换算见[勘误](../../hardware/errata.md)）。
 :::
 
 :::tip

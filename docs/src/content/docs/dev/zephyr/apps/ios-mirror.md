@@ -25,15 +25,17 @@ Before you start, complete [Setting up the development environment](../zephyr-se
 RPiPlay is licensed GPL-3.0, so the whole `ios-screen-mirror` component is treated as GPL-3.0 (the `Kconfig` help text, `CMakeLists.txt` and the sample's source headers all say `GPL-3.0-or-later`; a few files such as `src/ios_dnssd.c` have an Apache-2.0 header, but they link into the same image as RPiPlay). Firmware that is built into an image and distributed must offer the corresponding source under GPL-3.0. If you only want screen mirroring over other protocols, leave `CONFIG_IOS_MIRROR` off and this code will not be linked in.
 :::
 
-## 4.5 compatibility
+## Getting started
+
+### 4.5 compatibility
 
 The matching 4.5 branch updates SHA-512/AES-CTR/AES-CBC selections and the crypto headers for Mbed TLS 4/TF-PSA-Crypto. Use that branch's Kconfig rather than copying an older private-header or crypto configuration. The receiver compiled for `yuzukineko` on 4.5; the captures and AirPlay observations below retain their original 4.2.2 scope. A new physical iOS discovery, playback and reconnect check is still required.
 
 4.5 crypto changes are in the [version and migration guide](../zephyr-4-5.md).
 
-## Preparation
+### Preparation
 
-### Getting the RPiPlay submodule
+#### Getting the RPiPlay submodule
 
 `rpiplay/` is a submodule; if it has not been pulled the directory is empty and the build will not find `rpiplay/lib`. Pull it inside `zephyr-components`:
 
@@ -42,7 +44,7 @@ cd ~/f101-zephyr/zephyr-components
 git submodule update --init ios-screen-mirror/rpiplay
 ```
 
-### What you need
+#### What you need
 
 | Item | Notes |
 | --- | --- |
@@ -51,7 +53,7 @@ git submodule update --init ios-screen-mirror/rpiplay
 | WiFi | A 2.4 GHz or 5 GHz WPA2-PSK (or open) network; the board and the iPhone must be on <strong>the same layer-2 network</strong>, because discovery relies on multicast mDNS |
 | iPhone | An iOS device with Screen Mirroring. No app needs to be installed |
 
-### WiFi configuration
+#### WiFi configuration
 
 The board's WiFi is the AIC8800; the driver and the interface are covered in [AIC8800 WIFI](../components/aic8800-wifi.md), and this section only describes how the sample uses it. The order in which the sample takes the SSID and password (`wifi_load()` at lines 105–134 of `main.c`):
 
@@ -76,7 +78,7 @@ my-password-123
 When joining a network, the AIC8800 driver prints the SSID and password in clear text on the serial port in its `aic8800` log (`Connect Wi-Fi: …`, `SET_NETWORK 0 psk "…"`). Erase those lines before you paste the serial log to anyone.
 :::
 
-## Build
+### Build
 
 In the workspace:
 
@@ -92,7 +94,7 @@ The output is `build/ios-mirror/zephyr/zephyr.bin`, about 3.6 MB, linked at `0x4
 
 The sample's `prj.conf` selects `CONFIG_MINIMAL_LIBC=y`: the AIC8800 and RPiPlay adaptation headers are written for the minimal C library, and an application using this component on its own must select it as well.
 
-## Run
+### Run
 
 Download it with either method from [Build and run](../zephyr-build-run.md); the console is UART1 (PB00/PB01, 115200 8N1). For debugging use <strong>method one</strong>:
 
@@ -103,13 +105,13 @@ xfel write 0x40000000 build/ios-mirror/zephyr/zephyr.bin
 xfel exec 0x40000000
 ```
 
-### Output after running
+#### Output after running
 
-#### 1. Boot and joining the WiFi
+##### 1. Boot and joining the WiFi
 
 After downloading and executing, the status card `Joining the WiFi` appears in the middle of the screen. The serial port outputs, in order: display and touchscreen initialization; `ios: Joining the WiFi`; the AIC8800 identified as D80 (`chip_id=c3`) and its firmware download; the `wifi.cfg` read from the TF card and the join, with `WPA enter FHOST_WPA_STATE_CONNECTED`; the address from DHCP, printed as `ios: address …`.
 
-#### 2. AirPlay service starts
+##### 2. AirPlay service starts
 
 Once the address is in, the serial port outputs `airplay: Initialized server socket(s)`, `airplay: "F101 Mirror" on port 7000`, `ios: Screen Mirroring: choose "F101 Mirror"`, and the screen card becomes `Screen Mirroring: choose "F101 Mirror"`. `ios: mDNS group joined: -120` is `EALREADY`, meaning the responder had already joined the multicast group when the interface came up; it is not a failure, see [Startup sequence](#startup-sequence).
 
@@ -138,7 +140,7 @@ Log excerpt; the SSID, password, MAC and IP have been replaced with placeholders
 
 In the middle of the board screen is the status card, reading `Screen Mirroring: choose "F101 Mirror"` and waiting for the iPhone to connect.
 
-#### 3. Discover and mirror from the iPhone
+##### 3. Discover and mirror from the iPhone
 
 1. Connect the iPhone to <strong>the same WiFi as the board</strong> (the same subnet; the router must not have AP isolation or client isolation on, or neither multicast nor unicast will get through).
 2. Pull down from the top right corner (swipe up from the bottom on models with a Home button) to open <strong>Control Center</strong>, and tap <strong>Screen Mirroring</strong>.
@@ -149,7 +151,7 @@ In the middle of the board screen is the status card, reading `Screen Mirroring:
 
 In the Control Center's Screen Mirroring list, `F101 Mirror` appears with the Apple TV icon; tap it to start mirroring.
 
-#### 4. What appears on the board
+##### 4. What appears on the board
 
 After the phone has selected F101 Mirror, the serial port outputs `ios: phone connected`, `ios: stream profile …` and `ios: first picture <W>x<H>` in order, and after that one statistics line every 5 seconds; for the meaning of each line see [Console output](#console-output).
 
@@ -246,7 +248,9 @@ flowchart TB
 
 The interface from the AirPlay library to the application is just the callbacks in `include/ios_zephyr/airplay.h`, see [Interface](#interface).
 
-## Features and where to change them
+## Configuration, codebase, and API
+
+### Features and where to change them
 
 | Feature | Location | How to change it |
 | --- | --- | --- |
@@ -261,7 +265,7 @@ The interface from the AirPlay library to the application is just the callbacks 
 | Advertised screen size | the `1920`/`1080` that `CMakeLists.txt` substitutes into `raop_handlers.h` | Change `CONFIG_IOS_MIRROR_WIDTH/HEIGHT` |
 | Audio | `audio_process()` at lines 20–23 of `src/airplay.c` | Currently an empty function, see [Scope](#scope) |
 
-### Startup sequence
+#### Startup sequence
 
 `main()` (lines 457–511 of `main.c`) in order:
 
@@ -282,7 +286,7 @@ if (ret != 0) {
 }
 ```
 
-### Receiving a picture: on_video()
+#### Receiving a picture: on_video()
 
 Each time the AirPlay thread decodes one H.264 packet it calls `on_video()` (lines 359–435 of `main.c`), which under one mutex:
 
@@ -293,9 +297,9 @@ Each time the AirPlay thread decodes one H.264 packet it calls `on_video()` (lin
 
 Note: the picture is <strong>displayed as soon as it is decoded</strong>; the sample does not use `pts` to wait for a time (it hands `pts` to the decoder unchanged), so there is no audio/video synchronization and no dropped-frame logic, and the latency depends on the decode speed.
 
-## Configuration options
+### Configuration options
 
-### Component (`ios-screen-mirror/Kconfig`)
+#### Component (`ios-screen-mirror/Kconfig`)
 
 | Option | Default | Notes |
 | --- | --- | --- |
@@ -307,7 +311,7 @@ Note: the picture is <strong>displayed as soon as it is decoded</strong>; the sa
 | `CONFIG_IOS_MIRROR_THREAD_STACK` | 10240 | Stack in bytes for each AirPlay library thread; the busiest HTTP/RTSP thread uses about 6 KB |
 | `CONFIG_IOS_MIRROR_THREAD_PRIORITY` | 8 | Priority of the AirPlay library threads |
 
-### Sample (`samples/ios_player/Kconfig`)
+#### Sample (`samples/ios_player/Kconfig`)
 
 | Option | Default | Notes |
 | --- | --- | --- |
@@ -323,7 +327,7 @@ west build -b yuzukineko -d build/ios-mirror zephyr-components/ios-screen-mirror
   -DCONFIG_SAMPLE_IOS_WIFI_PSK='"my-password-123"' -DCONFIG_IOS_MIRROR_NAME='"Board A"'
 ```
 
-### Options in `prj.conf` related to screen mirroring
+#### Options in `prj.conf` related to screen mirroring
 
 | Option | Effect |
 | --- | --- |
@@ -346,7 +350,7 @@ west build -b yuzukineko -d build/ios-mirror zephyr-components/ios-screen-mirror
 
 `boards/yuzukineko.conf` and `boards/yuzukineko.overlay` enable the GT967 touchscreen and register it as LVGL's pointer input; `main.c` does not handle touch, and the status card is only used for display.
 
-## Code layout
+### Code layout
 
 | File | Content |
 | --- | --- |
@@ -358,7 +362,7 @@ west build -b yuzukineko -d build/ios-mirror zephyr-components/ios-screen-mirror
 | `src/ios_posix.c`, `shim/` | POSIX adaptation: threads, `gettimeofday`, `clock_gettime`, `sscanf`, socket wrappers, missing headers |
 | `rpiplay/lib/` | RPiPlay: `raop` (RTSP/HTTP server), `raop_rtp_mirror` (mirror data stream), `raop_ntp`, `pairing`, `playfair` (FairPlay) |
 
-## Interface
+### Interface
 
 `include/ios_zephyr/airplay.h`:
 
@@ -397,7 +401,9 @@ void airplay_stop(void);
 
 There is no audio callback: `src/airplay.c` sets RPiPlay's `audio_process` to an empty function.
 
-## Console output
+## Logs, scope, and troubleshooting
+
+### Console output
 
 Below are the formats of the outputs, from `main.c` and `src/airplay.c`:
 
@@ -415,7 +421,7 @@ Below are the formats of the outputs, from `main.c` and `src/airplay.c`:
 | `ios: decoder not taking data (...)` | The decoder has not taken data for a long time |
 | `ios: feed error <error code>` | Feeding data failed |
 
-## Scope
+### Scope
 
 - <strong>Picture only, no sound</strong>; if you need sound, hook up I2S/codec in `audio_process()`. `audio_process()` in `src/airplay.c` is an empty function; the AirPlay audio data is received and dropped straight away, and the board does not play it.
 - <strong>The resolution is limited by the decoder's memory</strong>. The `Kconfig` says as much: a portrait phone stream (about 448×972) is fine, while 1920×1080 landscape is rejected and the screen shows `Unsupported resolution`. The criterion is that `width × height × 3/2 × (2 + HOLD_FRAMES)` does not exceed `CONFIG_VDEC_SUNXI_MAX_MEMORY_KB - 512` KB (that option is currently 8192).
@@ -427,7 +433,7 @@ Below are the formats of the outputs, from `main.c` and `src/airplay.c`:
 - <strong>Phone compatibility</strong>: the protocol part follows RPiPlay's implementation (pretending to be an `AppleTV2,1`, `srcvers` 220.68).
 - <strong>License</strong>: GPL-3.0, see the top of the page.
 
-## Troubleshooting
+### Troubleshooting
 
 | Observation | Cause and handling |
 | --- | --- |

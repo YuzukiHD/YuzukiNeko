@@ -18,7 +18,9 @@ The microSD slot is independent of the NOR flash: the root filesystem lives on t
 | Kconfig | `CONFIG_MMC`, `CONFIG_MMC_BLOCK`, `CONFIG_MMC_SUNXI` |
 | Userspace | `/dev/mmcblk0`, `/dev/mmcblk0p1`, `/sys/class/mmc_host/mmc0` |
 
-## How the host controller works
+## Hardware and configuration
+
+### How the host controller works
 
 SMHC is a command/response engine with a 16-byte data FIFO and its own descriptor-based DMA, called IDMAC in the driver. A request is a command register write; the controller drives CMD, optionally moves data with IDMAC, collects the response and raises one interrupt. The driver's job is to build the IDMA descriptor list, program the clock and bus width, and finish or abort the request when the interrupt arrives.
 
@@ -54,13 +56,13 @@ The registers, from the definitions at the top of `sunxi-mmc.c`:
 
 `sunxi_mmc_init_host()` resets the block, writes `0x20070008` to `FTRGL` (burst of 8, receive trigger 7, transmit trigger 8), sets the timeout to its maximum, clears all interrupts, writes the debug value, enables CEATA, and programs `DLBA`. The descriptor base is stored shifted right by two (`idma_des_shift` for the F101), so the register holds a word address rather than a byte address.
 
-### Commands and responses
+#### Commands and responses
 
 `sunxi_mmc_request()` builds `CMDR` from the `mmc_command`: the opcode in bits 5:0, `RESP_EXPIRE` for a response, `LONG_RESPONSE` for a 136-bit response, `CHECK_RESPONSE_CRC` when the command asks for it, `DATA_EXPIRE` and `WAIT_PRE_OVER` for a data command, `WRITE` for a write, `SEND_AUTO_STOP` when the request has a stop command, and `SEND_INIT_SEQUENCE` for CMD0. A data command also programs `BLKSZ` and `BCNTR` and starts IDMAC.
 
 The response is read in `sunxi_mmc_finalize_request()`: a 136-bit response is assembled from RESP3 down to RESP0, a short response is just RESP0. The interrupt handler `sunxi_mmc_irq()` accumulates the masked status, waits for `COMMAND_DONE` on a response timeout so the error dump has the final state, and finalizes when either an error bit or a done bit plus a quiet IDMAC is seen.
 
-### The IDMA descriptors
+#### The IDMA descriptors
 
 Each descriptor is four 32-bit words:
 
@@ -77,7 +79,7 @@ The list lives in one page of coherent memory (`dma_alloc_coherent(PAGE_SIZE)`),
 
 The driver requires every scatterlist entry to be 4-byte aligned in offset and length (`sunxi_mmc_map_dma()`), because both the buffer address and the block size are stored shifted. An unaligned entry is rejected with "unaligned scatterlist". The block layer normally supplies aligned pages, so this is a safeguard rather than a common failure.
 
-### Clocking and the fixed phase
+#### Clocking and the fixed phase
 
 The card clock comes from `CLK_SMHC0` in the CCU at `0x0830`. That clock is a mux over `dcxo24M`, `pll-peri-1x`, `pll-peri-2x` and an audio divider, followed by an `M` divider, a `P` divider and a **fixed divide-by-two post-divider**; the description uses `SUNXI_CCU_MP_WITH_MUX_GATE_POSTDIV(..., 2, 0)`. The clock framework compensates for the post-divider by programming the divider chain for twice the requested rate, so `clk_set_rate()` receives the card rate the driver wants, and `clk_get_rate()` reports the rate the controller actually sees. Removing the post-divider from the clock description would change that relationship, which is why the driver and the clock description have to agree.
 
@@ -95,13 +97,13 @@ The F101 also sets `fixed_phase`, which replaces the delay-line tuning of later 
 
 The host advertises 400 kHz to 52 MHz, and the devicetree's `max-frequency = <50000000>` lowers the top to 50 MHz through `mmc_of_parse()`. The identification phase runs at 400 kHz and the transfer phase at 50 MHz, 4-bit, SD high speed.
 
-### Card detect and power
+#### Card detect and power
 
 `cd-gpios = <&pio 5 6 GPIO_ACTIVE_LOW>` names `PF6`; a low level means a card is present. `mmc_of_parse()` requests it with the default 200 ms debounce and `mmc_gpiod_request_cd_irq()` turns it into a threaded interrupt through the pio controller's bank interrupt. If no interrupt can be obtained for the pin, the core sets `MMC_CAP_NEEDS_POLL` and polls instead.
 
 Power is not switched: both `vmmc-supply` and `vqmmc-supply` point at the always-on 3.3 V fixed regulator, so the core sees a supply that cannot be turned off and leaves it alone. `no-1-8-v` in the node clears the UHS and 1.8 V capabilities, which matches the wiring: there is no level shifter and no 1.8 V rail.
 
-## Devicetree
+### Devicetree
 
 SMHC0 in the SoC devicetree:
 
@@ -181,11 +183,11 @@ The six pins carry clock, command and the four data lines; the group sets 40 Ω 
 
 The binding is `Documentation/devicetree/bindings/mmc/allwinner,sun4i-a10-mmc.yaml`. The F101 compatible is listed both as a standalone entry and in a fallback pair, and the binding documents `bus-width`, `max-frequency`, `cd-gpios`, `vmmc-supply`, `vqmmc-supply`, `no-1-8-v`, `cap-sd-highspeed`, `cap-mmc-highspeed`, `no-sd`, `no-mmc`, `no-sdio`, `non-removable` and the timing properties.
 
-### Aliases and device names
+#### Aliases and device names
 
 The SoC devicetree has `mmc0 = &sdc0;` and `mmc1 = &sdc2;`. The MMC core numbers hosts from the `mmcN` alias, so the microSD slot is `mmc0` and its block device is `mmcblk0`; the disabled eMMC would have been `mmcblk1`. Unlike the I²C and SPI cases there is no surprise here, because the aliases exist.
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_MMC=y
@@ -195,9 +197,11 @@ CONFIG_MMC_SUNXI=y
 
 `CONFIG_MMC` is the core, `CONFIG_MMC_BLOCK` adds the block device, and `CONFIG_MMC_SUNXI` the host driver (it depends on `ARCH_SUNXI` and `SUNXI_CCU`). The board defconfig sets all three, plus `CONFIG_VFAT_FS`, `CONFIG_NLS_CODEPAGE_437` and `CONFIG_NLS_ISO8859_1` for FAT cards and `CONFIG_DEVTMPFS` for the device nodes. It does not enable `CONFIG_PARTITION_ADVANCED`, so the default partition parsers apply: MBR (`CONFIG_MSDOS_PARTITION`) and GPT (`CONFIG_EFI_PARTITION`) are both built in, while the BSD and Solaris parsers are not. No ext4 or exFAT filesystem support is built.
 
-## Driver internals
+## Driver internals, interface, and examples
 
-### Probe path
+### Driver internals
+
+#### Probe path
 
 `sunxi_mmc_probe()` allocates the host with `devm_mmc_alloc_host()`, then `sunxi_mmc_resource_request()`:
 
@@ -209,7 +213,7 @@ CONFIG_MMC_SUNXI=y
 
 Back in probe, it allocates the descriptor page, sets `use_new_timings = true` because the F101 configuration needs it, fills in the host operations and limits, applies `mmc_of_parse()`, masks out UHS and HS200/HS400 when `no-1-8-v` is present, initialises the controller registers and calls `mmc_add_host()`.
 
-### Limits and capabilities
+#### Limits and capabilities
 
 | Property | Value | Where it comes from |
 | --- | --- | --- |
@@ -225,29 +229,29 @@ Back in probe, it allocates the descriptor page, sets `use_new_timings = true` b
 | 1.8 V / UHS | no | `no-1-8-v` |
 | SDIO IRQ | yes | Driver capability, irrelevant because `no-sdio` |
 
-### Initialisation
+#### Initialisation
 
 `sunxi_mmc_init_host()` performs a hardware reset, waits up to 250 ms for the reset bits to clear, then writes the FIFO thresholds, the maximum timeout, the interrupt mask, clears raw interrupts, writes the debug register, enables CEATA, programs `DLBA` and enables the global interrupt.
 
-### set_ios and clock changes
+#### set_ios and clock changes
 
 `sunxi_mmc_set_ios()` handles power, bus width, timing and clock. The clock path is `sunxi_mmc_clk_set_rate()`: gate the card clock off, double the request for DDR52 if needed, round and set the module clock, program the internal divider, set `NTSR` for new timing, apply the fixed phase from the table above, and gate the clock back on. `MASK_DATA0` in `CLKCR` keeps DATA0 from toggling while the clock changes, which is why the F101 configuration sets `mask_data0`.
 
 The result of the last `set_ios` is stored in `host->ferror`; if it failed, `sunxi_mmc_request()` fails every request with that error instead of programming the controller.
 
-### Interrupts and errors
+#### Interrupts and errors
 
 `sunxi_mmc_irq()` runs under the host spinlock. It reads `IDST` and `MISTA`, accumulates the status, and finalises when the transfer is done or an error bit is set. A response timeout is special: the handler keeps the interrupt enabled for `COMMAND_DONE` so the dump has a complete picture. On an error, `sunxi_mmc_dump_errinfo()` prints the command, argument, status registers and the IDMA descriptor chain, and the request is marked `-ETIMEDOUT`. If there was data, the request is parked in `manual_stop_mrq` and the threaded handler sends an explicit stop command (CMD12) to bring the card back to the transfer state. That split — hard handler finalises, thread cleans up — is why the driver requests a threaded IRQ.
 
-### Cache coherency
+#### Cache coherency
 
 The SoC bus is `dma-noncoherent`. Data buffers are mapped with `dma_map_sg()` before the IDMA descriptors are built, and unmapped in `sunxi_mmc_finalize_request()`; the mapping direction comes from `mmc_get_dma_dir()`. The descriptor page comes from `dma_alloc_coherent()`. Before starting IDMAC, `sunxi_mmc_init_idma_des()` ends with a `wmb()` so the descriptor stores are visible before the controller fetches them.
 
-### Runtime power management
+#### Runtime power management
 
 The host autosuspends after 50 ms of idleness. Resume re-enables the clocks and the reset and reinitialises the controller; suspend reverses that. The card is not power-cycled because the regulators are always-on, so the card keeps its state across a host suspend.
 
-## Userspace interface
+### Userspace interface
 
 | Path | Meaning |
 | --- | --- |
@@ -262,7 +266,7 @@ The card's sysfs directory is named `mmc0:` plus its four-hex-digit RCA, so it c
 
 There is no `mmc` utility in the root filesystem. The BusyBox applets that are useful are `fdisk` (partition table), `blkid` (filesystem type), `mkdosfs` (create a FAT filesystem), `mount`, `df` and `fsck`. The `ext4`, `exfat` and `mmc-utils` packages are not installed.
 
-### Mounting a card
+#### Mounting a card
 
 The filesystem must be one the kernel knows. `CONFIG_VFAT_FS` covers FAT16 and FAT32; exFAT and ext4 are not built. The root filesystem is read-only SquashFS, so the mount point has to be on a writable filesystem — the overlay makes `/mnt` writable, so `/mnt/sd` works.
 
@@ -273,9 +277,9 @@ mount -t vfat /dev/mmcblk0p1 /mnt/sd
 
 `mount` without `-t` would probe the filesystem with `blkid` first; naming the type avoids the probe and gives a clearer error when the card is not FAT. A card with an MBR or GPT partition table gets `mmcblk0p1`, `p2` and so on; a card formatted without a partition table is mounted as `/dev/mmcblk0` directly.
 
-## Worked examples
+### Worked examples
 
-### Example 1: the negotiated bus mode
+#### Example 1: the negotiated bus mode
 
 With a high-speed SD card inserted and debugfs mounted:
 
@@ -300,7 +304,7 @@ driver type:	0 (invalid)
 
 `clock` is the rate the core asked for, taken from `max-frequency`; `actual clock` is deliberately filtered out because it is whatever the CCU could round the request to, which depends on the PLL settings the bootloader left. `timing spec: 2` is `MMC_TIMING_SD_HS` from `include/linux/mmc/mmc.h`, and `bus width: 2` is four bits. A card that only supports standard speed would show timing spec 1 and 25 MHz.
 
-### Example 2: card insertion and removal
+#### Example 2: card insertion and removal
 
 With the card detect wired to `PF6`, inserting a card after boot triggers a detect event and the core scans the card:
 
@@ -318,7 +322,9 @@ mmc0: card <rca> removed
 
 The first two lines come from `mmc_add_card()` and `mmc_blk_probe()`; the third from the removal path. `<rca>` is the four-hex-digit relative card address assigned during identification, `<name>` is the product name from the CID, and `<capacity>` is printed by `string_get_size()`. Removing the card without unmounting leaves the mount point returning I/O errors; unmount first.
 
-## Limitations
+## Limits, troubleshooting, and links
+
+### Limitations
 
 | Limitation | Detail |
 | --- | --- |
@@ -331,7 +337,7 @@ The first two lines come from `mmc_add_card()` and `mmc_blk_probe()`; the third 
 | Not a boot device | The system boots from NOR; the card is data storage only |
 | Shared `PC` pads on SMHC2 | Enabling eMMC would take `PC0`-`PC5` from SPI0/SPIF |
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -343,7 +349,7 @@ The first two lines come from `mmc_add_card()` and `mmc_blk_probe()`; the third 
 | Card removed while mounted | Mount point now returns I/O errors | Unmount before removing; remount after reinserting |
 | Enabling `&sdc2` breaks the flash | SMHC2, SPI0 and SPIF share `PC0`-`PC5` | Enable only one of them |
 
-## Related pages
+### Related pages
 
 - [SPI and DMA](spi.md) and [SPIF - SPI NOR flash](spif-nor.md) for the storage the system actually boots from.
 - [Pin multiplexing and GPIO](pinctrl-gpio.md) for the `PF` group and the `PF6` card-detect line.

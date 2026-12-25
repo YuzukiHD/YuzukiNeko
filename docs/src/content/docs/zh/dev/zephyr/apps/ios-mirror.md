@@ -25,15 +25,17 @@ flowchart TB
 RPiPlay 的许可证是 GPL-3.0，所以整个 `ios-screen-mirror` 组件按 GPL-3.0 对待（`Kconfig` 的帮助文字、`CMakeLists.txt`、示例的源码头都写着 `GPL-3.0-or-later`。`src/ios_dnssd.c` 等少数文件头是 Apache-2.0，但它们和 RPiPlay 链接在同一个镜像里）。编进镜像并分发的固件，需要按 GPL-3.0 提供对应的源码。只想用其他协议的投屏，不要打开 `CONFIG_IOS_MIRROR`，不会链入这部分代码。
 :::
 
-## 4.5 兼容变化
+## 快速上手
+
+### 4.5 兼容变化
 
 配套的 4.5 分支已为 Mbed TLS 4/TF-PSA-Crypto 更新 SHA-512、AES-CTR、AES-CBC 配置和加密头文件。请使用该分支的 Kconfig，不要复制旧私有头文件或加密配置。接收器已在 `yuzukineko` 上通过 4.5 编译。下文录像和 AirPlay 现象仍属于原有 4.2.2 验证范围，需要重新进行实体 iOS 设备的发现、播放和重连检查。
 
 4.5 的加密变化见[版本与迁移指南](../zephyr-4-5.md)。
 
-## 准备
+### 准备
 
-### 取得 RPiPlay 子模块
+#### 取得 RPiPlay 子模块
 
 `rpiplay/` 是子模块，没有拉取时目录是空的，编译会找不到 `rpiplay/lib`。在 `zephyr-components` 里拉一下：
 
@@ -42,7 +44,7 @@ cd ~/f101-zephyr/zephyr-components
 git submodule update --init ios-screen-mirror/rpiplay
 ```
 
-### 需要的东西
+#### 需要的东西
 
 | 项 | 说明 |
 | --- | --- |
@@ -51,7 +53,7 @@ git submodule update --init ios-screen-mirror/rpiplay
 | WiFi | 一个 2.4 GHz 或 5 GHz 的 WPA2-PSK（或开放）网络，板子和 iPhone 必须在<strong>同一个二层网络</strong>里，因为发现靠组播 mDNS |
 | iPhone | 带“屏幕镜像”的 iOS 设备。不需要装任何 App |
 
-### WiFi 配置
+#### WiFi 配置
 
 板子的 WiFi 是 AIC8800，驱动和接口详见 [AIC8800 WIFI](../components/aic8800-wifi.md)，这里只说示例怎么用它。示例取 SSID 和密码的顺序（`main.c` 105–134 行 `wifi_load()`）：
 
@@ -76,7 +78,7 @@ my-password-123
 AIC8800 驱动在加入网络时会把 SSID 和密码用 `aic8800` 的日志明文打在串口上（`Connect Wi-Fi: …`、`SET_NETWORK 0 psk "…"`）。串口日志贴给别人之前先把这几行抹掉。
 :::
 
-## 编译
+### 编译
 
 在工作区里执行：
 
@@ -92,7 +94,7 @@ west build -b yuzukineko -d build/ios-mirror zephyr-components/ios-screen-mirror
 
 示例的 `prj.conf` 里选了 `CONFIG_MINIMAL_LIBC=y`：AIC8800 和 RPiPlay 的适配头文件是按最小 C 库写的，自己的应用用这个组件时也要选。
 
-## 运行
+### 运行
 
 用 [编译与运行](../zephyr-build-run.md) 里的任一种方式下载，控制台是 UART1（PB00/PB01，115200 8N1）。调试时用<strong>方式一</strong>：
 
@@ -103,13 +105,13 @@ xfel write 0x40000000 build/ios-mirror/zephyr/zephyr.bin
 xfel exec 0x40000000
 ```
 
-### 运行后的输出
+#### 运行后的输出
 
-#### 1. 启动和加入 WiFi
+##### 1. 启动和加入 WiFi
 
 下载并执行后，屏幕中央出现状态卡片 `Joining the WiFi`。串口依次输出：显示和触摸屏初始化。`ios: Joining the WiFi`。AIC8800 识别为 D80（`chip_id=c3`）并下载固件。读到 TF 卡上的 `wifi.cfg` 后加入网络，出现 `WPA enter FHOST_WPA_STATE_CONNECTED`。DHCP 拿到地址，打印 `ios: address …`。
 
-#### 2. AirPlay 服务启动
+##### 2. AirPlay 服务启动
 
 拿到地址后，串口输出 `airplay: Initialized server socket(s)`、`airplay: "F101 Mirror" on port 7000`、`ios: Screen Mirroring: choose "F101 Mirror"`，屏幕卡片变成 `Screen Mirroring: choose "F101 Mirror"`。`ios: mDNS group joined: -120` 是 `EALREADY`，表示应答器在接口起来时已经加入了组播组，不是故障，见 [启动流程](#启动流程)。
 
@@ -138,7 +140,7 @@ ios: Screen Mirroring: choose "F101 Mirror"
 
 板子屏幕中央是状态卡片，写着 `Screen Mirroring: choose "F101 Mirror"`，等待 iPhone 来连。
 
-#### 3. 在 iPhone 上发现并投屏
+##### 3. 在 iPhone 上发现并投屏
 
 1. iPhone 连到<strong>和板子同一个 WiFi</strong>（同一个网段，路由器不要开“AP 隔离”或“客户端隔离”，否则组播和单播都过不去）。
 2. 从屏幕右上角下拉（有 Home 键的机型从底部上划）打开<strong>控制中心</strong>，点<strong>屏幕镜像</strong>。
@@ -149,7 +151,7 @@ ios: Screen Mirroring: choose "F101 Mirror"
 
 控制中心的屏幕镜像列表里，`F101 Mirror` 带着 Apple TV 的图标，点它开始投屏。
 
-#### 4. 板子上的画面
+##### 4. 板子上的画面
 
 手机选中 F101 Mirror 后，串口依次输出 `ios: phone connected`、`ios: stream profile …`、`ios: first picture <W>x<H>`，之后每 5 秒一行统计，各行含义见 [控制台输出](#控制台输出)。
 
@@ -246,7 +248,9 @@ flowchart TB
 
 从 AirPlay 库到应用的接口只有 `include/ios_zephyr/airplay.h` 里这几个回调，见 [接口](#接口)。
 
-## 功能与修改位置
+## 配置、代码与接口
+
+### 功能与修改位置
 
 | 功能 | 位置 | 怎么改 |
 | --- | --- | --- |
@@ -261,7 +265,7 @@ flowchart TB
 | 通告的屏幕尺寸 | `CMakeLists.txt` 里替换 `raop_handlers.h` 的 `1920`/`1080` | 改 `CONFIG_IOS_MIRROR_WIDTH/HEIGHT` |
 | 音频 | `src/airplay.c` 20–23 行 `audio_process()` | 目前是空函数，见 [功能范围](#功能范围) |
 
-### 启动流程
+#### 启动流程
 
 `main()`（`main.c` 457–511 行）按顺序：
 
@@ -282,7 +286,7 @@ if (ret != 0) {
 }
 ```
 
-### 收到画面：on_video()
+#### 收到画面：on_video()
 
 AirPlay 线程每解出一包 H.264，就调 `on_video()`（`main.c` 359–435 行），它在一把互斥锁里：
 
@@ -293,9 +297,9 @@ AirPlay 线程每解出一包 H.264，就调 `on_video()`（`main.c` 359–435 �
 
 注意：画面按<strong>解出来就显示</strong>，示例没有拿 `pts` 去等时间（`pts` 只是原样交给解码器），所以没有音画同步，也没有丢帧逻辑，延迟取决于解码速度。
 
-## 配置选项
+### 配置选项
 
-### 组件（`ios-screen-mirror/Kconfig`）
+#### 组件（`ios-screen-mirror/Kconfig`）
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
@@ -307,7 +311,7 @@ AirPlay 线程每解出一包 H.264，就调 `on_video()`（`main.c` 359–435 �
 | `CONFIG_IOS_MIRROR_THREAD_STACK` | 10240 | AirPlay 库每个线程的栈（字节），最忙的 HTTP/RTSP 线程约用 6 KB |
 | `CONFIG_IOS_MIRROR_THREAD_PRIORITY` | 8 | AirPlay 库线程的优先级 |
 
-### 示例（`samples/ios_player/Kconfig`）
+#### 示例（`samples/ios_player/Kconfig`）
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
@@ -323,7 +327,7 @@ west build -b yuzukineko -d build/ios-mirror zephyr-components/ios-screen-mirror
   -DCONFIG_SAMPLE_IOS_WIFI_PSK='"my-password-123"' -DCONFIG_IOS_MIRROR_NAME='"Board A"'
 ```
 
-### `prj.conf` 里和投屏有关的选项
+#### `prj.conf` 里和投屏有关的选项
 
 | 选项 | 作用 |
 | --- | --- |
@@ -346,7 +350,7 @@ west build -b yuzukineko -d build/ios-mirror zephyr-components/ios-screen-mirror
 
 `boards/yuzukineko.conf` 和 `boards/yuzukineko.overlay` 打开了 GT967 触摸屏并把它注册成 LVGL 的指针输入，`main.c` 没有处理触摸，状态卡片只用来显示。
 
-## 代码结构
+### 代码结构
 
 | 文件 | 内容 |
 | --- | --- |
@@ -358,7 +362,7 @@ west build -b yuzukineko -d build/ios-mirror zephyr-components/ios-screen-mirror
 | `src/ios_posix.c`、`shim/` | POSIX 适配：线程、`gettimeofday`、`clock_gettime`、`sscanf`、套接字封装、缺失的头文件 |
 | `rpiplay/lib/` | RPiPlay：`raop`（RTSP/HTTP 服务）、`raop_rtp_mirror`（镜像数据流）、`raop_ntp`、`pairing`、`playfair`（FairPlay） |
 
-## 接口
+### 接口
 
 `include/ios_zephyr/airplay.h`：
 
@@ -397,7 +401,9 @@ void airplay_stop(void);
 
 没有音频回调：`src/airplay.c` 里把 RPiPlay 的 `audio_process` 设成了空函数。
 
-## 控制台输出
+## 日志、范围与排错
+
+### 控制台输出
 
 下面是各条输出的格式，来自 `main.c` 和 `src/airplay.c`：
 
@@ -415,7 +421,7 @@ void airplay_stop(void);
 | `ios: decoder not taking data (...)` | 解码器长时间不收数据 |
 | `ios: feed error <错误码>` | 喂数据出错 |
 
-## 功能范围
+### 功能范围
 
 - <strong>只显示画面，不支持声音</strong>；需要声音时在 `audio_process()` 里接 I2S/codec。`src/airplay.c` 的 `audio_process()` 是空函数，AirPlay 音频数据被接收后直接丢弃，板子不播放。
 - <strong>分辨率受解码器内存限制</strong>。`Kconfig` 里写明：手机竖屏流（约 448×972）可以，横屏 1920×1080 会被拒绝，屏幕显示 `Unsupported resolution`。判据是 `宽 × 高 × 3/2 × (2 + HOLD_FRAMES)` 不超过 `CONFIG_VDEC_SUNXI_MAX_MEMORY_KB - 512` KB（该选项当前为 8192）。
@@ -427,7 +433,7 @@ void airplay_stop(void);
 - <strong>手机兼容性</strong>：协议部分沿用 RPiPlay 的实现（伪装成 `AppleTV2,1`，`srcvers` 220.68）。
 - <strong>许可证</strong>：GPL-3.0，见页首。
 
-## 排错
+### 排错
 
 | 现象 | 原因与处理 |
 | --- | --- |

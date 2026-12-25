@@ -17,7 +17,9 @@ flowchart TB
 
 Before you start, complete [Setting up the development environment](../zephyr-setup-env.md) and [Getting the Zephyr source](../zephyr-get-source.md). The WiFi part uses the [AIC8800 WIFI](../components/aic8800-wifi.md) driver; for the details of scanning, connecting and DHCP see that page.
 
-## 4.5 crypto changes and protocol choice
+## Getting started
+
+### 4.5 crypto changes and protocol choice
 
 On 4.5 the module selects native Mbed TLS/PSA options for RSA, X.509, SHA, HKDF and AES-GCM. RSA generation and HKDF use PSA APIs. Use `CONFIG_MBEDTLS_SSL_PROTO_TLS1_3=y`; the old `mirror_mbedtls.h` user header is removed. Keep the old header/configuration only with the 4.2.2 branch. The maintained sample built on 4.5, and its crypto host regression passed with ASan/UBSan plus independent RSA, certificate and HKDF/GCM checks:
 
@@ -31,9 +33,9 @@ This host test needs CMake, a host C compiler, Python’s `cryptography` package
 
 This receiver uses ADB/scrcpy and developer debugging. For the phone's Wireless display / Screen mirroring menu without ADB, use [Miracast](miracast.md).
 
-## Preparation
+### Preparation
 
-### What you need
+#### What you need
 
 - Board: `yuzukineko`, using AIC8800 WiFi, the 1024×768 MIPI-DSI panel, the GT967 touchscreen (up to 5 points) and the TF card slot.
 - Phone: an Android phone. Choose one of two connection methods: run `adb tcpip` once over a USB cable (any Android version), or use "Wireless debugging" (Android 11 and above).
@@ -41,16 +43,16 @@ This receiver uses ADB/scrcpy and developer debugging. For the phone's Wireless 
 - Network: the board and the phone are in the same WiFi, and the router must not have client isolation enabled; when using wireless debugging the router must also forward mDNS multicast.
 - Computer: to download the scrcpy server; the `adb tcpip` method also needs `adb`.
 
-### Preparing the phone
+#### Preparing the phone
 
-#### Turning on developer options
+##### Turning on developer options
 
 1. Settings → About phone → tap "Build number" 7 times to enter developer mode.
 2. Settings → System → Developer options (the menu location differs between vendors).
 3. Turn on "USB debugging".
 4. Some vendors (MIUI-based systems, for example) also have a "USB debugging (Security settings)"; if it is not turned on, the system rejects touch and key injection. The picture is unaffected, so the symptom is "you can watch but not tap".
 
-#### Method one: adb tcpip (fixed address)
+##### Method one: adb tcpip (fixed address)
 
 Connect the phone to the computer over USB and run once:
 
@@ -63,7 +65,7 @@ In the output of the second command the address after `src` is the phone's WiFi 
 
 Write the phone address into the board's configuration `CONFIG_SAMPLE_MIRROR_PHONE_IP` (see [Setting the phone address before building](#setting-the-phone-address-before-building)); once the board has started it connects directly to port 5555 of this address. On the first connection the phone pops up "Allow USB debugging?", where you tick "Always allow" and then tap allow; the board waits up to 60 seconds (`accept_timeout_ms` of `adb_connect()`, passed in by `scrcpy_start()`).
 
-#### Method two: wireless debugging (no address, no USB)
+##### Method two: wireless debugging (no address, no USB)
 
 Requires Android 11 or above, with the phone and the board in the same WiFi.
 
@@ -74,7 +76,7 @@ Requires Android 11 or above, with the phone and the board in the same WiFi.
 
 Leaving `CONFIG_SAMPLE_MIRROR_PHONE_IP` empty selects this method (the default). Pairing is needed only before the key is first accepted by the phone; if the key is changed or the pairing record is deleted on the phone, the connection returns `-EACCES` and the board shows the QR code again.
 
-### The scrcpy server
+#### The scrcpy server
 
 The scrcpy server is a jar (in fact a zip containing `classes.dex`) which the board pushes to `/data/local/tmp/scrcpy-server.jar` on the phone and then starts with `app_process`. **The version must match the one configured on the board**: `CONFIG_SAMPLE_MIRROR_SERVER_VERSION` defaults to `3.3.1`, and when it starts the server compares the version number in the command line and exits if it does not match (the board prints the server's output as `server: …`).
 
@@ -92,7 +94,7 @@ There is no need for a manual `adb push`: on every connection `adb_push_file()` 
 
 To change version: change both the jar on the card and `CONFIG_SAMPLE_MIRROR_SERVER_VERSION`. The server's control-message format changes with the version; the message layout in `scrcpy.c` corresponds to 3.x, and moving to another major version requires checking it against scrcpy's `doc/develop.md`.
 
-### Configuring WiFi
+#### Configuring WiFi
 
 For the WiFi driver, firmware loading and the `net_mgmt` interface see [AIC8800 WIFI](../components/aic8800-wifi.md). The parts this example uses:
 
@@ -114,7 +116,7 @@ How the example obtains the network name and password, trying in turn:
 When joining a network the AIC8800 driver prints the SSID and password in plaintext on the serial port in its `aic8800` log (`Connect Wi-Fi: …`, `SET_NETWORK 0 psk "…"`). Blank out these lines before pasting the serial log to anyone. The log pasted in this document has already had them replaced with the `<SSID>` and `<PSK>` placeholders.
 :::
 
-## Building
+### Building
 
 The component and the WiFi driver are both Zephyr modules under `zephyr-components`. The example's `CMakeLists.txt` adds them to `ZEPHYR_EXTRA_MODULES` itself:
 
@@ -138,7 +140,7 @@ The artifact is `build/android-mirror/zephyr/zephyr.bin`, 7567584 bytes (about 7
 
 The example's `prj.conf` sets `CONFIG_MINIMAL_LIBC=y`: the `compat/` headers of the AIC8800 driver are written for the minimal C library, and with the board's default picolibc they clash over the declaration of `getchar`, see [AIC8800 WIFI](../components/aic8800-wifi.md). Your own application must set this too when it uses the driver.
 
-### Setting the phone address before building
+#### Setting the phone address before building
 
 When using the adb tcpip method, write the phone address into the example directory's `prj.conf` (the string must be quoted):
 
@@ -148,7 +150,7 @@ CONFIG_SAMPLE_MIRROR_PHONE_IP="192.168.1.23"
 
 The initial WiFi can be given the same way: `CONFIG_SAMPLE_MIRROR_WIFI_SSID="…"` and `CONFIG_SAMPLE_MIRROR_WIFI_PSK="…"`, saving you from typing them on the screen. After changing `prj.conf`, switch to a new build directory or add `-p` to `west build`, otherwise the old values in the CMake cache take effect.
 
-## Running
+### Running
 
 For the download procedure see [Building and running](../zephyr-build-run.md); the console is UART1 (PB00/PB01, 115200 8N1). The image is 7.2 MiB; use method one while debugging:
 
@@ -163,13 +165,13 @@ xfel exec 0x40000000
 The board has only one USB-C port, which is both the xfel download port and the UF2 drive port. Download first, then connect other devices.
 :::
 
-### Downloading and starting
+#### Downloading and starting
 
 Put `scrcpy-server.jar` in the root directory of the TF card, insert it into the board, and power on or download.
 
 The serial port first prints the boot banner, then the display driver prints `1024x768 @ 60 Hz`, GT967 reports its firmware version, the configuration updates to `1024x768, 5 point(s)`, and the touchscreen and display are ready.
 
-### Connecting to WiFi
+#### Connecting to WiFi
 
 The status box in the top left corner of the screen shows `joining the WiFi`. When there is already a saved `wifi.cfg` on the TF card, the board reads it and connects directly without going through the settings form; on first use, or when it cannot connect, the WiFi settings form appears on the screen, where you select a network, enter the password and connect.
 
@@ -246,7 +248,7 @@ wifi: connect ok (0)
 wifi: address 192.168.1.55
 ```
 
-### Connecting to the phone
+#### Connecting to the phone
 
 Method one: the phone has already run `adb tcpip 5555`, and the status bar on the screen shows `connecting to the phone`, `copying the server`, `starting the server` and `waiting for the first picture` in turn. The first connection needs an allow tap on the phone.
 
@@ -256,7 +258,7 @@ Method two: after wireless debugging is turned on on the phone, the screen shows
 
 The picture above is the QR code shown when it has never been paired; the small line of text below it is the path to follow on the phone, and at the very bottom is `Waiting for the phone to scan`.
 
-### Operating the mirrored picture
+#### Operating the mirrored picture
 
 Once the phone's picture appears, tapping anywhere in the picture is the same as tapping the corresponding place on the phone. The column of three round keys on the right of the screen is back, home and recent tasks, and the top right corner is settings.
 
@@ -268,7 +270,7 @@ The phone is on the left and the board's screen on the right: the phone is in po
 
 Tapping the settings key in the top right corner brings up this menu: `Change WiFi network` reopens the WiFi settings form, `Pair a new phone` pairs again, and `Close` closes the menu.
 
-### Status text on the screen
+#### Status text on the screen
 
 The text in the status bar comes from `ui_set_status()`; what `main.c` and `scrcpy.c` write is the original English:
 
@@ -290,7 +292,9 @@ The text in the status bar comes from `ui_set_status()`; what `main.c` and `scrc
 | `waiting for the first picture` | both streams are open, waiting for the first frame |
 | `connection lost, retrying` | the stream dropped, retrying after 3 seconds |
 
-## Features and where to change them
+## Configuration and codebase
+
+### Features and where to change them
 
 | Feature | Location | How to change |
 | --- | --- | --- |
@@ -305,9 +309,9 @@ The text in the status bar comes from `ui_set_status()`; what `main.c` and `scrc
 | Settings menu items | `menu_build()` in `ui.c`, lines 492–493 | Change `items[]`, and handle the new `enum ui_action` in the loop in `main()` |
 | WiFi configuration file location | `WIFI_CFG` at line 153 of `main.c` | Change the macro |
 
-## Configuration options
+### Configuration options
 
-### Component (`android-screen-mirror/Kconfig`)
+#### Component (`android-screen-mirror/Kconfig`)
 
 | Option | Default | Notes |
 | --- | --- | --- |
@@ -318,7 +322,7 @@ The text in the status bar comes from `ui_set_status()`; what `main.c` and `scrc
 
 The 4.2.2 baseline uses `CONFIG_MBEDTLS_USER_CONFIG_FILE="mirror_mbedtls.h"` for PEM, X.509 creation and TLS key export. On 4.5 the header is removed and native component Kconfig selects the dependencies; do not set that user configuration on 4.5.
 
-### Example (`samples/mirror_player/Kconfig`)
+#### Example (`samples/mirror_player/Kconfig`)
 
 | Option | Default | Notes |
 | --- | --- | --- |
@@ -333,7 +337,7 @@ The 4.2.2 baseline uses `CONFIG_MBEDTLS_USER_CONFIG_FILE="mirror_mbedtls.h"` for
 | `CONFIG_SAMPLE_MIRROR_MAX_FPS` | 30 | Frame-rate ceiling |
 | `CONFIG_SAMPLE_MIRROR_BIT_RATE` | 4000000 | Video bit rate (bits per second) |
 
-### Screen-mirroring options in prj.conf
+#### Screen-mirroring options in prj.conf
 
 | Option | Effect |
 | --- | --- |
@@ -369,7 +373,7 @@ The 4.2.2 baseline uses `CONFIG_MBEDTLS_USER_CONFIG_FILE="mirror_mbedtls.h"` for
 | `CONFIG_INPUT_THREAD_PRIORITY=4` | Input thread priority, in `boards/yuzukineko.conf` |
 | `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS=5` | The touchscreen reports at most 5 points, in `boards/yuzukineko.conf` |
 
-## Code structure
+### Code structure
 
 | File | Contents |
 | --- | --- |
@@ -393,7 +397,7 @@ Threads:
 | `ui` | 7 | LVGL |
 | input thread | 4 (`CONFIG_INPUT_THREAD_PRIORITY`) | events from the touch driver; its priority is above the main thread's so fingers are not lost while decoding |
 
-### The scrcpy session
+#### The scrcpy session
 
 The main steps of `scrcpy_start()`; the command-line string is the key=value parameters of the scrcpy 3.x server:
 
@@ -438,7 +442,7 @@ A few notes:
 - The server takes time to start, so the video stream is retried up to 60 times at 250 ms intervals, 15 seconds in total.
 - Messages from the server on the control stream (clipboard) are dropped directly (`drop_sink`).
 
-### Decoding and display
+#### Decoding and display
 
 The session loop reads packets, feeds the decoder and takes frames:
 
@@ -529,7 +533,7 @@ static void put_up(struct scrcpy *s, struct vdec_frame *f)
 
 `scrcpy_video_backlog()` is the number of bytes not yet read from the video stream's ring buffer. A backlog of more than 96 KB means decoding or display cannot keep up; that frame is not shown, trading a dropped frame for low latency.
 
-### Finding the phone and pairing
+#### Finding the phone and pairing
 
 ```c
 static void connect_round(uint8_t *pkt)
@@ -564,9 +568,11 @@ static void connect_round(uint8_t *pkt)
 }
 ```
 
-## Protocol flow
+## Protocol and touch implementation
 
-### Overview
+### Protocol flow
+
+#### Overview
 
 ```mermaid
 flowchart TD
@@ -584,7 +590,7 @@ flowchart TD
     H --> A2
 ```
 
-### Sequence: method one, adb tcpip
+#### Sequence: method one, adb tcpip
 
 ```mermaid
 sequenceDiagram
@@ -620,7 +626,7 @@ sequenceDiagram
     B->>S: touch / key messages (control stream)
 ```
 
-### Sequence: method two, wireless debugging
+#### Sequence: method two, wireless debugging
 
 ```mermaid
 sequenceDiagram
@@ -653,7 +659,7 @@ sequenceDiagram
 
 The ADB packet header is 24 bytes: command, `arg0`, `arg1`, length, checksum, command complement. `adb.c` implements `CNXN`, `AUTH`, `STLS`, `OPEN`, `OKAY`, `WRTE` and `CLSE`. One connection has at most 4 streams at once (`MAX_STREAMS`): one each for shell, video and control, and the sync stream used while pushing the server is the fourth, so it must be closed once the push is done.
 
-### Data flow
+#### Data flow
 
 ```mermaid
 flowchart TB
@@ -675,7 +681,7 @@ flowchart TB
     ADBD --> INJ
 ```
 
-## Touch mapping
+### Touch mapping
 
 The touchscreen is the GT967 and the board's resolution is 1024×768. Input events are recorded by slot into `fingers[]` in `touch_event()` (at most 5 slots), waking the `touch_relay` thread; the thread polls every 8 ms while a finger is down and sleeps until the next event when there is none.
 
@@ -783,9 +789,11 @@ Keys are `INJECT_KEYCODE` (type 0, 14 bytes): action 0/1 means press/release, fo
 | middle (home) | 3 | `SCRCPY_KEY_HOME` |
 | right (recent tasks) | 187 | `SCRCPY_KEY_APP_SWITCH` |
 
-## Scope
+## Scope and troubleshooting
 
-### Latency
+### Scope
+
+#### Latency
 
 The end-to-end latency (from a change on the phone to a change on the board's picture) is made up of these parts:
 
@@ -802,7 +810,7 @@ At the default bit rate of 4 Mbit/s (about 500000 bytes per second), a backlog o
 
 The picture is not audio/video synchronised: decoded frames are submitted immediately, without looking at the pts.
 
-### Unsupported features
+#### Unsupported features
 
 | Item | Situation |
 | --- | --- |
@@ -823,19 +831,19 @@ The picture is not audio/video synchronised: decoded frames are submitted immedi
 | version | the server and client versions must match; the message layout in `scrcpy.c` corresponds to scrcpy 3.x |
 | phone reboot | the port 5555 of the `adb tcpip` method disappears after a phone reboot and has to be run again |
 
-### No certificate verification
+#### No certificate verification
 
 `tls_io.c` sets mbed TLS to `MBEDTLS_SSL_VERIFY_NONE` and does not check the certificate the phone presents. This is dictated by the ADB protocol: adbd and the pairing service use a self-signed certificate generated by the phone itself, issued by no CA, and there is no fingerprint the board could have in advance; the direction of ADB authentication is the phone recognising the client: the phone verifies the client certificate the board presents against the client key it recorded at pairing time. The board has no way to recognise the phone. The protection during pairing rests on the one-time password in the QR code (SPAKE2); someone without this password cannot complete pairing.
 
 To verify it, remember the phone certificate's fingerprint from the first connection in `tls_io.c` and compare against it afterwards (similar to SSH's trust on first use); the example does not do this check.
 
-### Random numbers
+#### Random numbers
 
 The random numbers used by the ADB RSA key, the TLS handshake and pairing all go through `adb_rng()`, which calls `sys_rand_get()`. On this board its source is `CONFIG_TEST_RANDOM_GENERATOR=y`, a pseudo-random generator for testing whose output is predictable.
 
 The F101 SoC has a hardware random-number generator (TRNG) that the example does not use: Zephyr has no Allwinner `entropy` driver, and the devicetree has no TRNG node. When you need it, add an `entropy` driver and select `CONFIG_ENTROPY_GENERATOR`, remove `CONFIG_TEST_RANDOM_GENERATOR`, and the application code does not change. Until then, do not use the generated ADB private key as a secure key.
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause and handling |
 | --- | --- |

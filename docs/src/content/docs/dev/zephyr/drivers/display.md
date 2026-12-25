@@ -234,11 +234,13 @@ A command sequence is a run of numbers, assembled with the macros in `include/ze
 | `de-active` | Active level of the data enable |
 | `pixelclk-active` | 1 means data is output on the rising edge of the pixel clock, 0 the falling edge |
 
-## Adapting a parallel RGB panel
+## Panel adaptation guide
+
+### Adapting a parallel RGB panel
 
 Take the 1024×600 RGB666 panel on `f101_evb` as the example. Adaptation is six steps, and the data for each step comes from the panel's datasheet.
 
-### Step 1: timing
+#### Step 1: timing
 
 Copy the following numbers from the timing table of the datasheet into `display-timings`:
 
@@ -257,7 +259,7 @@ Copy the following numbers from the timing table of the datasheet into `display-
 
 Check the pixel clock: (1024 + 20 + 161 + 35) × (600 + 10 + 15 + 25) = 1240 × 650 = 806 000 pixel clocks per frame; divided by 49 MHz that is a frame rate of 60.8 Hz. The frame rate you compute must lie within the range the datasheet allows.
 
-### Step 2: data format and pins
+#### Step 2: data format and pins
 
 `bus-format` tells the driver how many data lines the screen has and how they are arranged:
 
@@ -288,7 +290,7 @@ Write the pins the screen uses — data lines, pixel clock, DE, HSYNC, VSYNC —
 
 The full set of 22 pins is in `f101_evb.dts`; the name of each mux function on each pin (`LCD0-Dx`, `LCD0-CLK`, `LCD0-DE`, `LCD0-HSYNC`, `LCD0-VSYNC`) is in the [pin multiplexing table](../../../hardware/mux.md).
 
-### Step 3: enable the pipeline and link it up
+#### Step 3: enable the pipeline and link it up
 
 ```c
 &de0 { status = "okay"; brightness = <50>; contrast = <50>; saturation = <57>; hue = <50>; };
@@ -337,7 +339,7 @@ chosen {
 };
 ```
 
-### Step 4: the panel node
+#### Step 4: the panel node
 
 ```c
 / {
@@ -376,7 +378,7 @@ chosen {
 };
 ```
 
-### Step 5: backlight
+#### Step 5: backlight
 
 A PWM backlight, period 20 µs (50 kHz), lit by a low level, with a starting brightness of 250 (full scale 255). `pwms` refers to PWM_BL on `f101_evb`; for the usage see [PWM](pwm.md):
 
@@ -400,7 +402,7 @@ backlight0: backlight {
 };
 ```
 
-### Step 6: panels that need SPI initialization
+#### Step 6: panels that need SPI initialization
 
 Some RGB panels (for example those with driver ICs of the ST7701S or ILI9806 kind) must have registers written through a 3-wire or 4-wire SPI interface after power-up before they show anything. `panel-simple` sends these commands with software-emulated SPI:
 
@@ -425,15 +427,15 @@ panel0: panel {
 
 `spi-mode` takes `"none"` (the default), `"3wire-9bit"` or `"4wire-8bit"` (for 4-wire, add `spi-dc-gpios` as well). This section is a demonstration of the notation; the actual registers and values are whatever your panel's initialization code says; the panel on `f101_evb` needs no SPI initialization.
 
-### LVDS panels
+#### LVDS panels
 
 An LVDS panel uses `panel-simple` with `bus-format = "rgb666-1x7x3-spwg"` (or `rgb888-1x7x4-spwg`, `rgb888-1x7x4-jeida`), the encoder node is `lvds0`, and it uses the D-PHY. `samples/drivers/display/boards/evb_lvds.overlay` is an overlay for a 1280×800 single-link LVDS panel.
 
-## Adapting a MIPI DSI panel
+### Adapting a MIPI DSI panel
 
 Take the 1024×768 IPS panel on the `yuzukineko` carrier board (driver IC JD9168S, 4 data lanes) as the example. The difference between a DSI panel and an RGB panel is that the data travels over differential DSI lanes, and the panel's initialization commands also go over DSI, sent as DCS commands in `init-sequence`.
 
-### Step 1: timing
+#### Step 1: timing
 
 The timings from the datasheet are copied into `display-timings`, just as for an RGB panel (the table below holds the values actually used in the board file, which differ from the ones the datasheet gives; for the reason see the adaptation section later):
 
@@ -448,7 +450,7 @@ Check: (1024 + 10 + 40 + 40) × (768 + 8 + 12 + 21) = 1114 × 809 = 901 226 pixe
 
 The bit rate of each DSI data lane is derived from the pixel clock: 24 bits per pixel, spread over 4 lanes, gives 54 MHz × 24 ÷ 4 = 324 Mbit/s, and `dphy: D-PHY 4 lane(s), HS clock 324000000 Hz` in the boot log is exactly that number. Change the lane count or the pixel format and this rate changes with them; make sure it stays within the range that both the D-PHY and the panel support.
 
-### Step 2: pins and D-PHY
+#### Step 2: pins and D-PHY
 
 The DSI differential pairs are a dedicated function; write them into `dsi_pins`, and `allwinner,drive-level` raises the drive strength:
 
@@ -468,7 +470,7 @@ The DSI differential pairs are a dedicated function; write them into `dsi_pins`,
 };
 ```
 
-### Step 3: enable the pipeline and link it up
+#### Step 3: enable the pipeline and link it up
 
 As with RGB, first enable `de0`, `tcon_top0`, `tcon_lcd0` and `display` (`width`, `height` written as 1024, 768), then enable the D-PHY and the DSI encoder and link the output to the panel:
 
@@ -498,7 +500,7 @@ As with RGB, first enable `de0`, `tcon_top0`, `tcon_lcd0` and `display` (`width`
 };
 ```
 
-### Step 4: the panel node
+#### Step 4: the panel node
 
 ```c
 / {
@@ -574,7 +576,7 @@ Properties specific to `panel-dsi`:
 
 The initialization commands come from the initialization code the panel vendor supplies; for how to convert them see [adapting a new MIPI panel from vendor documentation](#adapting-a-new-mipi-panel-from-vendor-documentation) later.
 
-### Step 5: backlight
+#### Step 5: backlight
 
 The carrier board panel's backlight is on channel 2 of the general-purpose PWM (PD22) and is lit by a low level, see [PWM](pwm.md):
 
@@ -589,7 +591,7 @@ The carrier board panel's backlight is on channel 2 of the general-purpose PWM (
 };
 ```
 
-### Debugging
+#### Debugging
 
 | Observation | Possible cause |
 | --- | --- |
@@ -602,11 +604,11 @@ The carrier board panel's backlight is on channel 2 of the general-purpose PWM (
 | Flicker, tearing | The pixel clock is too low or too high; `pixelclk-active` is inverted; for an RGB panel try `clk-phase` |
 | To rule out the display engine and only see whether the panel accepts the timing | `CONFIG_DISPLAY_BOOT_COLORBAR=y`; at boot the TCON then outputs colour bars directly, without going through the display engine |
 
-## Adapting a new MIPI panel from vendor documentation
+### Adapting a new MIPI panel from vendor documentation
 
 What the panel vendor gives you cannot be used directly: its format is written for another platform. The work of adaptation is to map each item in the vendor documentation onto one property of the `panel-dsi` node in the devicetree. Below, the carrier board panel D320C2403V1 (MIPI) is the example, from receiving the documentation all the way to a lit panel.
 
-### What the vendor gives you
+#### What the vendor gives you
 
 | Document | Content | What it fills in |
 | --- | --- | --- |
@@ -615,7 +617,7 @@ What the panel vendor gives you cannot be used directly: its format is written f
 | `JD9168S_DS_Preliminary_V0.10_20221130.pdf` (driver IC datasheet) | Reset timing, the wait times of the sleep commands, the timing limits of DSI video mode | `power-on-sequence`, `exit-sequence`, a sensible range for the `display-timings` |
 | The touch IC's documentation and driver (`GT967 Datasheet English.pdf`, `gt9xx.c`, `gt9xx.h`) | The touch controller | Not part of the display; handled by Zephyr's GT967 touch driver `drivers/input/input_gt967.c` |
 
-### Step 1: copy the interface information from the datasheet
+#### Step 1: copy the interface information from the datasheet
 
 The data in the module datasheet that relates to the display interface, item by item onto the devicetree:
 
@@ -633,7 +635,7 @@ The data in the module datasheet that relates to the display interface, item by 
 
 The differential pairs on the pins (D0P/D0N…) connect on the FPC to the SoC's DSI pins; on the SoC side these are fixed as PD12…PD21 mux function 4, which is `dsi_pins` in the devicetree and needs no change. The driver IC uses the `LANSEL` pin to select 2, 3 or 4 lanes, which the wiring on the module decides; the pin table in the datasheet has four pairs of data lines, so four lanes are used.
 
-### Step 2: timing
+#### Step 2: timing
 
 Section 8, "Timing Characteristics", of the datasheet gives a block of parameters in code form:
 
@@ -715,7 +717,7 @@ The procedure for adapting a new panel:
 2. Pass the driver's check first: `hsync-len`, `hback-porch` and `hfront-porch` must not be below the minimum values in the table above (4, 4, 5 for RGB888), or the log will show `horizontal blanking too short for DSI sync packets`; then check against the limits of the driver IC datasheet: HS + HBP ≥ 500 ns, HFP ≥ 400 ns, and VS and VBP must not be too small. Widen the datasheet's numbers where they are not enough, while keeping the frame rate near 60 Hz (pixel clock ≥ total pixel count × frame rate);
 3. The bit rate of each data lane = pixel clock × bits per pixel ÷ lane count (54 MHz × 24 ÷ 4 = 324 Mbit/s), and it must be within the range the chip and the D-PHY support.
 
-### Step 3: turn the initialization code into init-sequence
+#### Step 3: turn the initialization code into init-sequence
 
 The contents of `INIT.txt` look like this (excerpt):
 
@@ -827,7 +829,7 @@ This `INIT.txt` has 32 commands in all, and the script's output matches the 32 e
 
 The intermediate registers in the initialization code (`df`, `de`, `b2`, `c1`, `c8` and the like) are agreed between the panel vendor and the driver IC; there is no need to understand them, copy them as they are, and do not change the order.
 
-### Step 4: power-up, reset and sleep timing
+#### Step 4: power-up, reset and sleep timing
 
 The timing numbers in the driver IC datasheet:
 
@@ -854,7 +856,7 @@ power-off-sequence = <SUNXI_CMD_GPIO(SUNXI_PIN(ALLWINNER_PIO_PD, 9), 0)>;
 
 The active level of the reset pin is written directly as the physical level (0 or 1) in `SUNXI_CMD_GPIO`, without regard to `GPIO_ACTIVE_LOW`. `LCD_REST` is active low, so "pull low" is 0.
 
-### Step 5: assemble, build, run on the board
+#### Step 5: assemble, build, run on the board
 
 Put the results of the steps above into the `panel-dsi` node (the full node is in "Adapting a MIPI DSI panel" above):
 
@@ -895,7 +897,7 @@ display: dphy: D-PHY 4 lane(s), HS clock 324000000 Hz
 | `1024x768@59.918Hz` | the frame rate computed from `display-timings` |
 | `HS clock 324000000 Hz` | the bit rate of each data lane, see step 2 |
 
-### When the vendor's code is in another format
+#### When the vendor's code is in another format
 
 The vendor does not always supply the `INIT.txt` format; some common notations and their conversions:
 
@@ -911,7 +913,7 @@ The vendor does not always supply the `INIT.txt` format; some common notations a
 
 There are only two rules: join the command and its parameters into one run and count how many bytes that is; and put the delay that follows immediately into the first parameter of that command. All bytes are kept as they are, never rearranged. If the vendor's code distinguishes DCS and Generic, use the corresponding macro; when you cannot tell, use DCS first.
 
-### Checklist for adapting a new panel
+#### Checklist for adapting a new panel
 
 1. Datasheet: resolution, size, lane count, colour depth → `width`/`height`/`width-mm`/`height-mm`/`data-lanes`/`mipi-dsi-format`;
 2. Datasheet: timing → `display-timings`, checking the porch limits against the driver IC datasheet and computing the frame rate and the bit rate;

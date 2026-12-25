@@ -43,7 +43,9 @@ LVGL draws the user interface on the ARGB frame buffer plane. The video, the pho
 
 Before you start, first complete [Setting up the development environment](../zephyr-setup-env.md) and [Getting the Zephyr source](../zephyr-get-source.md).
 
-## Preparation
+## Building and using
+
+### Preparation
 
 Put the files on a TF card (FAT or exFAT, long file names). Nothing is formatted by the player.
 
@@ -60,7 +62,7 @@ For a quick seek in a video give the encoder a key frame every one or two second
 
 The application does not currently use the slot’s card-detect GPIO, so a thread tries to mount a missing card every 3 seconds and notices a card that stops answering. The player starts without a card and picks it up when it appears (the interface then reloads the saved theme and brightness from it).
 
-## Building
+### Building
 
 ```mermaid
 flowchart LR
@@ -77,11 +79,11 @@ west build -b yuzukineko -d build/nekobox zephyr-components/nekobox
 
 The top `CMakeLists.txt` adds the emulator, Wi-Fi, DLNA and Miracast modules that sit next to the application (`../mgba`, `../gbsp`, `../nes`, `../aic8800`, `../dlna`, `../miracast`) with `ZEPHYR_EXTRA_MODULES`, so nothing has to be passed on the command line. The output is `build/nekobox/zephyr/zephyr.bin`; the image is linked into the XIP window, not at `0x40000000` like the other samples.
 
-## Running: XIP from the flash
+### Running: XIP from the flash
 
 The image runs in place from the SPI NOR flash: it is linked into the window of the SPIF controller (`CONFIG_XIP`, `boards/yuzukineko.overlay`, 6 MiB at `0x0e000000`). Code and read-only data are fetched from the flash; only `.data`, `.bss` and the heap are in RAM. The window has to be mapped before the first instruction, which the SyterKit application `xip-boot` does: it brings up the PSRAM (312 MHz; at 252 MHz the video decoder, which shares the bus with the display, dropped pictures of a 540p/30 fps film in heavy scenes) and the flash, maps the flash from offset `0x80000` at `0x0e000000` and jumps there. The console is UART1 (PB0/PB1), 115200 8N1.
 
-### During development
+#### During development
 
 The stub is not written to the flash, so the board enters FEL at every power cycle and the loader runs from RAM. With the board in FEL mode:
 
@@ -115,7 +117,7 @@ xfel exec 0x20000
 
 The sampling parameters at NOR `0x20000` and the loader's RAM address are separate address spaces; this flow preserves the parameters and empty boot area. The 312 MHz/540p performance observations describe an older build.
 
-### Complete flash image
+#### Complete flash image
 
 Use this only when a complete standalone boot image is required. It overwrites the NOR boot area and parameters before the application; the next power-on no longer enters FEL automatically. Use the RAM loader flow above for daily development.
 
@@ -153,7 +155,7 @@ The image occupies the flash from `0x80000` on, so it overlaps the application a
 
 The board has only one USB-C port, which is both the xfel download port and the USB display port. Download first, then connect other devices.
 
-### Output after running
+#### Output after running
 
 The console prints `nekobox: boot <ms> ms: main starts`, then one line per start step (`nekobox: boot <ms> ms: <name>`, with the names of the table below), then the first picture and the panel size:
 
@@ -175,7 +177,7 @@ nekobox: 1024 x 768
 
 While it runs, `ui: worst redraw <n> ms, <n> slower than 30 ms` appears every 5 seconds when a redraw took more than 8 ms (with `CONFIG_NEKOBOX_DEBUG`), A failed start step prints `nekobox: start failed in stage <n>`.
 
-## Using it
+### Using it
 
 - <strong>Home</strong>: the clock and the date at the top, the tiles below (Videos, Files, Photos, USB Display, NES, Game Boy, Calculator, Settings). Tap the clock to set the time.
 - <strong>Files</strong>: one directory at a time, swipe to scroll, tap a name to open it. A tile such as Videos opens the browser for that kind of file only.
@@ -187,7 +189,7 @@ While it runs, `ui: worst redraw <n> ms, <n> slower than 30 ms` appears every 5 
 
 Background activity is held back while a game runs: the Wi-Fi chip is switched off and the card scan waits, so the emulator gets all of the CPU.
 
-## Miracast wireless screen mirroring
+### Miracast wireless screen mirroring
 
 The **Miracast** home tile starts receiving automatically. In a Miracast-capable Android phone's Wireless display / Screen mirroring menu, select **NekoBox Miracast**. The page provides stop/retry controls; leaving ends playback and restores normal Wi-Fi and previously enabled DLNA. No TF card or ADB is needed; Google-Cast-only sources are unsupported.
 
@@ -197,11 +199,11 @@ The default NekoBox XIP build and Miracast lifecycle host checks pass on 4.5. Th
 
 4.5 changes are in the [version and migration guide](../zephyr-4-5.md).
 
-## DLNA video casting
+### DLNA video casting
 
 See the [DLNA component](../components/dlna.md) for the reusable protocol interface and media limits.
 
-### Start receiving
+#### Start receiving
 
 1. Insert a writable TF card and connect NekoBox to Wi-Fi. The card buffers the video while it downloads.
 2. Open the **DLNA** tile on the home screen. Use **Wi-Fi settings** on this page if a network has not been joined.
@@ -228,7 +230,7 @@ sequenceDiagram
     D->>P: playback control
 ```
 
-### Formats and buffering
+#### Formats and buffering
 
 DLNA sends a media address to the receiver, which downloads and plays the video. It does not mirror the phone's desktop. The current receiver supports ordinary **H.264/AAC MP4 over HTTP**, including chunked responses and responses without a known content length. HTTPS, playlists and fragmented MP4 are unsupported.
 
@@ -236,7 +238,7 @@ The default cast limit is **640×360**, or **360×640** for portrait video. Sele
 
 Playback starts after the complete MP4 movie header (`moov`) and an initial **512 KiB** buffer have arrived, or when a smaller download completes. A file with its header at the end must finish downloading first. Network speed and the position of that header determine the loading time; pausing or seeking beyond the downloaded part can require more data.
 
-### Configuration and troubleshooting
+#### Configuration and troubleshooting
 
 These Kconfig names use the `CONFIG_` prefix in a configuration file:
 
@@ -252,7 +254,9 @@ If the device is missing from the sender's list, check that receiving is enabled
 
 The reusable protocol module is `zephyr-components/dlna`; the receiver UI and download worker are in `nekobox/src/features/dlna/`. The player uses `player_file.c` to refresh growing FAT files, wait for published bytes in the playback threads, and cancel waits when playback requests change. Downloads publish readable data after syncing the card, and buffering pauses the presentation clock. The protocol and streaming host checks are `dlna/tests/host/run.sh` and `nekobox/tests/streaming/run.sh` in the components repository.
 
-## How it is built
+## Architecture and core subsystems
+
+### How it is built
 
 This part explains the modules of NekoBox, one by one, with the code that does the work. The headers a feature includes are under `src/` and are used as `"core/…"`, `"ui/…"`, `"features/…"`.
 
@@ -272,7 +276,7 @@ This part explains the modules of NekoBox, one by one, with the code that does t
 | DLNA | `src/features/dlna/`, `../dlna/` | receiver page, controls, HTTP downloads and the reusable UPnP protocol module |
 | USB second screen | `src/features/usbdisplay/` | motion-JPEG display and a touch screen for the PC |
 
-### The start sequence
+#### The start sequence
 
 `main()` runs four stages in order and then shows the first picture. It does not know what is in a stage:
 
@@ -438,7 +442,7 @@ static int display_wait_and_lvgl(void)
 NEKOBOX_INIT(NEKOBOX_STAGE_UI, 0, "display up, LVGL", display_wait_and_lvgl);
 ```
 
-### The background hold
+#### The background hold
 
 A game needs all of the CPU, so the services that run in the background have to stand back while it plays. A service registers a function that is told when the hold begins and ends; a service that starts late can wait until it is over:
 
@@ -487,7 +491,7 @@ void nekobox_background_wait(void)
 
 The game screen calls `nekobox_background_hold(true)` when it starts and `false` when it leaves. The network registers a function that switches the Wi-Fi chip off; the card scan looks at `nekobox_background_held()` and skips its round.
 
-## The registries
+### The registries
 
 The user interface has no list of screens, tiles, settings rows or file types. Each feature registers its own, as read-only records in the flash, and the framework walks the linker section:
 
@@ -612,7 +616,7 @@ ITERABLE_SECTION_ROM(nekobox_settings_row, Z_LINK_ITERABLE_SUBALIGN)
 ITERABLE_SECTION_ROM(nekobox_file_handler, Z_LINK_ITERABLE_SUBALIGN)
 ```
 
-## The screen manager
+### The screen manager
 
 Screens are found by name (`ui_goto("player")`). A screen object is made the first time it is shown and then kept; `enter` runs every time it is shown, `leave` when it is left:
 
@@ -769,9 +773,9 @@ void ui_loop(void)
 }
 ```
 
-## Core services
+### Core services
 
-### The card
+#### The card
 
 `storage.c` mounts the card at the start and then watches it from a thread. The application does not currently use the slot’s card-detect GPIO, so a missing card is tried every 3 seconds and a mounted card is read (sector 0) every second scan. Two failed reads in a row mean the card is gone: it is unmounted and the generation counter changes, which tells every screen that shows card data to look again:
 
@@ -843,7 +847,7 @@ static void storage_watch(void *a, void *b, void *c)
 }
 ```
 
-### The settings file
+#### The settings file
 
 `cfg.c` is a small key/value store in the file `/SD:/.nekobox_settings`, one `key value` per line, 28 items at most. Every `cfg_set()` writes the whole file. A setting that was changed while there was no card is not lost: when the card appears, the values set meanwhile win over the ones in the file, and the file is written again:
 
@@ -896,7 +900,7 @@ void cfg_load(void)
 }
 ```
 
-### The clock
+#### The clock
 
 The board has an RTC but no battery guarantee. `clock.c` checks the RTC once: if it was never set, or its year and month are older than the build time of the image, it is set to the build time. The build time is parsed from `__DATE__` and `__TIME__` and converted with the civil-date algorithm (no libc time functions):
 
@@ -933,7 +937,7 @@ static void check(void)
 }
 ```
 
-### The CPU clock
+#### The CPU clock
 
 The boot loader leaves the CPU at 600 MHz. `NEKOBOX_CPU_MHZ` (960 by default) is reached in steps of 72 MHz. After each step a memory test runs; the voltage is not changed, so a step that makes the memory return wrong data is undone at once:
 
@@ -978,7 +982,7 @@ void cpu_clock_setup(void)
 
 The test fills 64 KiB from the malloc arena with a hash sequence and folds it 50 times; every fold must give the same sum.
 
-## Theme and widgets
+### Theme and widgets
 
 The colours are one global palette, `ui_pal`, and the macros `C_BG`, `C_TEXT`, `C_ACCENT` ... read from it. Dark or light and one of six accent colours make the palette; both are kept in the settings file:
 
@@ -1072,9 +1076,9 @@ static void brightness_changed(lv_event_t *e)
 }
 ```
 
-## Drawing accelerators
+### Drawing accelerators
 
-### Vector blends
+#### Vector blends
 
 LVGL's software renderer is what draws the interface. Its blend functions for ARGB8888 can be replaced by macros, and `lv_rvv.h` points them to versions that use the RISC-V vector unit:
 
@@ -1187,7 +1191,7 @@ static int rvv_step(void)
 NEKOBOX_INIT(NEKOBOX_STAGE_EARLY, 20, "vector blends", rvv_step);
 ```
 
-### The 2D engine as a draw unit
+#### The 2D engine as a draw unit
 
 `lv_g2d.c` registers the 2D accelerator as a draw unit of LVGL for big plain rectangles. It is off by default (`NEKOBOX_GFX_G2D`): measured on the board, the fills run one after the other with the processor waiting, they use the same memory bus, and ten full redraws of the home screen took 1281 ms instead of 810 ms. The code stays as the example of a draw unit:
 
@@ -1227,7 +1231,9 @@ g2d_fill(g2d, &dst, &r, (uint32_t)c.alpha << 24 | (uint32_t)c.red << 16 | (uint3
 cache_rows(buf, &a);
 ```
 
-## Home
+## Built-in features
+
+### Home
 
 The home screen has no tiles of its own. It walks the registry and puts four tiles in a row. Pressing a tile opens the screen it names, or the file browser for the kind of file it names:
 
@@ -1294,7 +1300,7 @@ static void clock_timer(lv_timer_t *t)
 }
 ```
 
-## The file browser
+### The file browser
 
 A card directory can hold hundreds of files. The browser reads one directory into a sorted array (at most 512 entries) and keeps only 13 row objects (`POOL`) that are reused while the list scrolls. A tall invisible spacer gives the scroll bar the length of the whole list:
 
@@ -1404,7 +1410,7 @@ static void row_clicked(lv_event_t *e)
 }
 ```
 
-## Settings
+### Settings
 
 The settings screen is a list in which every row comes from the registry. A module adds a row with `NEKOBOX_SETTINGS_ROW(sym, order, create, refresh)`; `refresh` is called once a second while the screen is shown:
 
@@ -1456,9 +1462,9 @@ static void accent_row(lv_obj_t *list)
 }
 ```
 
-## Videos
+### Videos
 
-### The player screen
+#### The player screen
 
 `ui_player.c` is the screen around the player engine. On `enter` it opens the file, shows duration and format, sets the slider range and **continues where the video was left**, unless that was within the first 5 seconds or the last 10 seconds:
 
@@ -1575,7 +1581,7 @@ static void seek_event(lv_event_t *e)
 }
 ```
 
-### Resume and the recent list
+#### Resume and the recent list
 
 `history.c` keeps the last 20 videos with the position they were left at, in `/SD:/.nekobox_recent`, one line `position duration path` each. An update moves the entry to the front and writes the file:
 
@@ -1635,7 +1641,7 @@ NEKOBOX_HOME_TILE(videos, .order = 10, .symbol = LV_SYMBOL_VIDEO, .title = "Vide
 	      .kind = "video");
 ```
 
-### The player engine
+#### The player engine
 
 The engine in `player.c`, `player_video.c`, `player_audio.c` and `player_raw.c` is explained in the [Bilibili page](bilibili.md) (the request with a sequence number, the audio clock, `pl_wait_for`, the session loop, the display thread), because that application is built from the same files. What only NekoBox needs is the audio side of a session. The AAC decoder runs on the CPU; each decoded block goes to the codec through the I2S driver. The first decoded frame after a seek is thrown away (the decoder needs the frame before it), the clock base is set from its time stamp, and the sound does not start until the video is ready at its position:
 
@@ -1691,7 +1697,7 @@ while (!pl_req_changed(r->seq) && mp4_next(t, &it, &s) == 0) {
 }
 ```
 
-## Photos
+### Photos
 
 A photo is decoded by the video engine: JPEG (baseline 4:2:0) comes out as NV12 and goes to the video plane as it is; PNG is decoded as RGBA, converted to XRGB8888 and shown through the scaling RGB path. The file is read into memory first (6 MiB at most):
 
@@ -1731,7 +1737,7 @@ if (ret == 0) {
 }
 ```
 
-### Pinch, pan and double tap
+#### Pinch, pan and double tap
 
 LVGL gives a click and a swipe, but not two fingers. The photo screen therefore reads the touch driver directly: an input callback keeps the position of every finger (the five slots of the multi-touch protocol), and a 33 ms timer turns the fingers into a zoom and a pan:
 
@@ -1865,9 +1871,9 @@ struct display_sunxi_yuv yuv = {
 display_sunxi_show_yuv(disp, &yuv);
 ```
 
-## Games
+### Games
 
-### One screen, three emulators
+#### One screen, three emulators
 
 The game screen runs NES (nofrendo), Game Boy and Game Boy Color (mGBA) and Game Boy Advance (gpSP with the RISC-V recompiler). The two Game Boy cores have the same functions under different names, so the screen holds them in a table of function pointers and chooses by the extension of the ROM. The save file is the ROM name with `.sav`:
 
@@ -1952,7 +1958,7 @@ static void game_leave(void)
 }
 ```
 
-### The frame loop
+#### The frame loop
 
 The emulator thread runs one frame at a time. The **sound has priority over the picture**: the audio ring is the pacing. When the ring holds less than 1500 frames the emulator starts to skip drawing (3 frames in 4) and does so until it holds 2800 again (a hysteresis, so it does not switch every frame); when the ring is above a high-water mark the emulator waits. The emulation and the sound always run at full speed, only the drawing is dropped:
 
@@ -2006,7 +2012,7 @@ while (!quit) {
 }
 ```
 
-### Pictures and sound
+#### Pictures and sound
 
 Four picture buffers rotate between the emulator, a hand-over slot and the display thread, so that the emulator never draws into a picture that is on its way to the screen or on it. The spinlock is held only to change the indexes:
 
@@ -2085,7 +2091,7 @@ while (!quit) {
 }
 ```
 
-### The on-screen pad
+#### The on-screen pad
 
 The keys are LVGL buttons that are drawn over the picture, but they are not pressed through LVGL: LVGL reports one finger at a time and a game needs several at once. The pad reads the five touch slots itself, tests every finger against every key (with a margin of 12 px) and holds a key for 50 ms after the finger left it, so a finger that slides between two keys does not drop the first one for a frame:
 
@@ -2134,9 +2140,9 @@ static uint32_t pad_mask(void)
 
 The emulator thread calls `pad_mask()` at the start of every frame, and a 33 ms LVGL timer only paints the pressed state of the buttons from `pad_bits`. A core translates the common key bits to its own (`keys_gba()`, `keys_nes()`).
 
-## Network
+### Network
 
-### One thread, one queue, a chip that is usually off
+#### One thread, one queue, a chip that is usually off
 
 The Wi-Fi chip and the Bluetooth in it draw power and memory, and the radio is rarely needed. `net.c` therefore keeps the chip **off**, starts it when something needs it (a scan, a connect, a time sync), and switches it off again after 30 seconds without a request, and during games. A listening service such as DLNA uses `app_net_keep_awake(true)` to retain the connection; disabling it lets the idle timeout work again. All of this is done by one thread that takes requests from a queue; the screens only post requests and read the state:
 
@@ -2235,7 +2241,7 @@ for (;;) {
 
 At boot the thread starts the chip once, checks Bluetooth (`bt_probe()`) and joins the saved network to see that it works. It retains the connection if a receiver needs it, otherwise it switches the chip off again; the result is what the settings screen shows. A game puts the chip on hold through the registered hook (`net_hold()` posts `CMD_PAUSE`); leaving the game wakes the network again if the receiver is enabled.
 
-### Scan, connect and the events
+#### Scan, connect and the events
 
 Zephyr's Wi-Fi management reports its results as events. The handlers collect the scan results (one entry per network name, the strongest signal wins) and give semaphores to the thread that waits:
 
@@ -2348,7 +2354,7 @@ static void psk_key(const char *ssid, char *key, size_t size)
 }
 ```
 
-### Time from the network
+#### Time from the network
 
 After every successful join the clock is set from an SNTP server. Three servers are tried three times each. The answer is UTC seconds; the local time is made with `NEKOBOX_UTC_OFFSET_MIN` and the civil-date algorithm, and set in the RTC:
 
@@ -2391,7 +2397,7 @@ static void clock_from_unix(int64_t unix_s)
 }
 ```
 
-### Bluetooth
+#### Bluetooth
 
 The Bluetooth controller is in the same chip. NekoBox only checks that it answers: it enables the stack, advertises for 300 ms and disables it again; the settings show "Works, off when not used" or "Not available":
 
@@ -2426,9 +2432,9 @@ void bt_probe(void)
 }
 ```
 
-## The USB second screen
+### The USB second screen
 
-### The device
+#### The device
 
 The board makes itself a display for the PC. It is a composite USB device: interface 0 is the display (a vendor interface that the Windows driver of the virtual display binds to) and interface 1 a five-finger HID touch screen. The size, the frame rate and the quality the driver should use are told to it in the **product string**:
 
@@ -2458,7 +2464,7 @@ usb_touch_init(0);
 usbd_initialize(0, usb_sunxi_otg_base(), usbd_event_handler);
 ```
 
-### Frames
+#### Frames
 
 The PC sends its desktop as JPEG frames over a bulk endpoint into one of two buffers. A thread takes a buffer, checks that the JPEG is complete (starts with `FFD8`, ends with `FFD9` after the zero padding), feeds it to the video engine as one picture of a motion-JPEG stream and hands the buffer back. A change of the picture size closes and opens the stream again:
 
@@ -2546,7 +2552,7 @@ shown = f;
 
 `stream_open()` tries three pictures held, then two, then one: when the memory is short the stream is made with fewer.
 
-### The touch screen of the PC
+#### The touch screen of the PC
 
 The panel's touch events go to the PC as a HID multi-touch screen. A finger that the panel loses for a moment would end a drag selection or a press and hold on the PC, so a lift is reported only after 50 ms without the finger, and while a finger is down the report is repeated every 20 ms, as the PC expects from a touch screen. The coordinates are scaled to 0..32767 and turned by 180 degrees to match the way the panel is mounted against the PC's picture:
 
@@ -2603,11 +2609,13 @@ static void touch_beat(struct k_work *work)
 
 This runs in a work queue of its own, because the input events are delivered in the system work queue, which must not wait for a USB endpoint. The HID report descriptor (`usb_touch.c`) declares five finger collections, each with a tip switch, a contact id and X and Y with a physical size, followed by the contact count; Windows binds its own driver for such a descriptor and needs no installation.
 
-## The calculator
+### The calculator
 
 The calculator is a small state machine: the digits build the text on the display, an operator keeps the first operand (`acc`) and the operator itself, and `=` or the next operator applies it. Numbers are doubles that are parsed and formatted by small functions of its own (the formatter writes nine digits of fraction, no `printf` of floats). The keys are one LVGL button matrix that is drawn by a draw callback, so the colours follow the theme.
 
-## Adding a feature
+## Extending and reference
+
+### Adding a feature
 
 A feature is a directory, a switch and a few registrations.
 
@@ -2645,14 +2653,14 @@ NEKOBOX_HOME_TILE(hello, .order = 66, .symbol = LV_SYMBOL_OK, .title = "Hello",
 
 A start step, a settings row and a file type are added the same way, with `NEKOBOX_INIT`, `NEKOBOX_SETTINGS_ROW` and `NEKOBOX_FILE_HANDLER`.
 
-## Test and debug aids
+### Test and debug aids
 
 - `NEKOBOX_DEBUG` (on by default) prints `ui: worst redraw <n> ms, <n> slower than 30 ms` every 5 seconds when a redraw took more than 8 ms, the time to the first picture of each screen, and the frame rate of a swiped list.
 - `NEKOBOX_SELFTEST` plays the default video, seeks, pauses, resumes and changes the volume by itself. `NEKOBOX_THEME_TEST` walks through the settings, the theme, the Wi-Fi and a game and ends with `PASS` or `FAIL`.
 - `NEKOBOX_SOAK` plays every video and game on the card twice and prints the free memory after each; the memory must come back. `NEKOBOX_RADIO_TEST` starts the Wi-Fi chip, scans and stops it several times and checks that the memory of the driver is back in the arena after every stop.
 - `NEKOBOX_PROFILE` samples where the game thread spends its time and prints the busiest code blocks.
 
-## Source layout
+### Source layout
 
 ```mermaid
 flowchart TD
@@ -2681,7 +2689,7 @@ src/
 
 Features: `home`, `files`, `settings` (`brightness_row.c`, `theme_rows.c`), `video` (`player*.c` engine, `ui_player.c`, `recent.c`, `history.c`), `photos`, `calculator`, `games`, `usbdisplay`, `net` (`net.c`, `wifi_ui.c`, `bt.c`), `dlna` (`cast.c`, `fetch.c`, `ui_cast.c`, `settings_row.c`), `miracast` (receiver page and lifecycle).
 
-## Configuration options
+### Configuration options
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -2705,7 +2713,7 @@ Features: `home`, `files`, `settings` (`brightness_row.c`, `theme_rows.c`), `vid
 
 Main `prj.conf` settings: `XIP`; `SDHC` / FAT / exFAT / long names with `FS_FATFS_REENTRANT` (the audio thread, the video thread and the browser read the same card; without it reads fail with `-EIO`); `MAIN_STACK_SIZE=16384`; `COMMON_LIBC_MALLOC_ARENA_SIZE=-1` (the malloc arena is all the RAM above the image: decoder buffers, display and the memory of a game come out of it); `DISPLAY_SUNXI_ARGB8888` with LVGL at 32-bit colour; the input thread at priority 2 with a 64-message queue, so a long redraw cannot overflow the touch queue; `SPEED_OPTIMIZATIONS`; and the board file `boards/yuzukineko.conf` (I2C and INPUT for the GT967 touch panel, 2 points). `spi0` is disabled in the overlay because it uses the flash pins PC0..PC5.
 
-## Scope
+### Scope
 
 - The text of the user interface is English only: the LVGL fonts have no Chinese glyphs.
 - AAC is played at 44.1 and 48 kHz only.

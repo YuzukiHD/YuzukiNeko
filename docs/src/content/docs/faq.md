@@ -2,63 +2,64 @@
 title: "FAQ"
 ---
 
-## Download and boot
+## Hardware and revisions
 
-<strong>`xfel version` does not find the device.</strong>
-It did not enter FEL. Hold the <strong>FEL</strong> button while powering on, try another cable that carries data, and on Windows make sure WinUSB is installed with Zadig (VID `1f3a` / PID `efe8`). See [FEL](boot/fel.md).
+**Where can I download schematics, Gerbers, BOMs, and 3D models?**
+All core board revisions, base board files, and folder explanations are in [Hardware downloads](hardware/download.md).
 
-<strong>It reports `unsupported chip`.</strong>
-The xfel / rfel version is too old and does not support the F101. Upgrade and try again.
+**Are the core board and base board enclosures interchangeable?**
+No—they have completely different dimensions. Use `YuzukiNeko_case.3mf` for a standalone core board, and [`3DShell_PCB2.zip`](https://github.com/YuzukiHD/YuzukiNeko/blob/main/04_BaseBoard/V1.0/04_3D/3DShell_PCB2.zip) (or the bottom [STL](https://github.com/YuzukiHD/YuzukiNeko/blob/main/04_BaseBoard/V1.0/04_3D/3DShell_3DShell_PCB2_B.stl)) from `04_BaseBoard/V1.0/04_3D/` for the base board. See [3D-printed enclosures](hardware/shell.md).
 
-<strong>The board used to enter FEL, but no longer does.</strong>
-There is already a valid bootloader in Flash, so the board runs it directly on power-up instead of entering FEL on its own. You must hold the FEL button while powering on.
+**Why don't `PD12`–`PD20` work on my V1.3 board?**
+V1.3 silkscreen labels from `PD10` upward are 2 lower than the real SoC GPIOs (e.g., silkscreen `PD12` is `PD14`). Convert them using the [errata table](hardware/errata.md#v13-pd-silkscreen-numbering-error).
 
-<strong>The board does not respond after writing Flash.</strong>
-Read back the region you wrote and compare the SHA-256; make sure you wrote the full image rather than a single component (writing the three `.bin` files on their own does not install the devicetree and root filesystem). See [RustSBI + Asterinas](dev/asterinas/rustsbi-asterinas.md).
+**My microSD card is inserted, but the system does not detect it.**
+On V1.4 and earlier, card-detect pull-down `R11` (`PF6`) is 10 kΩ—too high. Swap `R11` to 1 kΩ, or set `PF6` drive strength to its lowest level in software.
 
-<strong>I want to restore the original firmware.</strong>
-Use the whole-chip image you backed up earlier: `xfel spinor write 0x0 neko-backup.bin`, then read back to verify and reset. Without a backup there is no way to restore, so back up before touching Flash.
+**I have a V1.5 / V1.6 board with 32 MiB PSRAM, so why does software only see 16 MiB?**
+Several images (such as the default Zephyr DTS and prebuilt Linux/Asterinas images) still configure 16 MiB; also, running `xfel ddr f101-s3` or an S3 PSRAM helper during RAM boot only initializes 16 MiB. Use the S4 helper (see [PSRAM initialization and RAM boot](boot/psram-init.md)) and enable 32 MiB in your software config.
 
-## Hardware
+**Can I connect 5 V peripherals or wire a CAN bus directly to the headers?**
+All header GPIOs are 3.3 V logic (`5V` is power only—never apply 5 V signals). The core board outputs logic-level CAN only, so a real bus needs an external CAN transceiver and 120 Ω terminators (the YuzukiCube-M base board already includes a transceiver).
 
-<strong>Where do I download the schematic, Gerber, BOM and 3D model?</strong>
-Every core board revision and the base board are listed in [Hardware downloads](hardware/download.md). The directory layout is explained in [Hardware file layout](hardware/files.md).
+## Wiring and serial console
 
-<strong>Where is the base board enclosure?</strong>
-It is [`3DShell_PCB2.zip`](https://github.com/YuzukiHD/YuzukiNeko/blob/main/04_BaseBoard/V1.0/04_3D/3DShell_PCB2.zip) in the base board's `04_3D/` directory; the bottom part is also a separate [STL](https://github.com/YuzukiHD/YuzukiNeko/blob/main/04_BaseBoard/V1.0/04_3D/3DShell_3DShell_PCB2_B.stl). The core board uses a different file, `YuzukiNeko_case.3mf`, which does not fit the base board. Both are described in [3D-printed enclosures](shell.md).
+**My serial terminal is completely blank.**
+Check the UART pins first: official YuzukiNeko images default to UART1 (`PB0` TX / `PB1` RX, or `CN2` on the base board), whereas F101 EVB images use UART3 (`PE8`/`PE9`). Then verify TX/RX crossover, shared GND, 115200 8N1, and a 3.3 V adapter.
 
-<strong>On a V1.3 board `PD12`–`PD20` do not work.</strong>
-The V1.3 silkscreen is 2 lower than the real GPIO. Silkscreen `PD12` is actually `PD14`. See [errata](hardware/errata.md).
+**Pasting long commands into RustSBI + Asterinas drops characters or prints garbage.**
+Its serial receiver is sensitive to burst input—add roughly a 20 ms per-character transmit delay in your terminal program.
 
-<strong>The microSD card is not detected when inserted.</strong>
-On V1.4 and earlier `R11` (the `PF6` pull-down) is 10 kΩ, which is too high. Change it to 1 kΩ, or set `PF6`'s output drive strength to its lowest setting in software.
+**Why can't I use USB device/host mode and FEL flashing at the same time?**
+There is only one USB-C port on the board, shared by power, FEL download, and firmware USB. Flash first, reset into your firmware, then attach USB peripherals.
 
-<strong>Can I connect 5 V peripherals?</strong>
-The GPIO is 3.3 V logic; the `5V` pin is power only.
+## Flashing and booting
 
-<strong>How do I wire up CAN?</strong>
-The SoC provides logic-level signals only; you need an external CAN transceiver and termination resistors.
+**`xfel version` cannot find the board.**
+Usually one of three things: `FEL` was not held while plugging in, the cable is charge-only, or WinUSB was not installed for `1f3a:efe8` with Zadig on Windows. See [FEL download mode and tools](boot/fel.md).
 
-## Serial port and console
+**`xfel` or `rfel` prints `unsupported chip`.**
+Your build predates F101 support—upgrade to `xfel` v1.4.0 or newer, or rebuild `rfel` from latest source.
 
-<strong>There is no output on the serial port.</strong>
-Which pin group the console is on depends on the software you are running (Zephyr `yuzukineko`: UART1 `PB0/PB1`). Check the wiring, the 115200 8N1 baud rate and the common ground, and make sure TX/RX are crossed over.
+**The board used to enter FEL automatically, but stopped after I flashed firmware.**
+Expected behavior. Once a valid bootloader sits in flash, the board boots straight into it; hold `FEL` while plugging in USB whenever you want download mode again.
 
-<strong>Pasting long commands into RustSBI + Asterinas produces garbage.</strong>
-This image's serial input is sensitive to long strings; set the terminal's transmit delay to about 20 ms per character.
+**The board does nothing after flashing.**
+Re-enter FEL, read back the exact range you wrote, and compare SHA-256. Also make sure you flashed a full `.img` rather than loose `.bin` components (see [First NOR flash walkthrough](beginner/nor-flash.md) and [SPI NOR layout and backup](boot/flash-layout.md)).
 
-## Software
+**How do I restore the original firmware?**
+Enter FEL, flash your full backup (`xfel spinor write 0x0 neko-backup.bin`), verify the readback checksum, and reset. Without a backup the original contents cannot be recovered—flash an official full image instead.
 
-<strong>Why can't USB device/host functions and downloading be used at the same time?</strong>
-The board has only one USB-C port, which is also the FEL download port. Download first, then switch to the peripheral.
+## Software ecosystems
 
-## Zephyr versions and casting
+**Which of the seven software stacks should I pick?**
+Start at [Choosing a system](dev/index.md): Arduino for fast sketches, Zephyr for full drivers/multimedia/mirroring/emulators, Linux for a standard shell, or RT-Thread / ESP-IDF if you prefer those ecosystems.
 
-**Does 4.5 replace 4.2.2?**
-Both coexist during an approximately one-month transition. The plan is to complete the merge and stop maintaining 4.2.2 around 2026-12-02, then maintain 4.5. Match the kernel and component branches, and separate Python environments, dependencies and build outputs; see [Versions and 4.5 changes](dev/zephyr/zephyr-4-5.md). Historical logs do not establish execution of new firmware.
+**Should I use Zephyr 4.2.2 or 4.5.0?**
+Both run in parallel right now: existing demos and board logs target 4.2.2 by default, while 4.5.0 is a separate newer branch. Keep kernel and `zephyr-components` branches paired and separate your Python venv and build directories—see [Zephyr 4.2.2 and 4.5.0](dev/zephyr/zephyr-4-5.md).
 
-**Can an NekoBox XIP image go straight into RAM or app.uf2?**
-It cannot use ordinary RAM-image addresses or the old UF2 copy-to-RAM flow. For development write NOR `0x80000`, verify readback, then run a current loader from RAM, preserving the empty boot area and sampling parameters; see [Build and run](dev/zephyr/zephyr-build-run.md).
+**Can I load NekoBox or other XIP images into RAM or convert them to `app.uf2`?**
+No. XIP images link at `0x0e000000` and will not work with RAM-boot addresses or UF2 copy-to-PSRAM loading. Write them to NOR `0x80000`, verify readback, and launch `xip-boot_fel.bin` from RAM—see [Building and running](dev/zephyr/zephyr-build-run.md).
 
-**Which casting method should an Android phone use?**
-Wireless display / Screen mirroring uses [Miracast](dev/zephyr/apps/miracast.md) and requires phone support. Video apps sending media addresses use [DLNA](dev/zephyr/components/dlna.md). Developer debugging and touch return use [ADB/scrcpy](dev/zephyr/apps/android-mirror.md). Miracast owns the radio and cannot run alongside STA/DLNA.
+**Which Android screen-mirroring option should I use?**
+Use [Miracast](dev/zephyr/apps/miracast.md) for wireless screen mirroring (exclusive to Wi-Fi—cannot run alongside STA/DLNA), [DLNA](dev/zephyr/components/dlna.md) to cast media URLs from video apps, and [ADB / scrcpy](dev/zephyr/apps/android-mirror.md) for wired mirroring with touch-back control.

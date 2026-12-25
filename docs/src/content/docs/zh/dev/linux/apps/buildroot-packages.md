@@ -18,7 +18,9 @@ flowchart LR
     SQ --> IMG
 ```
 
-## 根文件系统里有什么
+## 系统组成与配置
+
+### 根文件系统里有什么
 
 出厂的镜像由下面这些部分组成。版本号是撰写时树里记录的版本。
 
@@ -45,7 +47,7 @@ flowchart LR
 
 本仓库里的这棵树有 74 个普通文件和 302 个符号链接，这两个数字基本就是全部：一个大的 BusyBox 可执行文件、少量 MTD 工具、C 库，以及给每个 applet 起名字的链接。
 
-### 镜像里没有的东西
+#### 镜像里没有的东西
 
 | 缺失项 | 板子上的后果 |
 | --- | --- |
@@ -58,7 +60,7 @@ flowchart LR
 
 没有 `zlib` 和 `libdrm` 不是疏漏：本文档里的板端程序都是在主机上交叉编译的静态二进制，拷进来就能跑，不需要板上的库。
 
-## 外部树
+### 外部树
 
 所有板级支持都在 `buildroot-external-yuzukihd` 里，位于上游 Buildroot 源码树之外。`BR2_EXTERNAL` 是 Buildroot 官方的做法。
 
@@ -94,7 +96,7 @@ buildroot-external-yuzukihd/
 
 `external.desc` 给这棵树起名 `YUZUKIHD`，它变成每个 defconfig 都会用到的 `BR2_EXTERNAL_YUZUKIHD_PATH` 变量。
 
-## 六个 defconfig
+### 六个 defconfig
 
 这棵树分三族：RV32、用 Xuantie 根文件系统工具链的 RV32、以及 RV64I。每族各有一个 NOR 构建和一个 ramdisk 构建。
 
@@ -121,7 +123,7 @@ buildroot-external-yuzukihd/
 - 三个 NOR defconfig 都从 `YuzukiHD/opensbi` 的 `sun252i-f101` 分支选 OpenSBI `fw_jump`，参数是 `FW_JUMP_ADDR=0x40000000` 和 `FW_JUMP_FDT_ADDR=0x40f40000`。
 - ramdisk defconfig 用于 bring-up 和调试。它们构建 BusyBox 和 `ttyS1` 上的登录提示，但不构建内核、引导加载器或存储镜像。把 `rootfs.cpio` 当 initrd 加载，或者把它链进内核作为 initramfs。
 
-## Linux 和 BusyBox 的配置片段
+### Linux 和 BusyBox 的配置片段
 
 Buildroot 在基础配置之上合并 kconfig 片段。外部树里两个包各有一份。
 
@@ -153,7 +155,7 @@ CONFIG_PIVOT_ROOT=y
 
 片段里有些内核符号在基础 defconfig 里也有。重复是有意的：RV64I 的 defconfig 更小，片段让每种架构都明确带上 NOR 需要的选项。
 
-## NOR 构建产出什么
+### NOR 构建产出什么
 
 post-image 脚本按固定布局写镜像。除最后一块外，每个区域后面都是擦除过的空间，整个镜像以 `0xFF` 开头。
 
@@ -182,9 +184,11 @@ SquashFS 按实际大小写入，不做填充。如果根文件系统会越过 `
 == done: build/br-rv32/images/yuzukineko-nor.img (16384 KiB on disk) ==
 ```
 
-## 添加软件包
+## 添加软件包与重建
 
-### 选用已有的软件包
+### 添加软件包
+
+#### 选用已有的软件包
 
 每个 Buildroot 软件包都有 `BR2_PACKAGE_<NAME>` 符号。找对符号的可靠办法是 `menuconfig`，不要猜拼写。
 
@@ -211,7 +215,7 @@ BR2_PACKAGE_STRACE=y
 需要 `CONFIG_NET` 的软件包即使能编译也没用：内核没有网络协议栈。依赖包管理器、Python、Perl 或 glibc 特性的软件包同理。
 :::
 
-### 在外部树里写一个软件包
+#### 在外部树里写一个软件包
 
 自定义软件包放在 `package/<name>/` 下，包含 `Config.in` 和 `.mk`。外部树的 `Config.in` 必须引入这个菜单。`external.mk` 已经会自动包含每个 `package/*/*.mk`。
 
@@ -256,7 +260,7 @@ source "$BR2_EXTERNAL_YUZUKIHD_PATH/package/hello-f101/Config.in"
 
 打开 `BR2_PACKAGE_HELLO_F101=y` 再重新构建。软件包装到 `output/target/usr/bin/hello`，于是进入 SquashFS，并占用 8.2 MiB 根文件系统预算的一部分。
 
-## 检查构建出的根文件系统
+### 检查构建出的根文件系统
 
 烧录之前先确认镜像里到底装了什么。暂存树就是普通目录，SquashFS 不挂载也能列出来：
 
@@ -279,7 +283,7 @@ grep '^mtd,' output/build/packages-file-list.txt
 
 如果文件在 `output/target` 里却不在 SquashFS 列表里，说明最后一次安装之后没有重新生成镜像。跑 `make rootfs-squashfs`。
 
-## 重建
+### 重建
 
 下面所有命令都在 Buildroot 源码目录里运行，`O=` 和 `BR2_EXTERNAL=` 与最初构建时相同。为了简短省略了这两个参数。例如第一行实际是 `make O=../build/br-rv32 BR2_EXTERNAL=../buildroot-external-yuzukihd busybox-rebuild`。
 
@@ -300,7 +304,9 @@ grep '^mtd,' output/build/packages-file-list.txt
 
 `*-menuconfig` 目标编辑的是包自己的 `.config`。这块板子的内核用树内 defconfig，BusyBox 用 Buildroot 的基础配置，所以对应的 `-update-config` 目标会写进上游 Buildroot 或内核树，而不是外部树。改动要持久保留，应写进 `board/yuzukihd/yuzukineko/scripts/` 下的片段：把符号加进去再重新构建。
 
-## 产物落在哪里
+## 产物、内核模块与容量限制
+
+### 产物落在哪里
 
 | 路径 | 内容 |
 | --- | --- |
@@ -311,7 +317,7 @@ grep '^mtd,' output/build/packages-file-list.txt
 
 检查软件包是否装了某个文件时，看 `output/target`。它顶层的 `THIS_IS_NOT_YOUR_ROOT_FILESYSTEM` 是 Buildroot 的标记，不是给板子用的文件。
 
-## 内核模块
+### 内核模块
 
 内核用 `CONFIG_MODULES=y` 构建，但几乎所有东西都是编进去的。镜像里唯一的可加载模块是 `rng-core.ko`：
 
@@ -328,7 +334,7 @@ lsmod
 
 有两个限制。第一，模块必须和运行内核的版本、配置匹配。这里的 vermagic 是 `7.2.0 preempt riscv`。第二，这棵树里的 RV64I 内核没有开 `CONFIG_MODULE_UNLOAD`，模块一旦加载，`rmmod` 卸不掉。
 
-## 大小限制和 overlay
+### 大小限制和 overlay
 
 根文件系统分区是最紧的约束。SquashFS 在构建时压缩一次，之后只读挂载，板子上没有办法腾空间。软件包把镜像推过 8.2 MiB 时，post-image 脚本会在写出任何可用镜像之前失败。一个刚好超出上限 1 字节的根文件系统会打印：
 

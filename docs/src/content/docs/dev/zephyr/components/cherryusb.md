@@ -14,7 +14,9 @@ How it runs: the host stack has its own thread, and the root hub thread handles 
 
 The [Verification](#verification) section lists which interfaces run on the board.
 
-## Source layout
+## Architecture and configuration
+
+### Source layout
 
 | Path (in the fork, relative to `~/f101-zephyr/`) | Contents |
 | --- | --- |
@@ -32,7 +34,7 @@ The [Verification](#verification) section lists which interfaces run on the boar
 | `zephyr/drivers/usb/cherryusb/usb_hc_ohci.c` | OHCI transfer implementation (with the data cache maintenance this SoC needs) |
 | `zephyr/drivers/usb/cherryusb/usb_glue_cache.c` | data cache maintenance functions (clean, invalidate, flush) |
 
-## Architecture diagram
+### Architecture diagram
 
 ```mermaid
 flowchart TB
@@ -104,7 +106,7 @@ The rules of the layering:
 - The board glue does only three things: turn on the clock, release the reset and acquire the PHY; connect the interrupts; and provide the cache maintenance functions. Everything else is in the stack.
 - Device and host share one PHY and only one can hold it at a time (see [USB](../drivers/usb.md)), so the device stack and the host stack cannot run at the same time in one firmware.
 
-## Data flow diagrams
+### Data flow diagrams
 
 In device mode, the host writes data to the bulk OUT endpoint of the CDC ACM and the application echoes it back (the demo of this page):
 
@@ -139,11 +141,11 @@ flowchart TB
 
 The registry of class drivers, `usbh_class_info`, lives in a separate link section, added to the link script by `zephyr/usbh_class_info.ld` when `CONFIG_CHERRYUSB_HOST` is set; `usbh_initialize` takes the start and end addresses of that section as the match table.
 
-## Devicetree
+### Devicetree
 
 The component has no bindings of its own; it uses the nodes from the [USB](../drivers/usb.md) page: `usbotg` (`allwinner,sunxi-musb`) for the device stack and `usbhci` (`allwinner,sunxi-ehci`) for the host stack, both pointing at the same `usbphy` through `phys`. The glue code reads these nodes at build time, so the nodes must be `okay`; otherwise the whole `#if DT_HAS_COMPAT_STATUS_OKAY(...)` block in the glue is not compiled and the link fails to find `usb_sunxi_otg_base()`.
 
-### Properties the glue uses in the SoC devicetree
+#### Properties the glue uses in the SoC devicetree
 
 ```c
 usbotg: usb@4100000 {
@@ -172,7 +174,7 @@ usbhci: usb@4101000 {
 };
 ```
 
-### Board devicetree
+#### Board devicetree
 
 `yuzukineko.dts` enables `usbphy` and `usbotg` (device mode); see [USB](../drivers/usb.md). To use host mode, put an overlay in the application directory that turns the device controller off and the host controller on (the host demo of this page does exactly that):
 
@@ -189,7 +191,7 @@ usbhci: usb@4101000 {
 };
 ```
 
-### Bindings
+#### Bindings
 
 | Binding file | Purpose |
 | --- | --- |
@@ -199,11 +201,11 @@ usbhci: usb@4101000 {
 
 The full meaning of the properties is in "the properties of the bindings" on the [USB](../drivers/usb.md) page.
 
-## Kconfig
+### Kconfig
 
 The options fall into three groups: the stack itself (`modules/lib/cherryusb/Kconfig`), the companion Zephyr options, and the build parameters in `usb_config.h`.
 
-### Stack
+#### Stack
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -260,7 +262,7 @@ The options fall into three groups: the stack itself (`modules/lib/cherryusb/Kco
 
 Besides the controllers in the table above, Kconfig has several dozen controller options for other chips (DWC2, FSDEV, ChipIdea, the vendor versions of EHCI and so on); none of them is used on the F101 and none has glue, so selecting one fails to compile or link. The same goes for `CONFIG_CHERRYUSB_HOST_MUSB_SUNXI` on the host side: no glue has been written for the OTG controller of the F101 acting as a host.
 
-### Companion Zephyr options
+#### Companion Zephyr options
 
 | Option | Value used in this page | Meaning |
 | --- | --- | --- |
@@ -273,7 +275,7 @@ Besides the controllers in the table above, Kconfig has several dozen controller
 | `CONFIG_USB_PHY_SUNXI` | `y` | PHY driver; the glue of both the device and the host stack depends on it |
 | `CONFIG_USB_PHY_SUNXI_INIT_PRIORITY` | 40 | initialization priority of the PHY |
 
-### Build parameters in usb_config.h
+#### Build parameters in usb_config.h
 
 These parameters are fixed in `zephyr/drivers/usb/cherryusb/usb_config.h` (those with `#ifndef` can be overridden by Kconfig). To change them, change this file.
 
@@ -549,9 +551,9 @@ Each interface below gets a small heading: the prototype, the behaviour, an exam
 
 The demo is made of two source files. The CherryUSB headers and the Zephyr headers define macros of the same name (such as `__PACKED`) and cannot be included in the same source file, so the CherryUSB-related code is in `usb_dev.c` (device) and `usb_host.c` (host) and the Zephyr-related code in `main.c`, with the two sides joined by a few external functions.
 
-## Device stack: initialization
+### initialization
 
-### usbd_initialize
+#### usbd_initialize
 
 ```c
 int usbd_initialize(uint8_t busid, uintptr_t reg_base, usbd_event_handler_t event_handler);
@@ -639,7 +641,7 @@ Board output:
 usbd_initialize: 0
 ```
 
-### usbd_deinitialize
+#### usbd_deinitialize
 
 ```c
 int usbd_deinitialize(uint8_t busid);
@@ -662,7 +664,7 @@ Board output:
 usbd_deinitialize: 0
 ```
 
-### usbd_event_handler_t
+#### usbd_event_handler_t
 
 ```c
 typedef void (*usbd_event_handler_t)(uint8_t busid, uint8_t event);
@@ -736,9 +738,9 @@ usbd_initialize: 0
 
 Windows sometimes requests string index `0xEE` (Microsoft OS string descriptor). When the device has no such descriptor the stack prints `descriptor <type:3,index:ee> not found!` and fails that request; the device keeps working. These lines did not appear in the run above.
 
-## Device stack: descriptors
+### descriptors
 
-### usbd_desc_register
+#### usbd_desc_register
 
 ```c
 void usbd_desc_register(uint8_t busid, const struct usb_descriptor *desc);
@@ -845,9 +847,9 @@ static void usb_dev_register_descriptors(void)
 
 The enumeration result is visible on the host: the host script found the serial port with VID `1209` and PID `0002` and a volume labelled `F101DISK`, see [Verification](#verification).
 
-## Device stack: interfaces and endpoints
+### interfaces and endpoints
 
-### usbd_add_interface
+#### usbd_add_interface
 
 ```c
 void usbd_add_interface(uint8_t busid, struct usbd_interface *intf);
@@ -867,7 +869,7 @@ static void usb_dev_add_interfaces(void)
 
 This interface has no log of its own. After it is added, class requests show up in the output of the class callbacks below.
 
-### usbd_add_endpoint
+#### usbd_add_endpoint
 
 ```c
 void usbd_add_endpoint(uint8_t busid, struct usbd_endpoint *ep);
@@ -888,7 +890,7 @@ static struct usbd_endpoint cdc_out_ep = { .ep_addr = CDC_OUT_EP, .ep_cb = cdc_b
 static struct usbd_endpoint cdc_in_ep = { .ep_addr = CDC_IN_EP, .ep_cb = cdc_bulk_in };
 ```
 
-### usbd_ep_start_read
+#### usbd_ep_start_read
 
 ```c
 int usbd_ep_start_read(uint8_t busid, const uint8_t ep, uint8_t *data, uint32_t data_len);
@@ -923,7 +925,7 @@ Board output (the host first wrote 19 bytes and then 1000 bytes; the counters ar
 [echo] received 1019 bytes in 2 transfer(s), sent back 1019 bytes, 0 break(s)
 ```
 
-### usbd_ep_start_write
+#### usbd_ep_start_write
 
 ```c
 int usbd_ep_start_write(uint8_t busid, const uint8_t ep, const uint8_t *data, uint32_t data_len);
@@ -951,9 +953,9 @@ static void cdc_bulk_in(uint8_t busid, uint8_t ep, uint32_t nbytes)
 
 Board output as above: the data the host received is exactly what it sent (`same = True`).
 
-## Device stack: state queries
+### state queries
 
-### usbd_get_device_speed
+#### usbd_get_device_speed
 
 ```c
 uint8_t usbd_get_device_speed(uint8_t busid);
@@ -961,7 +963,7 @@ uint8_t usbd_get_device_speed(uint8_t busid);
 
 Returns the speed negotiated at enumeration: `USB_SPEED_FULL` (2) or `USB_SPEED_HIGH` (3).
 
-### usb_device_is_configured
+#### usb_device_is_configured
 
 ```c
 bool usb_device_is_configured(uint8_t busid);
@@ -969,7 +971,7 @@ bool usb_device_is_configured(uint8_t busid);
 
 Whether the host has already selected a configuration.
 
-### usb_device_is_suspend
+#### usb_device_is_suspend
 
 ```c
 bool usb_device_is_suspend(uint8_t busid);
@@ -994,7 +996,7 @@ Board output (high speed, configured, not suspended):
 [usb] speed 3 (3 = high), configured 1, suspended 0
 ```
 
-### usbd_get_ep_mps
+#### usbd_get_ep_mps
 
 ```c
 uint16_t usbd_get_ep_mps(uint8_t busid, uint8_t ep);
@@ -1002,7 +1004,7 @@ uint16_t usbd_get_ep_mps(uint8_t busid, uint8_t ep);
 
 The maximum packet size of an endpoint; `ep` carries the direction bit.
 
-### usbd_get_ep_mult
+#### usbd_get_ep_mult
 
 ```c
 uint8_t usbd_get_ep_mult(uint8_t busid, uint8_t ep);
@@ -1018,7 +1020,7 @@ static void report_endpoint_mps(uint8_t ep)
 }
 ```
 
-### usbd_get_ep_info
+#### usbd_get_ep_info
 
 ```c
 int usbd_get_ep_info(uint8_t busid, uint8_t ep, struct usbd_endpoint_info *ep_info);
@@ -1067,7 +1069,7 @@ Board output of the two functions (bulk endpoints 512 bytes; the interrupt endpo
 [usb] ep 0x82: type 2, mps 512, interval 0
 ```
 
-### usbd_send_remote_wakeup
+#### usbd_send_remote_wakeup
 
 ```c
 int usbd_send_remote_wakeup(uint8_t busid);
@@ -1103,11 +1105,11 @@ Board output (the example declares remote wakeup, so the first error is gone; th
 
 The success path needs a host that supports remote wakeup; see [Verification](#verification).
 
-## CDC ACM device class
+### CDC ACM device class
 
 The CDC ACM class (`class/cdc/usbd_cdc_acm.c`) handles the serial-related class requests and turns them into the callbacks below. The callbacks are all weak symbols (`__WEAK`); an application that defines a function of the same name overrides the default implementation. The callbacks run in interrupt context.
 
-### usbd_cdc_acm_init_intf
+#### usbd_cdc_acm_init_intf
 
 ```c
 struct usbd_interface *usbd_cdc_acm_init_intf(uint8_t busid, struct usbd_interface *intf);
@@ -1115,7 +1117,7 @@ struct usbd_interface *usbd_cdc_acm_init_intf(uint8_t busid, struct usbd_interfa
 
 Initializes a CDC ACM interface (called once for the control interface and once for the data interface), registers the class request handler and returns `intf` for use with `usbd_add_interface`. Sending and receiving is not in the class driver; the application calls `usbd_ep_start_read/write` on the bulk endpoints. For the usage see `usb_dev_add_interfaces` above.
 
-### usbd_cdc_acm_set_dtr
+#### usbd_cdc_acm_set_dtr
 
 ```c
 void usbd_cdc_acm_set_dtr(uint8_t busid, uint8_t intf, bool dtr);
@@ -1138,7 +1140,7 @@ Board output (with the host script opening the port `DTR 1`, closing it `DTR 0`)
 [cdc] set_dtr: intf 0, DTR 0
 ```
 
-### usbd_cdc_acm_set_rts
+#### usbd_cdc_acm_set_rts
 
 ```c
 void usbd_cdc_acm_set_rts(uint8_t busid, uint8_t intf, bool rts);
@@ -1159,7 +1161,7 @@ Board output:
 [cdc] set_rts: intf 0, RTS 1
 ```
 
-### usbd_cdc_acm_set_line_coding
+#### usbd_cdc_acm_set_line_coding
 
 ```c
 void usbd_cdc_acm_set_line_coding(uint8_t busid, uint8_t intf, struct cdc_line_coding *line_coding);
@@ -1183,7 +1185,7 @@ Board output:
 [cdc] set_line_coding: 115200 baud, 8 data bits, parity 0, stop bits 0
 ```
 
-### usbd_cdc_acm_get_line_coding
+#### usbd_cdc_acm_get_line_coding
 
 ```c
 void usbd_cdc_acm_get_line_coding(uint8_t busid, uint8_t intf, struct cdc_line_coding *line_coding);
@@ -1205,7 +1207,7 @@ Board output:
 [cdc] get_line_coding: 115200 baud
 ```
 
-### usbd_cdc_acm_send_break
+#### usbd_cdc_acm_send_break
 
 ```c
 void usbd_cdc_acm_send_break(uint8_t busid, uint8_t intf);
@@ -1228,11 +1230,11 @@ Board output:
 [cdc] send_break: intf 0
 ```
 
-## MSC device class
+### MSC device class
 
 The MSC class (`class/msc/usbd_msc.c`) implements SCSI over Bulk-Only; the application only provides the medium: the capacity, reading a sector, writing a sector. The example uses 128 KiB of RAM (256 sectors of 512 bytes) as the medium and formats a FAT12 file system into it at boot, with the volume label `F101DISK` and one `README.TXT`. What the host writes exists only in RAM and is lost when power is removed.
 
-### usbd_msc_init_intf
+#### usbd_msc_init_intf
 
 ```c
 struct usbd_interface *usbd_msc_init_intf(uint8_t busid, struct usbd_interface *intf, const uint8_t out_ep, const uint8_t in_ep);
@@ -1250,7 +1252,7 @@ static void usb_dev_add_interfaces(void)
 }
 ```
 
-### usbd_msc_get_cap
+#### usbd_msc_get_cap
 
 ```c
 void usbd_msc_get_cap(uint8_t busid, uint8_t lun, uint32_t *block_num, uint32_t *block_size);
@@ -1273,7 +1275,7 @@ Board output (the volume size the host recognized is 127488 bytes, the usable si
 [msc] medium 256 blocks of 512 bytes, 53 reads (27136 bytes), 32 writes (16384 bytes)
 ```
 
-### usbd_msc_sector_read
+#### usbd_msc_sector_read
 
 ```c
 int usbd_msc_sector_read(uint8_t busid, uint8_t lun, uint32_t sector, uint8_t *buffer, uint32_t length);
@@ -1295,7 +1297,7 @@ int usbd_msc_sector_read(uint8_t busid, uint8_t lun, uint32_t sector, uint8_t *b
 }
 ```
 
-### usbd_msc_sector_write
+#### usbd_msc_sector_write
 
 ```c
 int usbd_msc_sector_write(uint8_t busid, uint8_t lun, uint32_t sector, uint8_t *buffer, uint32_t length);
@@ -1319,7 +1321,7 @@ int usbd_msc_sector_write(uint8_t busid, uint8_t lun, uint32_t sector, uint8_t *
 
 The host script read `README.TXT`, wrote `HELLO.TXT` and read it back; the counters on the board came out at 53 reads of 27136 bytes and 32 writes of 16384 bytes (including Windows' own reads and writes while mounting the volume). The result of the reads and writes is in [Verification](#verification).
 
-### usbd_msc_set_readonly
+#### usbd_msc_set_readonly
 
 ```c
 void usbd_msc_set_readonly(uint8_t busid, bool readonly);
@@ -1342,7 +1344,7 @@ Board output:
 [msc] set_readonly: 0
 ```
 
-### usbd_msc_get_popup
+#### usbd_msc_get_popup
 
 ```c
 bool usbd_msc_get_popup(uint8_t busid);
@@ -1377,7 +1379,7 @@ Board output:
 [msc] get_popup: 0
 ```
 
-### Other device classes
+#### Other device classes
 
 HID (`usbd_hid_init_intf`), audio, video, RNDIS/ECM/NCM, DFU and vendor display can be enabled in Kconfig; the sources are all under `class/` and the usage is the same as above: assemble the descriptors with the `*_DESCRIPTOR_INIT` macros, add the interfaces with `*_init_intf` and implement the callbacks of the class. The vendor display class has its own example at `zephyr/samples/drivers/usb/cherryusb_display`.
 
@@ -1389,9 +1391,9 @@ The USB port of `yuzukineko` has no switch that supplies 5 V to peripherals (`PE
 
 The example functions are written against the interface declarations in the source; the whole host demo compiles, and the initialization part has run on the board.
 
-## Host stack: initialization
+### initialization
 
-### usbh_initialize
+#### usbh_initialize
 
 ```c
 int usbh_initialize(uint8_t busid, uintptr_t reg_base, usbh_event_handler_t event_handler);
@@ -1421,7 +1423,7 @@ usbh_initialize: 0
 [I/USB] OHCI n_ports:1
 ```
 
-### usbh_event_handler_t
+#### usbh_event_handler_t
 
 ```c
 typedef void (*usbh_event_handler_t)(uint8_t busid, uint8_t hub_index, uint8_t hub_port, uint8_t intf, uint8_t event);
@@ -1477,7 +1479,7 @@ static void usbh_event_handler(uint8_t busid, uint8_t hub_index, uint8_t hub_por
 
 Board output: what appears in this run is `INIT` (see above); there is no device, so there are no other events.
 
-### usbh_deinitialize
+#### usbh_deinitialize
 
 ```c
 int usbh_deinitialize(uint8_t busid);
@@ -1508,9 +1510,9 @@ Board output:
 usbh_deinitialize: 0
 ```
 
-## Host stack: queries
+### queries
 
-### usbh_find_hubport
+#### usbh_find_hubport
 
 ```c
 struct usbh_hubport *usbh_find_hubport(uint8_t busid, uint8_t hub_index, uint8_t hub_port);
@@ -1552,7 +1554,7 @@ Board output (no device):
 [host] port 1: no device
 ```
 
-### usbh_get_hport_active_config_index
+#### usbh_get_hport_active_config_index
 
 ```c
 uint8_t usbh_get_hport_active_config_index(struct usbh_hubport *hport);
@@ -1568,7 +1570,7 @@ uint8_t usb_host_config_index(struct usbh_hubport *hport)
 }
 ```
 
-### usbh_find_class_instance
+#### usbh_find_class_instance
 
 ```c
 void *usbh_find_class_instance(const char *devname);
@@ -1589,7 +1591,7 @@ void *usb_host_find(const char *name)
 }
 ```
 
-### lsusb
+#### lsusb
 
 ```c
 int lsusb(int argc, char **argv);
@@ -1613,9 +1615,9 @@ Board output (only the root hub; 480M shows that the EHCI root hub runs at high 
 /:  Bus 00.Port 1: Dev 1, Class=root_hub, Driver=hcd, 480M
 ```
 
-## Host stack: control transfers
+### control transfers
 
-### usbh_control_transfer
+#### usbh_control_transfer
 
 ```c
 int usbh_control_transfer(struct usbh_hubport *hport, struct usb_setup_packet *setup, uint8_t *buffer);
@@ -1648,7 +1650,7 @@ int usb_host_read_device_descriptor(struct usbh_hubport *hport)
 }
 ```
 
-### usbh_get_string_desc
+#### usbh_get_string_desc
 
 ```c
 int usbh_get_string_desc(struct usbh_hubport *hport, uint8_t index, uint8_t *output, uint16_t output_len);
@@ -1672,7 +1674,7 @@ int usb_host_read_string(struct usbh_hubport *hport, uint8_t index)
 }
 ```
 
-### usbh_set_interface
+#### usbh_set_interface
 
 ```c
 int usbh_set_interface(struct usbh_hubport *hport, uint8_t intf, uint8_t altsetting);
@@ -1691,11 +1693,11 @@ int usb_host_set_alt(struct usbh_hubport *hport, uint8_t intf, uint8_t alt)
 }
 ```
 
-## Host class: serial
+### Host class: serial
 
 CDC ACM, FTDI, CH34x, CP210x, PL2303 and GSM all come under the `class/serial/usbh_serial.c` layer with the same interfaces; the device name is `/dev/ttyACM0` or `/dev/ttyUSB0`.
 
-### usbh_serial_open
+#### usbh_serial_open
 
 ```c
 struct usbh_serial *usbh_serial_open(const char *devname, uint32_t open_flags);
@@ -1703,7 +1705,7 @@ struct usbh_serial *usbh_serial_open(const char *devname, uint32_t open_flags);
 
 Opens a serial port by device name; `open_flags` is `USBH_SERIAL_O_RDONLY`, `USBH_SERIAL_O_WRONLY` or `USBH_SERIAL_O_RDWR`, and `USBH_SERIAL_O_NONBLOCK` can be ORed in. Returns `NULL` on failure.
 
-### usbh_serial_control
+#### usbh_serial_control
 
 ```c
 int usbh_serial_control(struct usbh_serial *serial, int cmd, void *arg);
@@ -1711,7 +1713,7 @@ int usbh_serial_control(struct usbh_serial *serial, int cmd, void *arg);
 
 Control commands: `USBH_SERIAL_CMD_SET_ATTR`, `USBH_SERIAL_CMD_GET_ATTR` (`arg` is a `struct usbh_serial_termios`: baud rate, data bits, parity, stop bits, hardware flow control, read timeout), `USBH_SERIAL_CMD_IOCMBIS`, `USBH_SERIAL_CMD_IOCMBIC`, `USBH_SERIAL_CMD_TIOCMSET`, `USBH_SERIAL_CMD_TIOCMGET` (control lines such as DTR/RTS). Returns 0 on success.
 
-### usbh_serial_write
+#### usbh_serial_write
 
 ```c
 int usbh_serial_write(struct usbh_serial *serial, const void *buffer, uint32_t buflen);
@@ -1719,7 +1721,7 @@ int usbh_serial_write(struct usbh_serial *serial, const void *buffer, uint32_t b
 
 Writes data; returns the number of bytes written, or a negative value on failure. The buffer must be aligned.
 
-### usbh_serial_read
+#### usbh_serial_read
 
 ```c
 int usbh_serial_read(struct usbh_serial *serial, void *buffer, uint32_t buflen);
@@ -1727,7 +1729,7 @@ int usbh_serial_read(struct usbh_serial *serial, void *buffer, uint32_t buflen);
 
 Reads data; returns the number of bytes read, or a negative error code on timeout (`rx_timeout`, milliseconds, 0 means wait forever). The data goes into a ring buffer first (`CONFIG_USBHOST_SERIAL_RX_SIZE`) and is copied out from there.
 
-### usbh_serial_close
+#### usbh_serial_close
 
 ```c
 int usbh_serial_close(struct usbh_serial *serial);
@@ -1774,7 +1776,7 @@ int usb_host_serial_loopback(const char *name)
 }
 ```
 
-### usbh_serial_run, usbh_serial_stop
+#### usbh_serial_run, usbh_serial_stop
 
 ```c
 void usbh_serial_run(struct usbh_serial *serial);
@@ -1796,9 +1798,9 @@ void usbh_serial_stop(struct usbh_serial *serial)
 }
 ```
 
-## Host class: mass storage
+### Host class: mass storage
 
-### usbh_msc_run, usbh_msc_stop
+#### usbh_msc_run, usbh_msc_stop
 
 ```c
 void usbh_msc_run(struct usbh_msc *msc_class);
@@ -1820,7 +1822,7 @@ void usbh_msc_stop(struct usbh_msc *msc)
 }
 ```
 
-### usbh_msc_scsi_init
+#### usbh_msc_scsi_init
 
 ```c
 int usbh_msc_scsi_init(struct usbh_msc *msc_class);
@@ -1840,7 +1842,7 @@ int usb_host_msc_init(struct usbh_msc *msc)
 }
 ```
 
-### usbh_msc_scsi_read10
+#### usbh_msc_scsi_read10
 
 ```c
 int usbh_msc_scsi_read10(struct usbh_msc *msc_class, uint32_t start_sector, const uint8_t *buffer, uint32_t nsectors);
@@ -1861,7 +1863,7 @@ int usb_host_msc_read(struct usbh_msc *msc, uint32_t sector)
 }
 ```
 
-### usbh_msc_scsi_write10
+#### usbh_msc_scsi_write10
 
 ```c
 int usbh_msc_scsi_write10(struct usbh_msc *msc_class, uint32_t start_sector, const uint8_t *buffer, uint32_t nsectors);
@@ -1885,9 +1887,9 @@ int usb_host_msc_write(struct usbh_msc *msc, uint32_t sector)
 
 The example writes sector 1, which destroys the data on the disk; do not use it on a disk that matters.
 
-## Host class: HID
+### Host class: HID
 
-### usbh_hid_run, usbh_hid_stop
+#### usbh_hid_run, usbh_hid_stop
 
 ```c
 void usbh_hid_run(struct usbh_hid *hid_class);
@@ -1909,7 +1911,7 @@ void usbh_hid_stop(struct usbh_hid *hid)
 }
 ```
 
-### usbh_hid_get_report_descriptor
+#### usbh_hid_get_report_descriptor
 
 ```c
 int usbh_hid_get_report_descriptor(struct usbh_hid *hid_class, uint8_t *buffer, uint32_t buflen);
@@ -1929,7 +1931,7 @@ int usb_host_hid_report_descriptor(struct usbh_hid *hid)
 }
 ```
 
-### usbh_hid_parse_report_descriptor
+#### usbh_hid_parse_report_descriptor
 
 ```c
 int usbh_hid_parse_report_descriptor(const uint8_t *report_data, uint32_t report_size, struct usbh_hid_report_info *report_info);
@@ -1949,7 +1951,7 @@ int usb_host_hid_parse(const uint8_t *desc, uint32_t len)
 }
 ```
 
-### usbh_hid_set_idle, usbh_hid_get_idle
+#### usbh_hid_set_idle, usbh_hid_get_idle
 
 ```c
 int usbh_hid_set_idle(struct usbh_hid *hid_class, uint8_t report_id, uint8_t duration);
@@ -1972,7 +1974,7 @@ int usb_host_hid_idle(struct usbh_hid *hid)
 }
 ```
 
-### usbh_hid_set_protocol, usbh_hid_get_protocol
+#### usbh_hid_set_protocol, usbh_hid_get_protocol
 
 ```c
 int usbh_hid_set_protocol(struct usbh_hid *hid_class, uint8_t protocol);
@@ -1995,7 +1997,7 @@ int usb_host_hid_protocol(struct usbh_hid *hid)
 }
 ```
 
-### usbh_hid_get_report, usbh_hid_set_report
+#### usbh_hid_get_report, usbh_hid_set_report
 
 ```c
 int usbh_hid_get_report(struct usbh_hid *hid_class, uint8_t report_type, uint8_t report_id, uint8_t *buffer, uint32_t buflen);
@@ -2019,7 +2021,7 @@ int usb_host_hid_report(struct usbh_hid *hid)
 }
 ```
 
-## Host stack: combined example
+### combined example
 
 Once a device has appeared, what is done with it branches on the class drivers it offers:
 

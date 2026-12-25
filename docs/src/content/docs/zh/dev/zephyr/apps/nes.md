@@ -21,7 +21,9 @@ flowchart TB
 
 开始前请先完成 [配置开发环境](../zephyr-setup-env.md) 和 [获取 Zephyr 代码](../zephyr-get-source.md)。
 
-## 准备
+## 快速上手
+
+### 准备
 
 准备一张 TF 卡和一个 `.nes` 游戏文件。ROM 需要自备，仓库不含任何游戏文件。请使用你有权使用的 ROM，比如自己拥有的卡带备份，或作者允许分发的自制游戏。
 
@@ -39,7 +41,7 @@ flowchart TB
 | Mapper | 0 1 2 3 4 5 7 9 10 11 15 16 18 19 20 21 22 23 24 30 31 32 33 34 40 41 42 46 50 64 65 66 70 71 73 74 75 76 78 79 85 87 93 94 119 160 162 176 185 191 192 193 194 195 206 228 229 231，即 `nofrendo/mappers/` 里有的。其他 mapper 装载失败，返回 `-EINVAL` 或 `-ENOTSUP` |
 | 制式 | 按 ROM 自动判断 NTSC（60 Hz，画面 256×224）或 PAL（50 Hz，256×240）；文件名含 `(E)` 或 `(Europe)` 的强制按 PAL |
 
-## 编译
+### 编译
 
 在工作区里执行。示例在自己的 `CMakeLists.txt` 里用 `ZEPHYR_EXTRA_MODULES` 引入组件，不需要额外参数：
 
@@ -53,7 +55,7 @@ west build -b yuzukineko -d build/nes zephyr-components/nes/samples/nes_player
 
 产物是 `build/nes/zephyr/zephyr.bin`，约 4.5 MB，链接地址 `0x40000000`。`samples/nes_player/boards/yuzukineko.conf` 编这块板时自动合并，里面打开 I2C 和 INPUT，触摸屏才能工作。
 
-## 运行
+### 运行
 
 用 [编译与运行](../zephyr-build-run.md) 里的任一种方式下载，控制台是 UART1（PB00/PB01，115200 8N1）。
 
@@ -70,11 +72,11 @@ west build -b yuzukineko -d build/nes zephyr-components/nes/samples/nes_player
 
 照片里是《魂斗罗》的画面。游戏画面放大后显示在面板中间，半透明的屏幕按键叠在上面：方向键在左下，B、A 两个圆键在右下，SELECT、START 在底部中间。按住的键颜色会变化，照片里左方向键正被按着。
 
-### 运行后的输出
+#### 运行后的输出
 
 下载运行后，串口上依次是下面这些输出。日志里的游戏名写成 `<游戏名>`。
 
-#### 触摸屏和显示初始化
+##### 触摸屏和显示初始化
 
 启动后 `display_sunxi` 报告面板 1024×768，GT967 触摸控制器读出固件版本，配置为 1024×768、最多 5 点：
 
@@ -87,7 +89,7 @@ west build -b yuzukineko -d build/nes zephyr-components/nes/samples/nes_player
 
 触摸屏分辨率与显示一致，所以触点坐标可以直接和按键的屏幕坐标比较，不需要换算。
 
-#### TF 卡挂载和选 ROM
+##### TF 卡挂载和选 ROM
 
 根目录放一个 `.nes`、不指定 `CONFIG_SAMPLE_NES_ROM` 时，日志里打印 ROM 路径和存档路径：
 
@@ -97,7 +99,7 @@ ROM /SD:/<游戏名>.nes, save /SD:/<游戏名>.sav
 
 默认的 `/SD:/game.nes` 不存在，`pick_rom()` 扫描到了根目录里的 `.nes`，存档路径把扩展名换成了 `.sav`。
 
-#### ROM 装载
+##### ROM 装载
 
 nofrendo 打印出 iNES 头解析的结果：文件大小、PRG/CHR 容量、mapper 编号、制式：
 
@@ -118,7 +120,7 @@ NES: System reset (hard)
 
 NTSC 的 UNROM（mapper 2）卡带装载成功，进入主循环。
 
-#### 实时节拍
+##### 实时节拍
 
 游戏开始后，主循环每 5 秒打印一行统计，可以据此看出声音限速的效果：
 
@@ -137,7 +139,9 @@ nes: 301 frames, emulation 3310 us/frame, sound 240800 frames pushed, queued 291
 | `ring empty` | 声音线程发现环形缓冲不够一个块的次数，日志里是 8，不再增长 |
 | `slab full` | 声音线程等 I2S 块的次数。声音在限速时这个值会持续增长，不是故障 |
 
-## 画面输出路径
+## 画面、声音与屏幕按键
+
+### 画面输出路径
 
 模拟器把 PPU 的 8 位索引画面转成 RGB565，写进调用者给的缓冲，上下各去掉 8 行过扫描区域（NTSC 剩 224 行）。代码在 `nesemu.c` 的 `blit()`：
 
@@ -195,7 +199,7 @@ void video_present(unsigned int width, unsigned int height)
 
 想改缓冲个数，改 `video.c` 里的 `NBUF`。
 
-## 声音输出路径
+### 声音输出路径
 
 `nesemu_run_frame()` 末尾把这一帧的 APU 输出（单声道）复制成左右相同的立体声：
 
@@ -239,7 +243,7 @@ void video_present(unsigned int width, unsigned int height)
 
 `HIGH_WATER` 是 `RATE / 15`，约 67 ms 的声音。想减少按键到出声的延迟就调小它，调得太小声音会断。
 
-## UI 与屏幕按键的实现
+### UI 与屏幕按键的实现
 
 代码全部在 `samples/nes_player/src/pad.c`。
 
@@ -265,7 +269,7 @@ flowchart TD
     MAIN -->|"input_update(0, keys & 0xff)"| CORE["nofrendo 手柄 1"]
 ```
 
-### 创建 LVGL 控件
+#### 创建 LVGL 控件
 
 每个按键由 `key_add()` 建：一个 `lv_button` 加一个 `lv_label`。参数是左上角坐标、宽高、文字、对应的手柄键位、圆角。
 
@@ -303,7 +307,7 @@ static void key_add(int x, int y, int w, int h, const char *text, uint32_t bit, 
 - 坐标和宽高同时存进 `pad_keys_tbl[]`，触摸判断用这张表，不读 LVGL 对象的位置。最多 `MAX_KEYS`（10）个键，超出的只显示，不响应。
 - 方向键的文字是 LVGL 内置符号 `LV_SYMBOL_LEFT` 等，字体 `montserrat_28`，要在 `prj.conf` 里打开 `CONFIG_LV_FONT_MONTSERRAT_28`。
 
-### 触摸到手柄键位的映射
+#### 触摸到手柄键位的映射
 
 触摸事件先记在 `fingers[]` 里，每个触摸槽一项。`INPUT_CALLBACK_DEFINE` 把回调绑到设备树 `zephyr,touch` 指向的设备：
 
@@ -397,7 +401,7 @@ void nesemu_set_keys(uint32_t keys)
 
 `boards/yuzukineko.conf` 把输入线程优先级设成 4，高于模拟（主线程，优先级 6），模拟一帧时手指事件不会丢。
 
-### 在哪里改布局
+#### 在哪里改布局
 
 布局在 `pad_main()` 里一次建好。坐标原点在屏幕左上角，单位是像素，数值是按 `yuzukineko` 的 1024×768 面板写的：
 
@@ -427,7 +431,9 @@ static void pad_main(void *a, void *b, void *c)
 - 命中范围是 `HIT_MARGIN`，抗抖时间是 `RELEASE_HOLD_MS`，都在 `pad.c` 开头。
 - 换别的屏幕或触摸控制器时，布局坐标和触摸坐标要在同一个坐标系里；设备树里 `zephyr,touch` 要指向新设备，`boards/*.conf` 里要打开对应的驱动。
 
-## 配置选项
+## 配置、代码结构与范围
+
+### 配置选项
 
 示例自己的选项（`samples/nes_player/Kconfig`）：
 
@@ -494,7 +500,7 @@ west build -b yuzukineko -d build/nes zephyr-components/nes/samples/nes_player -
 | `CONFIG_INPUT_THREAD_PRIORITY=4` | 输入线程优先级，高于模拟线程 |
 | `CONFIG_INPUT_QUEUE_MAX_MSGS=64` | 输入事件队列长度 |
 
-## 代码结构
+### 代码结构
 
 | 文件 | 内容 |
 | --- | --- |
@@ -513,7 +519,7 @@ west build -b yuzukineko -d build/nes zephyr-components/nes/samples/nes_player -
 | 主线程 | 6 | 跑模拟，推声音，限速 |
 | 按键线程 `pad` | 7 | `touch_scan()`、LVGL 刷新 |
 
-## 功能范围
+### 功能范围
 
 - 操作用触摸屏；没有 `zephyr,touch` 的板子上按键只显示，不能操作。
 - 手柄只有 1P，不支持 2P。

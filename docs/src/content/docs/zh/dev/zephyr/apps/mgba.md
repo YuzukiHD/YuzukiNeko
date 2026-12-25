@@ -22,9 +22,11 @@ flowchart TB
 
 开始前请先完成 [配置开发环境](../zephyr-setup-env.md) 和 [获取 Zephyr 代码](../zephyr-get-source.md)。
 
-## 准备
+## 快速上手
 
-### ROM 和 TF 卡
+### 准备
+
+#### ROM 和 TF 卡
 
 <strong>ROM 需要自备，本文和仓库都不提供任何游戏文件。</strong>请只使用你自己合法拥有的游戏（例如自己的卡带转出来的文件）。
 
@@ -39,7 +41,7 @@ flowchart TB
 
 ROM 整个读进内存，所以大小受 `CONFIG_MGBA_MAX_ROM_SIZE_MB` 限制。超过 10 MiB 的 ROM（最大 32 MiB）需要打开按需分页：编译时加 `-DEXTRA_CONF_FILE=…/paged.conf`，让 ROM 作为文件映射、用到哪一页才从卡里读，见 [配置选项](#配置选项)。`paged.conf` 不改 ROM 的选法，仍然是 `game.gba` 或根目录第一个文件。
 
-### 拉取 mGBA 子模块
+#### 拉取 mGBA 子模块
 
 mGBA 本体是组件里的 git 子模块，第一次编译前要拉下来：
 
@@ -48,7 +50,7 @@ cd ~/f101-zephyr/zephyr-components/mgba
 git submodule update --init mgba
 ```
 
-## 编译
+### 编译
 
 在工作区里执行：
 
@@ -71,7 +73,7 @@ west build -b yuzukineko -d build/mgba zephyr-components/mgba/samples/gba_player
 list(APPEND ZEPHYR_EXTRA_MODULES ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 ```
 
-## 运行
+### 运行
 
 用 [编译与运行](../zephyr-build-run.md) 里的任一种方式下载，控制台是 UART1（115200 8N1）。
 
@@ -84,7 +86,7 @@ list(APPEND ZEPHYR_EXTRA_MODULES ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 
 先把装好 ROM 的 TF 卡插进卡槽，再上电下载。
 
-### 运行后的输出
+#### 运行后的输出
 
 串口控制台依次打印下面的内容（TF 卡里是一个 8 MiB 的 `.gba`，日志里的文件名写作 `game`。之后每 5 秒一行统计）：
 
@@ -99,15 +101,15 @@ gba: 306 frames, emulation 4224 us/frame, sound 244898 frames pushed, queued 272
 gba: 300 frames, emulation 11407 us/frame, sound 241097 frames pushed, queued 3179, underruns 0, ring empty 36, slab full 932, skipped 150
 ```
 
-### 显示和触摸屏初始化
+#### 显示和触摸屏初始化
 
 `display_sunxi` 报 `1024x768 @ 60 Hz`，说明视频层可用。`gt967` 报固件版本和 `up to 5 point(s)`，说明触摸屏可以同时识别 5 个手指。
 
-### TF 卡和 ROM 读取
+#### TF 卡和 ROM 读取
 
 控制台打印 `ROM /SD:/game.gba, save /SD:/game.sav`，随后 `gba: ROM …, 8388608 bytes`：TF 卡挂载完成，ROM 选定并整个读入内存。随后游戏画面出现在屏幕上，半透明按键叠在上面。
 
-### 模拟速度和声音队列
+#### 模拟速度和声音队列
 
 之后每 5 秒一行统计。5 秒里模拟约 300 帧（约 60 fps），送进声音缓冲约 24 万个立体声帧（48 kHz × 5 秒），`underruns` 为 0。`emulation` 一项每帧耗时随游戏场景变化，两个 5 秒窗口分别是 4224 μs 和 11407 μs，都在 16700 μs 的帧时间之内。
 
@@ -124,7 +126,7 @@ gba: 300 frames, emulation 11407 us/frame, sound 241097 frames pushed, queued 31
 | `slab full` | 声音线程等不到空闲块的次数（模拟比播放快时出现，正常） |
 | `skipped` | 跳过绘制的帧数，默认每两帧画一帧 |
 
-### 屏幕上的画面
+#### 屏幕上的画面
 
 游戏画面放大后显示在面板中间，叠在上面的是半透明屏幕按键。手指按住某个键，该键变成橙黄色。
 
@@ -132,9 +134,11 @@ gba: 300 frames, emulation 11407 us/frame, sound 241097 frames pushed, queued 31
 
 照片里是《塞尔达传说：众神的三角力量 & 四把剑》的选择画面。按键的位置：L、R 在左上角和右上角，方向键在左下，A、B 在右下，SELECT、START 在底部中间。
 
-## 缩放与输出路径
+## 画面、声音与屏幕按键
 
-### 画面
+### 缩放与输出路径
+
+#### 画面
 
 画面一路都是 RGB565，不做 CPU 缩放，放大交给显示引擎的视频层：
 
@@ -172,7 +176,7 @@ static void video_main(void *a, void *b, void *c)
 }
 ```
 
-### 缩放规则
+#### 缩放规则
 
 缩放在驱动 `zephyr/drivers/display/sunxi/display_sunxi.c` 的 `display_sunxi_show_rgb()` 里：<strong>保持宽高比，放到刚好塞进整屏</strong>，居中，宽高取偶数。
 
@@ -197,7 +201,7 @@ dh &= ~1U;
 
 源画面尺寸来自 `gba_frame()` 返回的 `width` 和 `height`（核心自己报），不是写死的。放大是线性插值，不支持整数倍缩放（像素风）和滤镜，不能在应用里选缩放模式。
 
-### 跳帧
+#### 跳帧
 
 画面默认每两帧画一帧（`CONFIG_SAMPLE_GBA_VIDEO_DIV=2`，约 30 fps）。跳过的帧只跑模拟和声音，不跑渲染器，给负载重的场景留时间。主循环里还有第二层：声音队列低于 `SKIP_BELOW`（1500 帧）时进入“追赶”，至少每四帧画一帧，直到队列涨回 `SKIP_RESUME`（2800 帧）。`main.c` 第 311–329 行：
 
@@ -225,7 +229,7 @@ while (true) {
 }
 ```
 
-## 声音
+### 声音
 
 核心产生的声音采样率由游戏决定，`gba_player.c` 的 `resample()`（第 142–174 行）用 16.16 定点的线性插值转成输出采样率（`CONFIG_SAMPLE_GBA_RATE`，默认 48000，也可设 44100），输出 16 位有符号立体声。
 
@@ -252,7 +256,7 @@ audio_codec_set_property(ctl, AUDIO_PROPERTY_OUTPUT_VOLUME, AUDIO_CHANNEL_ALL,
 
 I2S 写入返回 `-EIO` 说明流断了，`audio_main()` 会重新 `PREPARE` 并重新预填，这就是统计行里 `underruns` 的来源。
 
-## 屏幕按键：界面与事件的实现
+### 屏幕按键：界面与事件的实现
 
 屏幕按键由 `src/pad.c` 实现，只有这一个文件，215 行。设计上有两个要点：
 
@@ -272,7 +276,7 @@ flowchart TD
     MAIN --> EMU["mGBA 核心<br/>setKeys()"]
 ```
 
-### 创建控件
+#### 创建控件
 
 每个键是一个 `lv_button`，里面一个 `lv_label`（方向键用 LVGL 内置符号，其余是文字）。`key_add()` 同时做两件事：创建并设置样式。把它的位置和键位记进数组 `pad_keys_tbl`，触摸时用来命中测试。`pad.c` 第 140–167 行：
 
@@ -318,7 +322,7 @@ static void key_add(int x, int y, int w, int h, const char *text, uint32_t bit, 
 lv_obj_set_style_bg_opa(lv_screen_active(), LV_OPA_TRANSP, 0);
 ```
 
-### LVGL 自己的事件
+#### LVGL 自己的事件
 
 按钮上还挂着一个 `key_event` 回调，处理 LVGL 自己产生的按下和松开事件（比如接了 LVGL 指针输入时）。它只响应三种事件：`LV_EVENT_PRESSED` 置位，`LV_EVENT_RELEASED` 和 `LV_EVENT_PRESS_LOST` 清位，其他事件（绘制、样式变化、`PRESSING` 等，按住期间会不断到来）一律忽略。`pad.c` 第 122–138 行：
 
@@ -344,7 +348,7 @@ static void key_event(lv_event_t *e)
 
 示例没有配置 LVGL 的指针输入设备，所以这个回调在示例里不会被触发。有触摸屏时，`keys` 每 16 ms 被 `touch_scan()` 的结果整个覆盖。
 
-### 触摸事件到 GBA 键位
+#### 触摸事件到 GBA 键位
 
 触摸屏是设备树里 `chosen` 的 `zephyr,touch`（`yuzukineko` 上是 GT967，在 I2C1）。`pad.c` 用 `INPUT_CALLBACK_DEFINE` 注册回调，每一个触摸事件进来都会调到它。多点触摸的事件序列是“先选槽位，再给该槽位的坐标和按下状态”，所以回调里用 `cur_slot` 记当前槽位。第 54–80 行：
 
@@ -441,7 +445,7 @@ static uint32_t touch_scan(void)
 | R | `GBA_KEY_R` | `BIT(8)` |
 | L | `GBA_KEY_L` | `BIT(9)` |
 
-### 线程与状态传递
+#### 线程与状态传递
 
 `pad_start()` 起一个叫 `pad` 的线程（优先级 7，栈 4096 字节），`pad_main()` 里先建按键，再进入循环：每 16 ms 扫描一次触摸、写入 `keys`、调用一次 `lv_timer_handler()` 让 LVGL 刷新。第 193–199 行：
 
@@ -467,7 +471,7 @@ CONFIG_INPUT_THREAD_PRIORITY=4
 CONFIG_INPUT_QUEUE_MAX_MSGS=64
 ```
 
-### 默认布局
+#### 默认布局
 
 布局是按 1024×600 的屏画的，用 `dy = 屏高 - 600` 把下半部分的键下移，所以高屏幕上摇杆和按钮仍然贴着屏幕下边。`yuzukineko` 屏高 768，`dy = 168`。`pad_main()` 第 177–191 行：
 
@@ -506,7 +510,7 @@ key_add(524, 520 + dy, 120, 60, "START", GBA_KEY_START, 30);
 
 按键叠在画面上：画面放大后水平铺满 1024（见 [缩放规则](#缩放规则)）。
 
-### 怎么改布局
+#### 怎么改布局
 
 | 想改什么 | 改哪里 |
 | --- | --- |
@@ -522,12 +526,14 @@ key_add(524, 520 + dy, 120, 60, "START", GBA_KEY_START, 30);
 
 加键示例：把 START 左边加一个可以按住加速的“快进”键（这只是演示按键怎么加，示例本身没有快进功能）需要在 `gba.h` 里有对应的键位，GBA 只有上表那 10 个，所以多出的键要自己在 `main()` 里解释。
 
-### 限制
+#### 限制
 
 - <strong>只支持触摸屏</strong>。没有 `zephyr,touch` 的板子，`HAS_TOUCH` 为 0，按键只能被 LVGL 的指针输入驱动，但示例没有配置 LVGL 指针输入，所以那样的板子上没有可用的输入。不支持物理按键、手柄和 USB 键盘。
 - 没有暂停、快进、存档位（save state）、金手指和菜单。存档只有游戏自己的电池存档（`.sav`）。
 
-## 功能与修改位置
+## 配置与定制
+
+### 功能与修改位置
 
 | 功能 | 位置 | 怎么改 |
 | --- | --- | --- |
@@ -544,7 +550,7 @@ key_add(524, 520 + dy, 120, 60, "START", GBA_KEY_START, 30);
 
 `cpu_clock_setup()` 以 72 MHz 为一步把 CPU 主频往目标值抬，每抬一步用一段带校验的循环自检，自检出错就退回上一步的频率，电压不改。示例设为 1008 MHz，没有成功抬到时会在日志里打印 `cpu: … MHz refused` 或 `cpu: … MHz BAD`。
 
-## 配置选项
+### 配置选项
 
 示例选项（`samples/gba_player/Kconfig`）：
 
@@ -593,7 +599,9 @@ key_add(524, 520 + dy, 120, 60, "START", GBA_KEY_START, 30);
 | `CONFIG_SUN252I_F101_RVV=y` | 内核支持向量寄存器的保存 |
 | `CONFIG_VDEC=n`、`CONFIG_G2D=n` 等 | 关掉不用的驱动 |
 
-## 功能范围
+## 范围、排错与代码结构
+
+### 功能范围
 
 - ROM 只认裸 ROM 文件，不支持压缩包（`.zip`、`.7z`）；文件放在 TF 卡根目录，不扫描子目录。
 - 整读的 ROM 最大 10 MiB（示例设置）；更大的 ROM 用按需分页，见 [配置选项](#配置选项)。
@@ -602,7 +610,7 @@ key_add(524, 520 + dy, 120, 60, "START", GBA_KEY_START, 30);
 - 缩放只有一种：保持宽高比放大到满屏；需要整数倍或滤镜时改显示驱动。
 - 统计行里 `emulation … us/frame` 超过 16700 时模拟跟不上实时，主循环通过跳帧追赶，画面帧率下降，声音以不断流为优先。
 
-## 排错
+### 排错
 
 | 现象 | 原因与处理 |
 | --- | --- |
@@ -611,7 +619,7 @@ key_add(524, 520 + dy, 120, 60, "START", GBA_KEY_START, 30);
 | 统计行 `emulation` 超过 16700 μs | 模拟跟不上实时，主循环自动跳帧；可调大 `CONFIG_SAMPLE_GBA_VIDEO_DIV` |
 | `underruns` 不为 0 | I2S 断流，`audio_main()` 会重新准备并预填 |
 
-## 代码结构
+### 代码结构
 
 | 文件 | 内容 |
 | --- | --- |
@@ -624,7 +632,7 @@ key_add(524, 520 + dy, 120, 60, "START", GBA_KEY_START, 30);
 | `samples/gba_player/src/audio.c` | 声音环形缓冲、I2S 和 codec |
 | `samples/gba_player/src/pad.c` | LVGL 屏幕按键和触摸命中 |
 
-### 运行流程
+#### 运行流程
 
 `main()` 做的事，按顺序：
 

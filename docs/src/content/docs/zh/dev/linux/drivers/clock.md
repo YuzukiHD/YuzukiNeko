@@ -15,15 +15,17 @@ F101 的时钟控制单元（CCU）产生所有外设时钟，并持有各个 So
 | Kconfig | `CONFIG_SUNXI_CCU`（`CONFIG_ARCH_SUNXI` 下默认开启）、`CONFIG_RESET_CONTROLLER`、`CONFIG_DEBUG_FS` |
 | 用户接口 | `/sys/kernel/debug/clk/`（频率只读）、`/sys/kernel/debug/clk/clk_summary` |
 
-## 硬件
+## 硬件与配置
 
-### 时钟输入
+### 硬件
+
+#### 时钟输入
 
 devicetree 里有两个固定振荡器。`dcxo24M` 是 24 MHz 晶振，也是除内部 RC 时钟树以外所有 PLL 的父时钟。`rc-16m` 是片内 RC 振荡器，它是 `iosc`（1:1 软件别名）、`iosc-div32k`（16 MHz / 500 = 32000 Hz）和 `clk1m-rc`（16 MHz / 16 = 1 MHz）的父时钟。RTC CCU 还提供 `dcxo24M-div32k`（24 MHz 晶振分频得到的固定 32768 Hz）和 `rtc-1k`（32 kHz / 32）。
 
 唯一选择 32 kHz 来源的硬件复用器是 `LOSC_CTRL_REG[0]`：0 选 RC16M 分频，1 选 DCXO 分频。RTC CCU 的 probe 会连同 `0x16AA` key 字段写入 1，所以启动默认是晶振分频出的 32768 Hz，不是 RC 振荡器。
 
-### PLL
+#### PLL
 
 所有 PLL 都由 sunxi-ng 的 `ccu_nm`、`ccu_nkmp` 和 `ccu_mp` 类型构成。倍频字段比实际可用频率范围宽，因此框架还会执行表中声明的最小和最大频率限制。
 
@@ -73,7 +75,7 @@ flowchart TB
     RISCV --> CORE["C907 核心"]
 ```
 
-### 总线与模块时钟
+#### 总线与模块时钟
 
 总线时钟树很小。`psi` 是带 2 位分频的多父复用器，`apb0` 和 `apb1` 再加 5 位分频，`apb-uart` 有自己的复用器，480 MHz PLL 是其中一个父时钟。`mbus` 是 critical 时钟，Linux 运行时不能被门控。
 
@@ -98,7 +100,7 @@ flowchart TB
 
 `dsi` 时钟由 `assigned-clock-rates` 固定为 150 MHz，TCON 像素时钟由 `assigned-clock-parents` 固定到 `pll-video0-4x`。这些属性是 devicetree 在启动时对这两个时钟施加的唯一频率约束。
 
-### 复位线
+#### 复位线
 
 复位控制器是主 CCU provider 的一部分。`sun252i_f101_ccu_resets[]` 的每一项把一个复位 ID 映射到寄存器和一位。硬件位是低有效：deassert 置位，assert 清位，复位状态操作会把读到的值取反，以符合复位框架的约定。
 
@@ -117,7 +119,7 @@ flowchart TB
 | `RST_USB_EHCI0` | `0x0a8c` | 20 | EHCI |
 | `RST_USB_OHCI0` | `0x0a8c` | 16 | OHCI |
 
-## Devicetree
+### Devicetree
 
 四个节点描述这个控制器。`ccu`、`cpupll_ccu` 和 `ddrpll_ccu` 有意使用同一个 `reg` 值。CPU PLL 和 DDR PLL 驱动用 `devm_ioremap()` 而不是 `devm_ioremap_resource()` 映射窗口，这样就不会占用主 CCU 驱动拥有的资源。
 
@@ -202,7 +204,7 @@ tcon_lcd0: lcd-controller@5461000 {
 | `include/dt-bindings/clock/sun252i-f101-ddrpll.h` | `CLK_PLL_DDR`、`CLK_DRAM_MUX`、`CLK_DFI` |
 | `include/dt-bindings/clock/sun252i-f101-rtc.h` | 8 个 RTC 时钟 ID |
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_SUNXI_CCU=y
@@ -212,37 +214,39 @@ CONFIG_DEBUG_FS=y
 
 `CONFIG_SUNXI_CCU` 是 tristate，在设置 `CONFIG_ARCH_SUNXI` 时默认 `y`，并会 select `CONFIG_RESET_CONTROLLER`。F101 的四个文件属于 `sunxi-ccu` 复合对象，所以总是一起编译。RISC-V 的 `ARCH_SUNXI` 符号还会 select `PINCTRL_SUNXI`，但那和时钟控制器无关。
 
-## 驱动内部
+## 驱动实现、接口与示例
 
-### 主 CCU 的 probe
+### 驱动内部
+
+#### 主 CCU 的 probe
 
 `sun252i_f101_ccu_probe()` 用 `devm_platform_ioremap_resource()` 映射 0x1000 窗口，然后调用 `devm_sunxi_ccu_probe()`。公共代码遍历 `sun252i_f101_ccu_clks[]`，应用每个 `ccu_common` 项里的频率范围，注册每个 `clk_hw`，再发布单 cell 的 provider 和复位控制器。数组内部的顺序对来自其他 provider 的父时钟没有影响。时钟核心会在所有 provider 注册后按名字匹配父时钟。
 
 主 provider 注册 101 个输出，覆盖四个外设 PLL 输出、PSI/APB 总线时钟、DE、DI、G2D、CE、VE、DMA 和显示流水线的模块时钟、每个总线门控、UART/TWI/SPI/SPIF 门控、USB 和 combo PHY 门控，以及固定的 24/25/16/12/32 kHz fanout 门控。
 
-### CPU PLL 和 DDR PLL provider
+#### CPU PLL 和 DDR PLL provider
 
 `sun252i_f101_cpupll_probe()` 有意不占用内存资源。它映射共享窗口，打开 PLL 的 enable 和 lock 位，把 RISC-V 复用器强制到 `pll-cpu`，再通过 `of_sunxi_ccu_probe()` 注册三个时钟。
 
 `sun252i_f101_ddrpll_probe()` 走同样的模式，注册 `pll-ddr`、`dram-mux-clk` 和 `dfi-clk`。DRAM 复用器带 `CCU_FEATURE_DUAL_DIV`，因为 M 和 P 分频位于分开的字段（bits 1:0 和 9:8），不是常见的相邻布局。
 
-### RTC CCU
+#### RTC CCU
 
 RTC CCU 驱动 `0x03090000` 的常开域。它的 probe 用 `devm_ioremap()` 而不是 `devm_ioremap_resource()` 映射窗口，因为 RTC 设备驱动之后还要用同一个资源。`clock_source_init()` 打开 DCXO、打开 HOSC 到 32K 的分频、把 32K fanout 接到系统 32K，并用 RTC key 字段选择 DCXO 分频出的 32 kHz 源。provider 随后注册 8 个时钟，包括 `rtc-spi`（PSI 除以 M+1）和 `rtc-1k`。
 
-### 频率约束与 critical 时钟
+#### 频率约束与 critical 时钟
 
 框架会执行每个 PLL 的 `min_rate` 和 `max_rate`。`pll-cpu` 上限 2016 MHz，三个外设 PLL 上限 2520 MHz、下限 1272 MHz，模块时钟自身没有声明上限。VE 和 G2D 驱动在驱动代码里把模块时钟设到 300 MHz，不是由时钟表限制的。
 
 `CLK_IS_CRITICAL` 设在 `pll-peri` 及其派生输出、`mbus`、`pll-cpu`、`riscv` 和两个音频分频上。这些时钟不会被 unused-clock 清理关闭。该清理在 `do_initcalls()` 末尾运行，并打印 `clk: Disabling unused clocks`。因此，devicetree 里 `okay` 但没有驱动的外设，其时钟在 `clk_summary` 里显示频率 0、使能计数 0，除非它被标成 critical。
 
-### 复位控制器
+#### 复位控制器
 
 `ccu_reset_assert()` 清映射位，`ccu_reset_deassert()` 置位，`ccu_reset_reset()` 执行 assert、延时 10 微秒、再 deassert。`ccu_reset_status()` 返回取反后的位，这样复位框架在复位线被 assert 时看到 1。使用者从自己节点的 `resets` 和 `reset-names` 属性取得复位。最值得注意的例子是 MBUS 驱动：它必须先释放 `RST_BUS_DRAM`，寄存器窗口才会响应。
 
-## 用户接口
+### 用户接口
 
-### debugfs 布局
+#### debugfs 布局
 
 镜像启动时不会挂载 debugfs，先挂上：
 
@@ -267,7 +271,7 @@ ls /sys/kernel/debug/clk
 | `clk_parent` | 当前父时钟名 |
 | `clk_possible_parents` | 时钟有多个父时钟时的父列表 |
 
-### 读取时钟树
+#### 读取时钟树
 
 ```sh
 cat /sys/kernel/debug/clk/clk_summary
@@ -293,17 +297,17 @@ summary 每个时钟一行，按层级缩进。下面是一段有代表性的裁
 
 `clk_flags` 每行打印一个标志名，例如 `mbus` 的 `CLK_IS_CRITICAL`，或 `riscv` 的 `CLK_SET_RATE_PARENT`。
 
-### 修改频率
+#### 修改频率
 
 通用时钟 debugfs 接口可以编译成可写，但这个内核没有开启：`drivers/clk/clk.c` 开头就 `#undef CLOCK_ALLOW_WRITE_DEBUGFS`，所以 `clk_rate`、`clk_phase`、`clk_parent` 和使能计数文件都是只读的，从 shell 写频率会失败。要改频率，就在板级 devicetree 里用 `assigned-clock-rates` 或 `assigned-clock-parents` 并重建 DTB，或者在驱动里调用 `clk_set_rate()`。CPU 和 PSRAM 的频率属于启动链，不属于 Linux。
 
-### 复位状态
+#### 复位状态
 
 本内核树里没有 `/sys/kernel/debug/reset`。`drivers/reset/core.c` 的上游复位核心没有 debugfs 接口，sunxi-ng CCU 也没有添加。复位寄存器仍然在 CCU 窗口里可见，例如 `devmem 0x0200180c` 可以读包含 `RST_BUS_DRAM` 的寄存器（bit 16）。deassert 时该位读 1。把这些寄存器直接写入只应作为调试手段，不是受支持的接口。
 
-## 示例
+### 示例
 
-### 检查外设时钟是否在运行
+#### 检查外设时钟是否在运行
 
 先看显示流水线的总线和模块时钟：
 
@@ -316,7 +320,7 @@ done
 
 probe 成功的驱动会留下非零频率和非零使能计数。没有驱动认领的门控时钟报告 0，并且如果它的父时钟没有其他子时钟使用，父时钟也会保持关闭。
 
-### 检查 MBUS 窗口的复位
+#### 检查 MBUS 窗口的复位
 
 MBUS 驱动在 probe 里释放 `RST_BUS_DRAM`。读这个寄存器可以快速判断复位线是否被 assert：
 
@@ -326,7 +330,7 @@ devmem 0x0200180c
 
 bit 16 是 DRAM 复位。如果 MBUS 驱动已加载而它读到 0，说明复位从未被释放，MBUS 窗口会返回 `0x4`。参见[MBUS 与 SRAM](mbus-sram.md)。
 
-### 对比 DSI 和 TCON 时钟
+#### 对比 DSI 和 TCON 时钟
 
 devicetree 把 DSI 时钟固定为 150 MHz，而 TCON 像素时钟来自视频 PLL，再被面板模式分频。同时读两者，可以最快区分是 assigned 频率错了还是面板模式错了：
 
@@ -336,7 +340,9 @@ cat /sys/kernel/debug/clk/tconlcd/clk_rate
 cat /sys/kernel/debug/clk/tconlcd/clk_parent
 ```
 
-## 限制与排错
+## 限制、排错与参考
+
+### 限制与排错
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
@@ -350,6 +356,6 @@ cat /sys/kernel/debug/clk/tconlcd/clk_parent
 | 改 `pll-cpu` 没有效果 | 没有 cpufreq 驱动，RISC-V 复用器在 probe 时被强制 | 改启动链或 devicetree，不要改运行时时钟 |
 | RTC 时间漂移 | 32 kHz 来源是 RC 振荡器 | 检查 `LOSC_CTRL_REG[0]` 和 `clk_summary` 里 `rtc32k` 的父时钟 |
 
-## 相关链接
+### 相关链接
 
 总线仲裁器的复位见 [MBUS 与 SRAM](mbus-sram.md)，驱动引脚控制器的 APB0 时钟和 DSI 引脚组见 [引脚复用与 GPIO](pinctrl-gpio.md)，PHY 和控制器复位见 [USB](usb.md)。本章的显示和视频页面说明 DSI、TCON 和 VE 时钟怎么用。[Linux 介绍](../index.md)列出其他驱动，[预编译镜像](../linux-prebuilt.md)描述 Linux 继承其 PLL 设置的启动流程。

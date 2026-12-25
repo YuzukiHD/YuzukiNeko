@@ -18,7 +18,9 @@ flowchart TB
 
 开始前请先完成 [配置开发环境](../zephyr-setup-env.md) 和 [获取 Zephyr 代码](../zephyr-get-source.md)。
 
-## 准备视频
+## 快速上手
+
+### 准备视频
 
 示例默认播放 TF 卡根目录下的 `video540p.mp4`。播放器对文件有这些要求：
 
@@ -56,7 +58,7 @@ ffprobe -v error -show_entries stream=codec_name,profile,width,height,r_frame_ra
 
 应看到一条 `h264`（`Main`）和一条 `aac`（`LC`，`sample_rate=44100`，`channels=2`）。
 
-### 示例视频
+#### 示例视频
 
 本文的照片和日志用的是 Pixabay 上的一段风景视频：[旅行、自然、景观](https://pixabay.com/zh/videos/travel-nature-landscape-vacation-363550/)，作者 Hoangbuifilms。该页面标明“在 Pixabay 内容许可下免费使用”，是否需要署名、能否商用等具体条款以页面链接的 [Pixabay 许可摘要](https://pixabay.com/service/license-summary/) 为准。视频文件本身不随文档分发，请自行从 Pixabay 下载。
 
@@ -74,7 +76,7 @@ ffmpeg -i 363550.mp4 -map 0:v:0 -map 0:a:0 \
 
 然后把 `video540p.mp4` 拷到 TF 卡的<strong>根目录</strong>，插进板子的卡槽。想换文件名或放进子目录，见下面的 [配置选项](#配置选项)。
 
-## 编译
+### 编译
 
 ```sh
 . ~/f101-zephyr/env.sh
@@ -86,7 +88,7 @@ west build -b yuzukineko -d build/mp4 zephyr/samples/drivers/mp4_player
 
 产物是 `build/mp4/zephyr/zephyr.bin`，约 4.2 MB，链接地址 `0x40000000`，和其他 Zephyr 程序一样。
 
-## 运行
+### 运行
 
 用 [编译与运行](../zephyr-build-run.md) 里的任一种方式下载，控制台是 UART1（PB00/PB01，115200 8N1）。
 
@@ -103,7 +105,9 @@ west build -b yuzukineko -d build/mp4 zephyr/samples/drivers/mp4_player
 板子只有一个 USB-C 口，既是 xfel 下载口，也是 UF2 盘的口。先下载，再接别的设备。
 :::
 
-## 功能与修改位置
+## 配置与代码结构
+
+### 功能与修改位置
 
 下表列出各项功能在 `main.c` 里的位置，每一项的细节在后面各小节。`main.c` 的行号对应 fork 里现在的版本，它在 AAC 头文件之前带有 `#include <zephyr/kernel.h>`（解决 picolibc 的编译冲突）。
 
@@ -119,7 +123,7 @@ west build -b yuzukineko -d build/mp4 zephyr/samples/drivers/mp4_player
 
 示例是“放一遍就停”的播放器：从头播到尾，播完停在最后一帧（`k_sleep(K_FOREVER)`）。<strong>没有</strong>暂停、seek、循环和切换文件。
 
-### 在哪里打开文件
+#### 在哪里打开文件
 
 TF 卡的挂载点是 `/SD:`，由开头的 `mp` 结构指定（用 FatFs）：
 
@@ -166,7 +170,7 @@ static struct fs_mount_t mp = {
 - 挂载、`fs_stat`、分配窗口、打开文件，任何一步失败，`ret` 都不为 0，统一在 423 行报 `cannot open …` 并退出。
 - 文件打开之后才交给 `mp4_open()` 解析，见 `main()` 详解里的“解析 MP4”。
 
-### 在哪里调整音量
+#### 在哪里调整音量
 
 音量在音频线程 `audio_main()` 里，音频输出一启动就设置（174–179 行）：
 
@@ -193,7 +197,7 @@ audio_codec_set_property(codec_ctl, AUDIO_PROPERTY_OUTPUT_MUTE, AUDIO_CHANNEL_AL
 
 `codec_ctl` 是 `main.c` 开头定义的模拟部分设备，`audio_codec_start_output()` 之后任何线程都可以调用 `audio_codec_set_property()`，驱动里有互斥锁保护，调用后立即写寄存器。示例没有加按键或命令行去触发它，要运行时调音量，需要自己加一个调用的地方。
 
-### seek：示例里没有，库里有什么
+#### seek：示例里没有，库里有什么
 
 <strong>示例没有 seek。</strong>视频和音频都是从头顺序读到尾，`main.c` 里没有任何跳转的代码。解封装库里有两个定位函数，在 `lib/mp4/mp4.c` 的 628 行和 652 行：
 
@@ -217,7 +221,7 @@ int mp4_seek_time(const struct mp4_track *t, struct mp4_iter *it, int64_t time);
 4. 音频轨道也要跳到对应的时间，并把 I2S 重新启动。
 5. 音频时钟 `audio_clock_us()` 是从流开始算的，跳转后会从 0 重新计时，而视频的时间戳是文件里的绝对时间，所以 `wait_for()` 比较前要加上跳转的偏移。
 
-### 在哪里显示叠加层
+#### 在哪里显示叠加层
 
 叠加层的启动只有一行，在 `main()` 里，把分辨率交给它之后（465–467 行）：
 
@@ -245,7 +249,7 @@ int mp4_seek_time(const struct mp4_track *t, struct mp4_iter *it, int64_t time);
 
 不想要叠加层：把 `overlay_start();` 这一行删掉，叠加层线程就不会启动。要彻底去掉，还要从 `CMakeLists.txt` 里删掉 `overlay.c`，并去掉 `prj.conf` 里的 LVGL 相关选项。
 
-## 配置选项
+### 配置选项
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
@@ -283,7 +287,7 @@ west build -b yuzukineko -d build/mp4 zephyr/samples/drivers/mp4_player -- -DCON
 | `CONFIG_DISPLAY_SUNXI_FB_WINDOW_WIDTH=400` | ARGB 层的宽度，只有左上角的统计面板在这一层，不扫描整屏 |
 | `CONFIG_DISPLAY_SUNXI_FB_WINDOW_HEIGHT=400` | ARGB 层的高度，同上 |
 
-## 代码结构
+### 代码结构
 
 | 文件 | 内容 |
 | --- | --- |
@@ -293,7 +297,7 @@ west build -b yuzukineko -d build/mp4 zephyr/samples/drivers/mp4_player -- -DCON
 | `drivers/vdec/`、`include/zephyr/drivers/vdec.h` | 视频引擎驱动和 API |
 | `lib/opencore_aac/` | AAC 解码器（OpenCORE） |
 
-### 运行流程
+#### 运行流程
 
 `main()` 做的事，按顺序：
 
@@ -326,7 +330,7 @@ flowchart TD
 
 音频线程独立运行：`mp4_next()` 取 AAC 样本 → `PVMP4AudioDecodeFrame()` 解成每帧 1024 个采样的 PCM → 从内存槽 `pcm_slab` 取块 → `i2s_write()` 送进 I2S。先预填 6 块再 `I2S_TRIGGER_START`。`i2s_write()` 返回 `-EIO` 说明数据断了，计一次 underrun 并重新预填。
 
-### 音视频同步
+#### 音视频同步
 
 音频时钟由 `audio_clock_us()` 给出：已经播完的 I2S 块数乘以每块时长，再加上最后一块完成后经过的时间。
 
@@ -338,7 +342,9 @@ flowchart TD
 
 没有音频轨道（或采样率不支持）时，时钟退化为从开始播放起算的系统时间。
 
-## main() 代码详解
+## 实现原理与接口
+
+### main() 代码详解
 
 下面是 `samples/drivers/mp4_player/src/main.c` 里完整的 `main()`（第 377–582 行），说明直接写在代码的注释里：每条语句上面的 `/* … */` 说的是它做什么、为什么这样做。除了这些中文注释和分段用的空行，代码和源文件逐字一致。它用到的 `file_read()`、`audio_main()`、`avcc_parameter_sets()`、`avcc_to_annexb()`、`show()`、`wait_for()` 在同一个文件里。
 
@@ -699,7 +705,7 @@ int main(void)
 }
 ```
 
-## 界面叠加原理
+### 界面叠加原理
 
 屏幕左上角的统计面板<strong>不是 CPU 把文字画进视频帧里</strong>。视频和界面各占显示引擎的一个图层，显示引擎每次扫描输出时把两层按透明度合成，所以视频帧不需要拷贝，界面也不需要等视频。
 
@@ -716,7 +722,7 @@ flowchart TB
     DE --> TCON["TCON → DSI"] --> PANEL["屏幕"]
 ```
 
-### 两个图层
+#### 两个图层
 
 `drivers/display/sunxi/display_sunxi.c` 把显示引擎的图层分成两种用法：
 
@@ -727,13 +733,13 @@ flowchart TB
 
 视频层是驱动自己找的：`sunxi_display_find_video_plane()` 取第一个“能接收 YCbCr 并能缩放、且不是帧缓冲层”的图层。
 
-### 界面怎么画进帧缓冲
+#### 界面怎么画进帧缓冲
 
 1. LVGL 把界面渲染成 32 位像素。`CONFIG_LV_COLOR_DEPTH_32` 和 `CONFIG_DISPLAY_SUNXI_ARGB8888` 保证 LVGL 输出的格式和帧缓冲一致，都带 alpha。
 2. LVGL 通过 Zephyr 的 `display_write()` 把像素交给显示驱动。驱动的 `sunxi_display_write()` 逐行 `memcpy` 进帧缓冲，然后对这一行做 `sys_cache_data_flush_range()`，把数据缓存写回内存。显示引擎是用 DMA 读帧缓冲的，不写回的话它读到的是旧数据。
 3. 显示引擎读到帧缓冲里的像素，就按每个像素的 alpha 和视频层合成。alpha 为 0 的像素完全透明，露出下面的视频；alpha 为 255 的像素完全盖住视频；中间值按比例混合。
 
-### 面板为什么是半透明的
+#### 面板为什么是半透明的
 
 `overlay.c` 里做了这几件事，让没有界面的地方透出视频，面板本身半透明：
 
@@ -749,17 +755,17 @@ lv_obj_set_style_bg_opa(panel, LV_OPA_60, 0);
 - LVGL 的活动屏幕背景设成<strong>完全透明</strong>（`LV_OPA_TRANSP`）。帧缓冲里面板以外的像素 alpha 都是 0，显示出来就是视频。
 - 面板背景是黑色，不透明度 60%（`LV_OPA_60`）。相当于一层 60% 不透明的黑色盖在视频上，文字和折线（不透明）清晰地叠在上面。
 
-### 为什么只扫描左上角 400×400
+#### 为什么只扫描左上角 400×400
 
 `CONFIG_DISPLAY_SUNXI_FB_WINDOW_WIDTH` 和 `HEIGHT` 设成 400。驱动在 `sunxi_display_fb_window()` 里把界面层的源区域和目标区域都限定在屏幕左上角这 400×400 像素。显示引擎每次刷新只读这一块帧缓冲，省下的内存带宽留给视频引擎。面板宽 380，距左边 12，刚好放得进去。
 
 这样配置的前提是界面只出现在一个角上。要铺满整屏的界面，这两个选项保持默认的 0。
 
-### 视频帧更新时界面层怎么办
+#### 视频帧更新时界面层怎么办
 
 每次 `display_sunxi_show_yuv()` 提交的是<strong>完整的两层状态</strong>：界面层（保持开启，指向同一块帧缓冲）加上换了地址的视频层。所以换一帧视频，界面层不会消失，也不用重画。只有 LVGL 刷新界面时，才会再走一次 `display_write()`。
 
-### 统计数据从哪里来
+#### 统计数据从哪里来
 
 叠加层是独立的线程 `overlay_main`（优先级 8，比主线程 6 低）：
 
@@ -771,7 +777,7 @@ lv_obj_set_style_bg_opa(panel, LV_OPA_60, 0);
 `mp4_player` 没有更新 `play_stats.decode_us`，这个字段只有 `vdec/h264_player` 示例在写。所以在 MP4 播放器里，面板上 “Decoder time” 一栏恒为 0，另外两栏（帧率和读卡速率）是真实的。
 :::
 
-### 在自己的程序里加叠加层
+#### 在自己的程序里加叠加层
 
 最少需要这几步：
 
@@ -780,9 +786,9 @@ lv_obj_set_style_bg_opa(panel, LV_OPA_60, 0);
 3. 先把 `lv_screen_active()` 的背景设成 `LV_OPA_TRANSP`，否则界面层会整个盖住视频。
 4. 界面只占一个角时，设置 `CONFIG_DISPLAY_SUNXI_FB_WINDOW_WIDTH/HEIGHT`，减轻带宽压力。
 
-## 接口
+### 接口
 
-### MP4 解封装：`<zephyr/mp4.h>`
+#### MP4 解封装：`<zephyr/mp4.h>`
 
 库只通过读回调访问文件，不依赖文件系统。打开时把 H.264 和 AAC 各自第一条轨道的样本表读进内存，之后按解码顺序逐个取样本。
 
@@ -830,7 +836,7 @@ mp4_close(&m);
 
 `struct mp4_sample`：`offset`（文件位置）、`size`、`dts`、`pts`、`index`、`sync`（关键帧，音频恒为 1）。
 
-### 视频解码：`<zephyr/drivers/vdec.h>`
+#### 视频解码：`<zephyr/drivers/vdec.h>`
 
 这一节只列 MP4 播放器用到的部分，完整说明（设备树、Kconfig、JPEG/PNG 单张解码）见 [视频引擎 vdec](../drivers/vdec.md)。
 
@@ -870,7 +876,7 @@ mp4_close(&m);
 
 `struct vdec_frame`：`format`、`width`、`height`、`plane[2]`（Y 平面和 UV 平面的首地址）、`stride[2]`、`pts`（`feed` 时给的时间戳）。
 
-### 显示视频层：`<zephyr/drivers/display/display_sunxi.h>`
+#### 显示视频层：`<zephyr/drivers/display/display_sunxi.h>`
 
 `display_sunxi_show_yuv(dev, &img)` 把一张 NV12 图缩放到铺满屏幕（保持长宽比）。`struct display_sunxi_yuv`：
 
@@ -884,11 +890,11 @@ mp4_close(&m);
 
 图片所在内存必须在下一次调用（或 `display_sunxi_hide_yuv()`）之前保持有效且不被改动，并且数据缓存行必须是干净的。返回 `-ENOTSUP` 表示显示引擎没有视频层。直接显示 RGB 图用 `display_sunxi_show_rgb()`。
 
-### 音频时钟：`<zephyr/drivers/i2s_sunxi.h>`
+#### 音频时钟：`<zephyr/drivers/i2s_sunxi.h>`
 
 `i2s_sunxi_codec_tx_position(dev, &blocks, &cycle)` 返回已经播完的 I2S 块数，以及最后一块完成时的 `k_cycle_get_32()`。播放位置 = `blocks` × 每块帧数 ÷ 采样率 + 自 `cycle` 起经过的时间。
 
-### AAC 解码：`<pvmp4audiodecoder_api.h>`
+#### AAC 解码：`<pvmp4audiodecoder_api.h>`
 
 OpenCORE 的 AAC 解码接口，示例按这个顺序用：
 
@@ -897,7 +903,9 @@ OpenCORE 的 AAC 解码接口，示例按这个顺序用：
 3. 把 `mp4_track.extra`（AudioSpecificConfig）作为输入，调 `PVMP4AudioDecoderConfig(&ext, dec)`。
 4. 每个 AAC 样本调一次 `PVMP4AudioDecodeFrame(&ext, dec)`，输出 1024 个采样的交错 16 位 PCM。
 
-## 控制台输出
+## 日志与排错
+
+### 控制台输出
 
 开始播放时先打印一行文件信息，之后每 5 秒一次统计，播完打印汇总。下面是 `yuzukineko` 上播放一个 960×540、30 fps、320 帧（约 11 秒）的文件的实际输出，所以只有两次统计：
 
@@ -923,7 +931,7 @@ done: 318 shown, 2 dropped, 0 audio underruns
 | `audio underruns` | 音频数据断过几次，不为 0 说明读卡或解码跟不上 |
 | `decode`、`read+convert`、`feed`、`show`、`wait` | 这个统计周期里各环节花的时间，用来找瓶颈 |
 
-## 排错
+### 排错
 
 | 现象 | 原因与处理 |
 | --- | --- |

@@ -19,7 +19,9 @@ flowchart TB
 
 开始前请先完成 [配置开发环境](../zephyr-setup-env.md) 和 [获取 Zephyr 代码](../zephyr-get-source.md)。
 
-## LVGL 版本与维护中的示例
+## 快速上手
+
+### LVGL 版本与维护中的示例
 
 4.2.2 manifest 固定 LVGL 9.3，4.5 固定 LVGL 9.6。下文已有的 9.3 benchmark 日志和截图保持原样。4.5 已适配 9.6 的显示流水线类、文字／图像缓存接口及自定义 RVV blend hook。请使用配套分支的头文件与渲染器，不要直接复制 9.3 的内部 hook。
 
@@ -27,7 +29,7 @@ flowchart TB
 
 维护中的 hello 示例位于 `zephyr-components/examples/lvgl_hello`，它和上游 LVGL demo 配置均已通过 4.5 构建检查。显示／触摸、标量／向量对比和性能仍需新的实机结果。
 
-## 准备
+### 准备
 
 | 项 | 说明 |
 | --- | --- |
@@ -42,7 +44,7 @@ flowchart TB
 本文的命令和日志都是 `yuzukineko` 板（载板，DSI 屏）。`f101_evb` 是 1024×600 的 RGB 屏，没有 GT967。
 :::
 
-## 编译
+### 编译
 
 在工作区里执行：
 
@@ -56,11 +58,11 @@ west build -b yuzukineko -d build/lvgl-hello zephyr-components/examples/lvgl_hel
 
 产物是 `build/lvgl-hello/zephyr/zephyr.bin`，约 2.7 MB（2733692 字节），链接地址 `0x40000000`，和其他 Zephyr 程序一样。其中帧缓冲 1.5 MiB 和 LVGL 内存池 64 KiB 是静态数组，占了大头。
 
-## 运行
+### 运行
 
 用 xfel 下载运行（见 [编译与运行](../zephyr-build-run.md)），控制台是 UART1（115200 8N1）。
 
-### 1. 启动 hello 程序
+#### 1. 启动 hello 程序
 
 命令：
 
@@ -107,7 +109,7 @@ lvgl hello: 1024 x 768
 
 屏幕上是标题 `Hello YuzukiNeko`，中间一个蓝色的 `Click me` 按钮，按钮下面是点击次数 `clicked 8 times`，底部一行小字显示触摸坐标（没有触摸时是 `touch -, -`）。
 
-### 2. 点击按钮
+#### 2. 点击按钮
 
 用手指点屏幕中央的 “Click me” 按钮。每点一次，屏幕上的 “clicked N times” 加一，串口多一行 `button clicked`：
 
@@ -121,7 +123,7 @@ button clicked, count 5
 
 这条链是 GT967 中断、I2C 读坐标、input 事件、`lvgl_pointer`、LVGL 命中按钮、`LV_EVENT_CLICKED`、`btn_cb()`。按在空白处时，“touch X, Y” 标签更新坐标。
 
-### 3. 查看触摸的原始事件
+#### 3. 查看触摸的原始事件
 
 需要看触摸的原始坐标时，在编译命令后加 `-DCONFIG_INPUT_LOG_LEVEL_DBG=y` 重新编译（调试用，上面的编译命令不含它），重新下载运行。驱动在每次按下和抬起时打印一行：
 
@@ -140,7 +142,7 @@ button clicked, count 5
 - 这段日志是不碰屏幕时的输出：启动后约 0.44 秒，驱动报告了两次各约 23 毫秒的短触摸，坐标是 (7, 752) 和 (11, 564)，都在屏幕最左边缘，不在按钮范围内（按钮在屏幕中央 300×100 的区域），之后没有再出现触摸事件。
 - 驱动（`input_gt967.c` 的 `gt967_work_handler()`）按控制器报告的状态原样转成输入事件。
 
-### 4. 运行 benchmark
+#### 4. 运行 benchmark
 
 benchmark 通过 LVGL 日志打印汇总表。`zephyr/modules/lvgl/lvgl.c` 的 `lvgl_log()` 对 `LV_LOG_LEVEL_USER` 只在消息以 `[` 开头时才跳过 `[User] ` 前缀，`LV_LOG()` 输出的裸消息原样打印：
 
@@ -242,7 +244,7 @@ Heap at 0x40266fb0 contains 32767 units in 15 buckets
 
 汇总表第一行是所有场景的平均，后面每行是一个场景的 CPU 占用、帧率和每帧耗时（渲染 + 刷新）。左上角和右下角的小标签是 LVGL 的性能监视器，显示当前帧率和 CPU 占用。
 
-### 5. 运行 widgets demo
+#### 5. 运行 widgets demo
 
 ```sh
 west build -b yuzukineko -d build/lvgl-widgets zephyr/samples/modules/lvgl/demos -- -DCONFIG_LV_Z_DEMO_WIDGETS=y
@@ -276,7 +278,7 @@ Heap at 0x4023e568 contains 32767 units in 15 buckets
 
 屏幕上是 LVGL v9.3.0 的 widgets demo：顶部是 Profile、Analytics、Shop 三个选项卡，下面是头像和个人信息、输入框、下拉框、滑条和开关。左上角和右下角是性能监视器。
 
-### 6. 其他 sample
+#### 6. 其他 sample
 
 | sample | 命令 | 说明 |
 | --- | --- | --- |
@@ -285,9 +287,11 @@ Heap at 0x4023e568 contains 32767 units in 15 buckets
 | `samples/modules/lvgl/multi_display` | - | 不适用：需要设备树里有 `zephyr,displays` 节点，板子只有一个显示 |
 | `samples/modules/lvgl/accelerometer_chart` | - | 不适用：需要 `accel0` 别名，板子上没有加速度计 |
 
-## LVGL 怎么接到显示
+## 显示、触摸接入与最小 UI
 
-### 数据流
+### LVGL 怎么接到显示
+
+#### 数据流
 
 LVGL 自己不碰硬件。Zephyr 一侧的 `zephyr/modules/lvgl/lvgl.c` 在系统启动阶段（`LV_Z_AUTO_INIT`，默认打开）做这几件事：
 
@@ -328,7 +332,7 @@ for (row = 0; row < desc->height; row++) {
 
 所以每个像素在内存里有两份：LVGL 渲染缓冲里一份（临时），帧缓冲里一份（长期）。这是 Zephyr 的 LVGL 粘合层的标准做法，F101 上没有直接渲染到帧缓冲的模式。
 
-### 显示缓冲：怎么选
+#### 显示缓冲：怎么选
 
 两处内存要分清：
 
@@ -349,7 +353,7 @@ LVGL 的渲染模式在这里固定为部分渲染（`LV_DISPLAY_RENDER_MODE_PAR
 
 驱动没有双缓冲，也不等垂直同步：`display_write()` 直接改正在被扫描的内存，快速滚动时有撕裂的可能。
 
-### 两种像素格式：RGB565 和 ARGB8888
+#### 两种像素格式：RGB565 和 ARGB8888
 
 这是选配置时最重要的一项：
 
@@ -371,7 +375,7 @@ lv_obj_set_style_bg_opa(lv_screen_active(), LV_OPA_TRANSP, 0);
 
 nes 的 `pad.c` 就是这么做的：背景透明，按键是 30% 不透明度的白色按钮。想只覆盖一个角落时用 `CONFIG_DISPLAY_SUNXI_FB_WINDOW_WIDTH/HEIGHT` 把帧缓冲层限制在左上角，显示引擎每次刷新少读很多内存，给视频层留出带宽，MP4 播放器就是 400×400。
 
-### 加速：G2D 和 RVV
+#### 加速：G2D 和 RVV
 
 <strong>LVGL 在 F101 上全部是软件渲染（`LV_USE_DRAW_SW`），G2D 和 RVV 都没有接。</strong>
 
@@ -381,7 +385,7 @@ nes 的 `pad.c` 就是这么做的：背景透明，按键是 30% 不透明度�
 
 没有加速意味着：填充、混合和文字都由 C907 内核一个像素一个像素算。下面 benchmark 的帧率就是这个情况。
 
-## LVGL 怎么接到触摸
+### LVGL 怎么接到触摸
 
 触摸这条链全部是 Zephyr 标准件，没有 F101 专用的代码：
 
@@ -418,7 +422,7 @@ GT967 的分辨率在 `yuzukineko.dts` 里是 `screen-width = <1024>; screen-hei
 - LVGL 的指针设备<strong>只有一个手指</strong>。GT967 驱动默认也只报一个点（`CONFIG_INPUT_GT967_MAX_TOUCH_POINTS=1`），多点触摸 LVGL 不支持。要多点（比如游戏按键）要像 nes 的 `pad.c` 那样自己读 `input` 事件，把 `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS` 调到 5。
 - 触摸驱动的 INT 和 RST 在 PD2、PD3，与 LCD 的引脚复用同一组，换成别的屏时要核对。
 
-## 新建一个最小的 UI
+### 新建一个最小的 UI
 
 下面是一个完整的 hello 程序：标题、一个按钮、一个点击计数、一个显示触摸坐标的标签。目录结构：
 
@@ -567,7 +571,9 @@ int main(void)
 
 字体：`lv_font_montserrat_28` 要用到，必须有 `CONFIG_LV_FONT_MONTSERRAT_28=y`，没打开就编译不过。LVGL 自带的 Montserrat 字体只含 ASCII 和少量符号，<strong>不含中文</strong>。要显示中文需要自己用 LVGL 的字体转换工具生成 C 字体文件加进工程。
 
-## 配置选项
+## 配置、代码位置与范围
+
+### 配置选项
 
 `prj.conf` 里和 LVGL 有关的主要选项，每行一个：
 
@@ -601,7 +607,7 @@ int main(void)
 
 关于 `LV_FONT_MONTSERRAT_<size>`：LVGL 自己的默认字体是 Montserrat 14，Zephyr 的 Kconfig 里要显式打开。用 `lv_obj_set_style_text_font()` 指定其他字号时，对应字体必须打开，否则编译报找不到符号。
 
-### 推荐配置
+#### 推荐配置
 
 | 场景 | 配置 |
 | --- | --- |
@@ -613,7 +619,7 @@ int main(void)
 
 内存池大小怎么定：先给大一点，上板后看 LVGL 启动时（`lvgl_print_heap_info()`，demo 里会调用）打印的 `free bytes / allocated bytes`，空闲过多就改小。benchmark 启动时是 254184 字节空闲、7872 字节已分配，之后随场景增长。
 
-## 代码位置
+### 代码位置
 
 | 文件 | 内容 |
 | --- | --- |
@@ -631,7 +637,7 @@ int main(void)
 | `samples/drivers/vdec/h264_player/src/overlay.c` | 叠加层用法：MP4 播放器的统计面板，折线图 |
 | `zephyr-components/nes/samples/nes_player/src/pad.c` | 叠加层用法：屏幕按键 |
 
-## 功能范围
+### 功能范围
 
 - G2D 和 RVV：LVGL 全部软件渲染。LVGL 9.3 没有对应 F101 G2D 的绘制单元；需要向量加速时，把 `LV_USE_DRAW_SW_ASM` 选成 `CUSTOM` 自己提供汇编。
 - 触摸：LVGL 的指针只有一个手指。要多点（比如游戏按键），像 nes 的 `pad.c` 那样自己读 `input` 事件，并把 `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS` 调到 5。

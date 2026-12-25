@@ -17,9 +17,11 @@ cat /tmp/out.txt
 `/tmp` is a tmpfs, so the redirect is cheap, but it shares RAM with everything else and is wiped at reboot.
 :::
 
-## System and processes
+## System, storage, and hardware
 
-### ps
+### System and processes
+
+#### ps
 
 ```text
 Usage: ps [-o COL1,COL2=HEADER]
@@ -44,7 +46,7 @@ ps -o pid,ppid,user,stat,args
 
 `ps` reads `/proc`; a process that has just exited and is not reaped by its parent shows as `Z`. The getty on `ttyS1` and the syslog/klogd/crond daemons are the processes to expect at idle.
 
-### top
+#### top
 
 ```text
 Usage: top [-b] [-n COUNT] [-d SECONDS]
@@ -59,7 +61,7 @@ top -b -n 5 -d 1
 
 Interactive keys: `N` sorts by PID, `M` by memory, `P` by CPU, `T` by time, `R` reverses the sort, `Q` or Ctrl-C exits. On a single-core C907 the CPU percentages are relative to that one hart, so a process at 100% is using the whole CPU.
 
-### free
+#### free
 
 ```text
 Usage: free [-bkmgh]
@@ -72,7 +74,7 @@ free -m
 
 The columns are `total`, `used`, `free`, `shared`, `buff/cache`, and `available`. The board has 32 MiB of PSRAM, of which the kernel and its data structures take several MiB; `Mem:` total is about 26 MiB. `Swap:` is zero because no swap device is configured. `available` is the number to watch: it accounts for reclaimable page cache and is what a new program can actually get.
 
-### uptime
+#### uptime
 
 ```sh
 uptime
@@ -80,7 +82,7 @@ uptime
 
 One line: current time, time since boot, number of users, and the 1, 5, and 15 minute load averages. On this board a load average above 1.0 means a single runnable task is saturating the CPU, not that the system is overloaded in the server sense.
 
-### dmesg
+#### dmesg
 
 ```text
 Usage: dmesg [-cr] [-n LEVEL] [-s SIZE]
@@ -97,7 +99,7 @@ dmesg -n 4
 
 Boot messages are timestamped because the command line contains `printk.time=1`. A typical boot line starts with `[    0.000000]`, and the timestamps are seconds since the kernel started.
 
-### kill and killall
+#### kill and killall
 
 ```text
 Usage: kill [-l] [-SIG] PID...
@@ -123,7 +125,7 @@ kill -l
 
 `killall` matches the process name (`comm`), not the full command line, so `killall sh` kills every shell, including the one that ran the command. Prefer a PID from `ps`. PID 1 is the BusyBox init; killing it reboots the board.
 
-### reboot, poweroff, halt
+#### reboot, poweroff, halt
 
 ```text
 Usage: reboot [-d DELAY] [-nf]
@@ -139,9 +141,9 @@ reboot -d 5
 
 A plain `reboot` sends the request through init, which runs the `shutdown` entries in `/etc/inittab`: `rcK` stops the services in reverse order, `swapoff -a`, and `umount -a -r`. `-f` bypasses init and is a good way to corrupt the JFFS2 overlay; avoid it unless the system is already wedged. If the board does not come back, power-cycle it with the ThunderLinker relay rather than holding the reset button.
 
-## Files and storage
+### Files and storage
 
-### ls, cp, mv, rm
+#### ls, cp, mv, rm
 
 ```text
 Usage: ls [-1AaCxdLHRFplinshrSXvctu] [-w WIDTH] [FILE]...
@@ -160,7 +162,7 @@ rm -f /tmp/inittab.old
 
 `ls -l` is the substitute for `stat`, which this image does not have: it shows the mode, owner, group, size, and modification time. `cp -a` preserves mode and timestamps. `rm -rf /` is not prevented by anything; there is no `--preserve-root` guard, so be careful with wildcards.
 
-### tar and gzip
+#### tar and gzip
 
 ```text
 Usage: tar c|x|t [-ahvokO] [-f TARFILE] [-C DIR] [-T FILE] [-X FILE] [LONGOPT]... [FILE]...
@@ -177,7 +179,7 @@ tar -xf /tmp/etc.tar.gz -C /tmp
 
 `-tzf` worked on the shipped binary when tested against a gzip stream. To unpack a tarball without gzip, use `tar -xf file.tar -C DIR`. `gzip -k` keeps the input file; without `-k` the original is replaced by `.gz`. In this build `xz`, `bunzip2`/`bzcat`, `lzma`, and `lzopcat` are decompression-only; `gzip` is the compressor to use.
 
-### df and du
+#### df and du
 
 ```text
 Usage: df [-Pkmh] [FILESYSTEM]...
@@ -193,7 +195,7 @@ du -sh /* 2>/dev/null
 
 `df /` reports the overlay filesystem, whose writable space is the 1 MiB JFFS2 upper, not the whole 32 MiB of RAM. `/tmp`, `/run`, and `/dev/shm` are tmpfs and show RAM-backed sizes. `du` walks the directory tree; on `/` it crosses into `/proc`, `/sys`, and `/dev`, so redirect errors and use `-x` if you only want one filesystem.
 
-### mount and umount
+#### mount and umount
 
 ```text
 Usage: mount [OPTIONS] [-o OPT] DEVICE NODE
@@ -209,7 +211,7 @@ umount /sys/kernel/debug
 
 At idle, `mount` shows the overlay root, the JFFS2 upper at `/mnt/overlay`, `proc`, `sysfs`, `devtmpfs`, and the tmpfs mounts for `/dev/shm`, `/tmp`, and `/run`. `mount -a` mounts everything in `/etc/fstab`; the `/dev/root` entry is marked `noauto` and is skipped. Mounting by MTD name, as in `mount -t jffs2 mtd:overlay /mnt/overlay`, requires the partition label to exist in `/proc/mtd`.
 
-### /proc/mtd
+#### /proc/mtd
 
 `cat /proc/mtd` prints one line per partition:
 
@@ -230,7 +232,7 @@ The board has six:
 
 The matching block devices are `/dev/mtdblock0` through `/dev/mtdblock5`. The read-only flag comes from the `read-only` property in the devicetree fixed-partitions node; it does not stop `root` from writing through `/dev/mtdblockN`, it only tells the kernel not to mount it read-write.
 
-### mtd_debug
+#### mtd_debug
 
 ```text
 usage: mtd_debug info <device>
@@ -254,7 +256,7 @@ hexdump -C /tmp/magic
 
 `write` and `erase` act on the flash immediately. Double-check the device and the length: there is no confirmation prompt and no undo. `mtd_debug` bypasses the filesystem, so never erase or write a partition that is mounted.
 
-### flash_erase
+#### flash_erase
 
 ```text
 Usage: flash_erase [options] MTD_DEVICE <start offset> <block count>
@@ -271,7 +273,7 @@ A block count of `0` means "to the end of the device", so the first command eras
 `flash_erase /dev/mtd5 0 0` destroys every change stored in the overlay: logs, edited scripts, added files, and the overlayfs upper itself. It is safe only before the JFFS2 filesystem is mounted, as on a freshly flashed board. To reset the board deliberately, unmount `/mnt/overlay` first, then erase; the running root is using that upper, so the cleanest reset is a reboot after flashing a full image.
 :::
 
-### blkid
+#### blkid
 
 ```text
 Usage: blkid [BLOCKDEV]...
@@ -284,7 +286,7 @@ blkid /dev/mmcblk0p1
 
 `blkid` reads filesystem superblocks and prints `DEVICE: UUID="..." TYPE="..."` for what it recognises. It is useful for an SD card partition, not for the NOR: the partitions are MTD devices with a devicetree table, not a DOS or GPT partition table, and `blkid` does not find a filesystem UUID on them. It prints nothing rather than an error when it finds no signature.
 
-### fdisk
+#### fdisk
 
 ```text
 Usage: fdisk [-uls] [-C CYLINDERS] [-H HEADS] [-S SECTORS] [-b SSZ] [-t PARTTYPE] DISK
@@ -296,7 +298,7 @@ fdisk -l /dev/mmcblk0
 
 `fdisk -l` prints the partition table of a block device. Use it on the SD card, not on `/dev/mtdblockN`: there is no partition table in the NOR, so the output is meaningless. `fdisk` without `-l` is the interactive editor; a wrong write destroys the card's table, and there is no undo.
 
-### dd
+#### dd
 
 ```text
 Usage: dd [if=FILE] [of=FILE] [bs=N] [count=N] [skip=N] [seek=N]
@@ -310,9 +312,9 @@ hexdump -C -n 16 /tmp/rootfs-head.bin
 
 `bs` is the block size; `count` is a number of blocks, not bytes; `skip` and `seek` are also in blocks unless `iflag=skip_bytes` or `oflag=seek_bytes` is used. The first command copies the first 16 KiB of the rootfs partition into tmpfs, enough to inspect the SquashFS header without copying 8.2 MiB. `of=/dev/mtdblockN` writes to flash through the block-device cache; prefer `mtd_debug write` or `flashcp` for a deliberate flash update, and never write a mounted partition.
 
-## Hardware inspection
+### Hardware inspection
 
-### devmem
+#### devmem
 
 ```text
 Usage: devmem ADDRESS [WIDTH [VALUE]]
@@ -328,7 +330,7 @@ devmem 0x03000004 32
 
 A write to an arbitrary register can hang the board or damage a peripheral. The write form is `devmem ADDRESS WIDTH VALUE`, and it replaces the whole width, not just the bits you have in mind; only write an address you have found in the SoC or board documentation, and keep a note of the old value.
 
-### dd if=/dev/mem
+#### dd if=/dev/mem
 
 ```sh
 dd if=/dev/mem bs=1 skip=$((0x41e00000)) count=16 2>/dev/null | hexdump -C
@@ -336,7 +338,7 @@ dd if=/dev/mem bs=1 skip=$((0x41e00000)) count=16 2>/dev/null | hexdump -C
 
 The kernel is built with `CONFIG_DEVMEM=y` and without `CONFIG_STRICT_DEVMEM`, so `/dev/mem` exposes physical memory. `skip` is in units of `bs`, so with `bs=1` it is a byte offset. The address in the example, `0x41e00000`, is near the top of PSRAM: the board test workflow flashes a special DTB (`dtb-test.bin`) that reserves 2 MiB there, so a binary can be written with `xfel` and read back with `dd`. Without that DTB the kernel may allocate the same memory for itself. Reads of device registers through `/dev/mem` are possible but not cache-coherent; use `devmem` for a single register.
 
-### hexdump, xxd, od
+#### hexdump, xxd, od
 
 ```sh
 hexdump -C -n 64 /dev/mtdblock4
@@ -346,7 +348,7 @@ od -A x -t x1 -N 64 /dev/mtdblock4
 
 `hexdump -C` is the readable default: offset, 16 bytes in hex, and the ASCII column. `xxd` is convenient when you want to turn bytes into a C array with `-i`. `od` is the POSIX tool; this BusyBox build accepts `-A`, `-t`, `-N`, `-j`, and `-w`, but not every GNU type string.
 
-### lsusb
+#### lsusb
 
 ```sh
 lsusb
@@ -354,7 +356,7 @@ lsusb
 
 BusyBox `lsusb` walks `/sys/bus/usb/devices` and prints one line per device: bus number, device number, vendor and product IDs, and the product string. Root hubs are not listed. When nothing is plugged into the host port, the output is empty; that is normal. In device mode the host controller is off, so `lsusb` also prints nothing. The gadget itself is visible from the other end of the cable, not from the board.
 
-### lsblk
+#### lsblk
 
 ```sh
 lsblk
@@ -363,7 +365,7 @@ lsblk /dev/mmcblk0
 
 `lsblk` lists block devices from `/sys/block`. On the board it shows `mtdblock0` through `mtdblock5`, one per MTD partition, with the partition size and the read-only flag; insert a TF card and `mmcblk0` and its partitions appear as well. The overlay root itself is not a block device, so do not expect a `squashfs` or `overlay` row.
 
-### /proc/cpuinfo
+#### /proc/cpuinfo
 
 `cat /proc/cpuinfo` prints one block for the single C907 hart. The fields are:
 
@@ -379,7 +381,7 @@ lsblk /dev/mmcblk0
 
 The devicetree CPU node lists `i`, `m`, `a`, `f`, `d`, `c`, `v`, several `z*` extensions, and the T-Head vendor extensions. The two `isa` lines can differ; the first is the intersection across harts, the second is this hart's own list.
 
-### /proc/interrupts
+#### /proc/interrupts
 
 ```sh
 cat /proc/interrupts
@@ -387,7 +389,7 @@ cat /proc/interrupts
 
 The header has one `CPU0` column because `CONFIG_SMP` is off. Each following line is an interrupt number, the per-CPU counts, the interrupt controller or type, and the device name. Lines with a count that keeps increasing under load are the ones to watch: the UART, the MMC controller, the display engine, and the USB controller are the usual active sources. The names come from the devicetree nodes, so `2500400.serial` is UART1 and the PLIC numbers match the `interrupts-extended` properties.
 
-### /proc/meminfo
+#### /proc/meminfo
 
 ```sh
 head -5 /proc/meminfo
@@ -396,7 +398,7 @@ grep -E 'MemTotal|MemFree|MemAvailable|Cached' /proc/meminfo
 
 `MemTotal` is the usable RAM after the kernel's own reservation, about 26 MiB. `MemAvailable` is the estimate of what a new allocation can obtain without swapping. `Slab`, `SUnreclaim`, and `PageTables` are worth checking when memory disappears without a process growing.
 
-### /sys/kernel/debug
+#### /sys/kernel/debug
 
 debugfs is compiled in but not mounted by the init scripts. Mount it before reading anything under `/sys/kernel/debug`:
 
@@ -417,13 +419,15 @@ mount -t tracefs none /sys/kernel/tracing
 cat /sys/kernel/tracing/available_tracers
 ```
 
-### /sys/class and /sys/devices
+#### /sys/class and /sys/devices
 
 `/sys/class/<subsystem>` is the fast index: `ls /sys/class` shows `drm`, `graphics`, `i2c-dev`, `misc`, `mmc`, `mtd`, `net` (absent without networking), `tty`, `udc`, `video4linux`, and others. A class entry is a symlink into `/sys/devices`, where the parent chain shows which bus and controller the device sits on. `readlink -f /sys/class/video4linux/video1` is often enough to identify the driver instance.
 
-## I2C and serial
+## Peripherals, display, and USB
 
-### i2cdetect
+### I2C and serial
+
+#### i2cdetect
 
 ```text
 Usage: i2cdetect -l | -F I2CBUS | [-ya] [-q|-r] I2CBUS [FIRST LAST]
@@ -439,7 +443,7 @@ i2cdetect -y 0 0x20 0x30
 
 The board devicetree enables one I2C controller on `PB2`/`PB3`. It declares no child devices, so an empty grid is the normal result.
 
-### i2cget, i2cset, i2cdump, i2ctransfer
+#### i2cget, i2cset, i2cdump, i2ctransfer
 
 ```text
 Usage: i2cget [-fy] BUS CHIP-ADDRESS [DATA-ADDRESS [MODE]]
@@ -460,7 +464,7 @@ The mode letter selects the transfer: `b` byte data (the default), `w` word data
 
 Writing to an unknown address can change a PMIC voltage or a clock configuration. Read the schematic and the device datasheet first, and note the old register value.
 
-### microcom
+#### microcom
 
 ```sh
 microcom -s 115200 /dev/ttyGS0
@@ -471,7 +475,7 @@ microcom -s 115200 -t 5000 /dev/ttyGS0
 
 `/dev/ttyS1` is the console and getty owns it, so microcom on that device fights the login prompt. Use the USB gadget's `/dev/ttyGS0`, or stop getty first.
 
-### stty
+#### stty
 
 ```text
 Usage: stty [-a|g] [-F DEVICE] [SETTING]...
@@ -485,9 +489,9 @@ stty -F /dev/ttyGS0 raw -echo
 
 `-a` prints the settings in human-readable form, `-g` in the form `stty` can read back. The console is 115200 8N1. Changing `/dev/ttyS1` while the console is in use can lock you out of the board until a reboot, because getty and the kernel console keep the old settings while your terminal program does not. Change settings on a spare port or on the gadget instead.
 
-## Display
+### Display
 
-### fbset
+#### fbset
 
 ```text
 Usage: fbset [OPTIONS] [MODE]
@@ -502,7 +506,7 @@ fbset -fb /dev/fb0
 
 The `-0` suffix and zero timings are not an error. The fbdev compatibility layer deliberately reports no pixel clock because the DRM driver, not fbdev, owns the mode; changing the timing through `fbset` would be ignored or rejected.
 
-### /dev/fb0 and sysfs
+#### /dev/fb0 and sysfs
 
 ```sh
 cat /sys/class/graphics/fb0/virtual_size
@@ -518,7 +522,7 @@ cat /sys/class/graphics/fb0/stride
 
 The framebuffer is XRGB8888 with a 4096-byte pitch. A program can `mmap()` `/dev/fb0` and write pixels, but the DRM fbdev emulation has a single buffer and the console owns it; there is no page-flip double buffering through this node. For anything beyond a static image, use `/dev/dri/card0`.
 
-### /sys/class/drm
+#### /sys/class/drm
 
 ```sh
 ls /sys/class/drm
@@ -534,7 +538,7 @@ The connector directory name follows the DRM connector type and index; list the 
 
 `/dev/dri/card0` is the modesetting node. The image has no libdrm, so a program uses the raw ioctls from `<drm/drm.h>` and `<drm/drm_mode.h>`; the display driver page has a complete example.
 
-### Backlight
+#### Backlight
 
 ```sh
 ls /sys/class/backlight/
@@ -544,7 +548,7 @@ echo 128 > /sys/class/backlight/*/brightness
 
 `max_brightness` is 255. Writing 0 turns the panel dark without stopping the DSI link, which is useful when you want the board to keep running with the screen off. The directory name comes from the devicetree node, so list it first.
 
-## Video nodes
+### Video nodes
 
 ```sh
 for n in /sys/class/video4linux/video*/name; do
@@ -564,7 +568,7 @@ The numbers are assigned in probe order, so read the `name` files instead of ass
 
 The image has no `v4l2-ctl`, so there is no shell command to list formats or queue buffers. `/sys/class/video4linux/video0/index` and `/dev` give the node number; format negotiation and streaming are done by a program with the V4L2 ioctls.
 
-## USB gadget recipe
+### USB gadget recipe
 
 One PHY is shared by the OTG controller and the EHCI/OHCI pair, so only one role is active at a time. The role is switched by writing the mode attribute of the MUSB controller:
 
@@ -597,9 +601,11 @@ The UDC stays in `default` if the OTG FIFO RAM is not configured as the controll
 
 The gadget can also declare mass storage (`functions/mass_storage.usb0`) and a generic serial function. It cannot provide ECM networking in a useful way: `CONFIG_NET` is off, so there is no network stack behind the interface.
 
-## Logs and debugging
+## Debugging and limits
 
-### dmesg levels
+### Logs and debugging
+
+#### dmesg levels
 
 The command line sets `loglevel=8`, so the kernel prints everything to the console at boot. The four numbers in `/proc/sys/kernel/printk` are console level, default message level, minimum console level, and default console level:
 
@@ -621,7 +627,7 @@ sysctl -w kernel.printk="4 4 1 7"
 
 `dmesg -n 4` affects the current console level; the `sysctl` form sets all four fields and is what to use when you want the change to be explicit. It lasts until reboot unless you also add a line under `/etc/sysctl.d/`.
 
-### /proc/sys
+#### /proc/sys
 
 ```sh
 ls /proc/sys
@@ -634,7 +640,7 @@ sysctl -p /etc/sysctl.d/99-local.conf
 
 `/proc/sys` is the live view; writing a file changes the setting immediately. `sysctl -a` prints every writable knob and its value. The boot script `S02sysctl` applies the files in `/etc/sysctl.d`, `/usr/lib/sysctl.d`, `/lib/sysctl.d`, and `/etc/sysctl.conf`, in that order. If a setting must survive a reboot, put it in one of those files, not in a shell profile.
 
-### syslog and /var/log/messages
+#### syslog and /var/log/messages
 
 `logger` and the syslogd that `S01syslogd` starts do not work on this kernel. BusyBox syslogd opens an `AF_UNIX` datagram socket before doing anything else, and `AF_UNIX` is part of the networking stack: with `CONFIG_NET` off, the `socket()` call fails with `EAFNOSUPPORT` and syslogd exits. The boot script has already printed `Starting syslogd: OK`, because `start-stop-daemon --background` reports that the fork succeeded, not that the daemon stayed up. `klogd` may stay up reading the kernel log, but its `syslog()` calls have no `/dev/log` to reach. There is no `/var/log/messages`.
 
@@ -649,7 +655,7 @@ tail -20 /root/test.log
 
 Making syslog work would need a kernel with `CONFIG_NET` and `CONFIG_UNIX`; the rootfs already contains the daemons, so no package change would be needed.
 
-### Kernel configuration and devicetree
+#### Kernel configuration and devicetree
 
 There is no `/proc/config.gz`: `CONFIG_IKCONFIG` is not set. The running configuration is the one in the kernel build directory (`output/build/linux-.../.config`), and the source defconfig is in the kernel tree. The devicetree is available live under `/proc/device-tree`:
 
@@ -661,7 +667,7 @@ hexdump -C /proc/device-tree/chosen/bootargs
 
 `/proc/device-tree` is a directory of binary properties; strings appear as NUL-terminated bytes, which is why `hexdump -C` is useful for `bootargs`.
 
-## What does not work
+### What does not work
 
 | Command or feature | Why |
 | --- | --- |

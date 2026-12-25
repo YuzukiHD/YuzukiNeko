@@ -12,7 +12,9 @@ When `bt_enable()` opens the HCI transport, if the chip has not started yet it f
 
 The controller reports HCI and LMP version 5.4 itself, manufacturer 0x0b3b; the local address is the public address the controller provides, and the Wi-Fi MAC is a different address. `BT_CLASSIC` is not enabled in the Zephyr host, so only low energy (LE) is available; the LE broadcaster, observer, peripheral and central roles are selected by the host's Kconfig.
 
-## Architecture
+## Architecture and configuration
+
+### Architecture
 
 ```mermaid
 flowchart TB
@@ -37,7 +39,7 @@ flowchart TB
 | Firmware and patch | `zephyr-components/aic8800/host/drv/aic_bsp/` | Bluetooth patch table and configuration (mode, baud rate, flow control, TX power); downloaded over SDIO together with the Wi-Fi firmware |
 | UART | The `ns16550`-compatible `uart2` | 115200, hardware flow control enabled; the pins are in `uart2_pins` in the board devicetree |
 
-## Data flow
+### Data flow
 
 What happens in one `bt_enable()` call:
 
@@ -81,7 +83,7 @@ flowchart LR
 * Receive: the UART receive interrupt reads bytes into a FIFO, the H:4 RX thread reassembles them into HCI packets by packet header and hands them to the host; the host's RX thread then dispatches events, and both the scan callback and the connection callbacks run on this thread, so callbacks must not block.
 * When the host does ACL flow control it sends the `Host Buffer Size` command; the controller answers "not supported" and `bt_enable()` then fails, so when `CONFIG_AIC8800_BT` is enabled the driver's Kconfig changes the default of `CONFIG_BT_HCI_ACL_FLOW_CONTROL` to `n`.
 
-## Devicetree
+### Devicetree
 
 Bluetooth uses three places in the devicetree: UART2 and the HCI node under it, the `zephyr,bt-hci` that points at the HCI node in `chosen`, and the `bt-reset-gpios` in the Wi-Fi node.
 
@@ -91,7 +93,7 @@ Bluetooth uses three places in the devicetree: UART2 and the HCI node under it, 
 | `zephyr/dts/bindings/bluetooth/zephyr,bt-hci-uart.yaml` | Binding of the HCI device on a UART (shipped with Zephyr); the H:4 driver matches it |
 | `boards/yuzukihd/yuzukineko/yuzukineko.dts` | Board devicetree: enables UART2 and the HCI node and wires `bt-reset-gpios` |
 
-### Board devicetree: yuzukineko.dts
+#### Board devicetree: yuzukineko.dts
 
 Selecting the HCI device. The host's `bt_enable()` finds the transport with `zephyr,bt-hci`:
 
@@ -150,7 +152,7 @@ The Bluetooth reset pin on the chip node (see the Wi-Fi page for the node's own 
 };
 ```
 
-### Binding properties
+#### Binding properties
 
 Only one entry in `aicsemi,aic8800` relates to Bluetooth:
 
@@ -160,7 +162,7 @@ Only one entry in `aicsemi,aic8800` relates to Bluetooth:
 
 `zephyr,bt-hci-uart` (shipped with Zephyr): `bt-hci-name` defaults to `"H:4"` and `bt-hci-bus` to `"uart"`; there are also `bt-hci-quirks` and `bt-hci-vs-ext`, neither of which this board sets.
 
-## Kconfig
+### Kconfig
 
 The driver has only one Bluetooth option of its own; the rest are options of the Zephyr Bluetooth host.
 
@@ -188,7 +190,9 @@ The driver has only one Bluetooth option of its own; the rest are options of the
 
 The rest are the AIC8800 driver's own options such as the network stack (`NETWORKING`, `WIFI`, `SDHC`, ...), selected by `CONFIG_AIC8800` and also written out in the demo's `prj.conf`; the list is in the Wi-Fi page.
 
-## Interface details
+## API and connection flow
+
+### Interface details
 
 The Bluetooth application interfaces are Zephyr's, with headers under `<zephyr/bluetooth/>`; this component has no separate application interface. Each interface below has its own heading: prototype, behavior and example function; the example functions are all in the `main.c` of [Complete demo program](#complete-demo-program) at the end, and the board output comes from [Complete log on the board](#complete-log-on-the-board) at the end.
 
@@ -212,7 +216,7 @@ The demo's `main.c` starts with the includes and macros:
 #define MAX_DEVICES	32
 ```
 
-### bt_enable
+#### bt_enable
 
 ```c
 int bt_enable(bt_ready_cb_t cb);
@@ -249,7 +253,7 @@ bt_enable ok
 
 That `<wrn>` is the host's notice: the controller has 14 ACL buffers, while the host prepared only 3 TX contexts (determined by `CONFIG_BT_MAX_CONN=1`). With only one connection it has no effect.
 
-### bt_id_get
+#### bt_id_get
 
 ```c
 void bt_id_get(bt_addr_le_t *addrs, size_t *count);
@@ -279,7 +283,7 @@ Board output:
 identity 0: C0:E3:50:B5:3B:23 (public)
 ```
 
-### bt_addr_le_to_str
+#### bt_addr_le_to_str
 
 ```c
 static inline int bt_addr_le_to_str(const bt_addr_le_t *addr, char *str, size_t len);
@@ -287,7 +291,7 @@ static inline int bt_addr_le_to_str(const bt_addr_le_t *addr, char *str, size_t 
 
 Formats an LE address into a `"XX:XX:XX:XX:XX:XX (public)"` or `"(random)"` string; `str` must be at least `BT_ADDR_LE_STR_LEN` bytes. It is used in `show_identity()` to print the local address and in the scan list below to print the peer addresses. The output of `bt_id_get` above is its output.
 
-### bt_get_name
+#### bt_get_name
 
 ```c
 const char *bt_get_name(void);
@@ -299,7 +303,7 @@ Returns the current device name, which is the name in the advertising data. When
 device name: F101-AIC8800
 ```
 
-### bt_le_adv_start
+#### bt_le_adv_start
 
 ```c
 int bt_le_adv_start(const struct bt_le_adv_param *param,
@@ -342,7 +346,7 @@ advertising as "F101-AIC8800"
 
 A return of 0 means the controller accepted the HCI commands for setting the advertising parameters, the advertising data, the scan response data and enabling advertising.
 
-### bt_le_adv_stop
+#### bt_le_adv_stop
 
 ```c
 int bt_le_adv_stop(void);
@@ -371,7 +375,7 @@ Board output, after 5 seconds of advertising (`ADV_SECONDS` in `main()`):
 advertising stopped
 ```
 
-### bt_le_scan_start
+#### bt_le_scan_start
 
 ```c
 int bt_le_scan_start(const struct bt_le_scan_param *param, bt_le_scan_cb_t cb);
@@ -406,7 +410,7 @@ Board output:
 scanning
 ```
 
-### bt_le_scan_cb_t
+#### bt_le_scan_cb_t
 
 ```c
 typedef void bt_le_scan_cb_t(const bt_addr_le_t *addr, int8_t rssi,
@@ -453,7 +457,7 @@ static void scan_report(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 }
 ```
 
-### bt_data_parse
+#### bt_data_parse
 
 ```c
 void bt_data_parse(struct net_buf_simple *ad,
@@ -481,7 +485,7 @@ static bool ad_field(struct bt_data *data, void *user_data)
 
 The result visible on the board is the name in the last column of the scan list, which comes from this callback: the `Mijia Scale S400 XXXX` device carries the complete name in its advertising. The other devices have no name (blank), most likely beacons without a name or phones and earbuds using a random address.
 
-### bt_addr_le_cmp
+#### bt_addr_le_cmp
 
 ```c
 static inline int bt_addr_le_cmp(const bt_addr_le_t *a, const bt_addr_le_t *b);
@@ -489,7 +493,7 @@ static inline int bt_addr_le_cmp(const bt_addr_le_t *a, const bt_addr_le_t *b);
 
 Compares two LE addresses (type and 6 bytes), returning 0 when they are equal. `scan_report()` uses it to find out whether this address has been seen before.
 
-### bt_le_scan_stop
+#### bt_le_scan_stop
 
 ```c
 int bt_le_scan_stop(void);
@@ -548,7 +552,7 @@ Board output, the result of a 10-second scan (`SCAN_SECONDS`): 165 advertising r
  8  1C:78:4B:XX:XX:XX (public)  rssi  -98  reports   2  connectable
 ```
 
-## Connection
+### Connection
 
 A connection needs a connectable peer whose address is known in advance. The demo puts the peer address in the `CONNECT_ADDR` macro in `main.c`, which is empty by default; with an empty address the output is one line:
 
@@ -558,7 +562,7 @@ CONNECT_ADDR is empty, no connection tried
 
 Set `CONNECT_ADDR` to the address of one of your own devices from the scan list (uppercase, for example `"2C:19:5C:E0:6E:60"`) and rebuild; `connect_to()` finds it in the scan list, connects, discovers its primary GATT services, and disconnects. This code compiles together with the Zephyr Bluetooth host; the interfaces it uses are below.
 
-### BT_CONN_CB_DEFINE
+#### BT_CONN_CB_DEFINE
 
 ```c
 BT_CONN_CB_DEFINE(conn_cbs) = {
@@ -582,7 +586,7 @@ static void disconnected_cb(struct bt_conn *conn, uint8_t reason)
 }
 ```
 
-### bt_conn_le_create
+#### bt_conn_le_create
 
 ```c
 int bt_conn_le_create(const bt_addr_le_t *peer, const struct bt_conn_le_create_param *create_param,
@@ -591,7 +595,7 @@ int bt_conn_le_create(const bt_addr_le_t *peer, const struct bt_conn_le_create_p
 
 Initiates a connection to `peer` as the central (needs `CONFIG_BT_CENTRAL`). It returns 0 on success and gives the connection object in `*conn`; at this point the request has only been sent, and whether the connection succeeds or fails is reported by the `connected` callback. `BT_CONN_LE_CREATE_CONN` is the default create parameter and `BT_LE_CONN_PARAM_DEFAULT` is the default connection parameter. `connect_to()` waits for the callback with a semaphore, up to 15 seconds.
 
-### bt_gatt_discover
+#### bt_gatt_discover
 
 ```c
 int bt_gatt_discover(struct bt_conn *conn, struct bt_gatt_discover_params *params);
@@ -618,7 +622,7 @@ static uint8_t discover_cb(struct bt_conn *conn, const struct bt_gatt_attr *attr
 }
 ```
 
-### bt_conn_disconnect
+#### bt_conn_disconnect
 
 ```c
 int bt_conn_disconnect(struct bt_conn *conn, uint8_t reason);
@@ -626,7 +630,7 @@ int bt_conn_disconnect(struct bt_conn *conn, uint8_t reason);
 
 Disconnects the connection; `reason` is an HCI error code, commonly `BT_HCI_ERR_REMOTE_USER_TERM_CONN`. The `disconnected` callback is called once the disconnect completes.
 
-### bt_conn_unref
+#### bt_conn_unref
 
 ```c
 void bt_conn_unref(struct bt_conn *conn);
@@ -692,27 +696,29 @@ static int connect_to(const char *want)
 }
 ```
 
-## Verified items
+## Verification and scope
+
+### Verified items
 
 Each item states what was verified, how it was verified, and what was seen on the board. The exact board output is in the [Complete log on the board](#complete-log-on-the-board) at the end.
 
-### Chip bring-up and HCI transport
+#### Chip bring-up and HCI transport
 
 Verifies that `bt_enable()` can bring the chip up and open the H:4 transport. The method is for the application to call `bt_enable(NULL)` directly after starting, without using Wi-Fi first. The log shows SDIO enumeration, `Upload firmware` and `Start app` first, then `bt_hci_core`'s `HCI transport: H:4` and the controller version, and finally `bt_enable ok`. About 3.2 seconds pass from application start to `bt_enable` returning.
 
-### Local address
+#### Local address
 
 Verifies that the host read the controller's address. The method is to get the address with `bt_id_get()` and format it with `bt_addr_le_to_str()`. The output is `identity 0: C0:E3:50:B5:3B:23 (public)`, matching the `Identity` printed by `bt_hci_core`.
 
-### Advertising
+#### Advertising
 
 Verifies that the controller accepts the advertising parameters, the advertising data and the scan response data, and that advertising can be started and stopped. The method is that `bt_le_adv_start()` returns 0, and after 5 seconds `bt_le_adv_stop()` returns 0.
 
-### Scanning
+#### Scanning
 
 Verifies the receive path: the controller's LE advertising reports travel over UART to the host and then to the scan callback. The method is an active scan for 10 seconds, with the callback de-duplicating by address and parsing the name out of the advertising data. 165 reports and 8 different addresses were received, one of them with a complete name, and the name was extracted by `bt_data_parse()`. This item also proves that UART2's receive direction and the hardware flow control work correctly.
 
-## Feature scope
+### Feature scope
 
 * Advertising reception over the air: use a phone with a BLE scanning app, open the scan within the 5 seconds of advertising, and look for a device named `F101-AIC8800`.
 * Connection and GATT discovery: `connect_to()` needs a connectable LE device with its address filled into `CONNECT_ADDR`.
@@ -721,7 +727,9 @@ Verifies the receive path: the controller's LE advertising reports travel over U
 * Low power mode: `lpm_enable` is 0 in the firmware configuration.
 * Classic Bluetooth (BR/EDR): not supported.
 
-## Complete demo program
+## Complete demo and logs
+
+### Complete demo program
 
 ```text
 aic8800_bt_api/
@@ -731,7 +739,7 @@ aic8800_bt_api/
     └── main.c
 ```
 
-### CMakeLists.txt
+#### CMakeLists.txt
 
 ```cmake
 cmake_minimum_required(VERSION 3.20.0)
@@ -745,7 +753,7 @@ project(aic8800_bt_api)
 target_sources(app PRIVATE src/main.c)
 ```
 
-### prj.conf
+#### prj.conf
 
 ```ini
 # AIC8800 driver; it downloads the firmware over SDIO and brings up both the Wi-Fi and Bluetooth parts
@@ -809,7 +817,7 @@ CONFIG_BT_LOG_LEVEL_INF=y
 CONFIG_MINIMAL_LIBC=y
 ```
 
-### src/main.c
+#### src/main.c
 
 ```c
 /*
@@ -1146,7 +1154,7 @@ int main(void)
 }
 ```
 
-### Build and run
+#### Build and run
 
 ```sh
 . ~/f101-zephyr/env.sh
@@ -1158,7 +1166,7 @@ west build -b yuzukineko -d build/aic8800-bt examples/aic8800_bt_api
 
 For how to download and run, see [Build and run](../zephyr-build-run.md). The `uart2` pins PE8 and PE9 are shared with `i2c0`, and the `smhc2` pins are shared with I2S0 and the USB host's VBUS switch, so do not use those peripherals at the same time as this demo.
 
-## Complete log on the board
+### Complete log on the board
 
 The complete serial log of the demo follows, starting from the Zephyr boot banner: first the chip bring-up (power-up, SDIO enumeration, chip identification, Bluetooth patch and firmware download, the same process as in the Wi-Fi page), then the controller information read by `bt_enable`, 5 seconds of advertising, a 10-second scan and the scan list.
 

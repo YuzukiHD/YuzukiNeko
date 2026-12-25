@@ -8,9 +8,11 @@ Before you start, complete [Set up the development environment](../zephyr-setup-
 
 This page covers the code on the board side. The computer side is an off-the-shelf third-party Windows driver that is not built from this repository, so only how to install and use it is covered here.
 
-## Preparation
+## Getting started
 
-### Host-side driver
+### Preparation
+
+#### Host-side driver
 
 To the host the board is a <strong>vendor-defined class</strong> device (interface class 0xff). The display driver that ships with Windows does not recognize it, so the third-party usb graphic virtual display driver has to be installed. The CherryUSB repository carries a signed installer:
 
@@ -26,7 +28,7 @@ The driver comes from [chuanjinpang/win10_idd_xfz1986_usb_graphic_driver_display
 
 The protocol and the internals of the driver are not in this repository; the protocol section below covers only the part handled on the board.
 
-## Build
+### Build
 
 Run this in the workspace:
 
@@ -42,7 +44,7 @@ No `-D` option is needed. `prj.conf` already carries the `CONFIG_INPUT=y` and `C
 
 The artifact is `build/usbdisp/zephyr/zephyr.bin`, about 295 KB, linked at `0x40000000`.
 
-## Run
+### Run
 
 Download it with any of the methods in [Building and running](../zephyr-build-run.md); the console is UART1 (PB00/PB01, 115200 8N1).
 
@@ -53,7 +55,7 @@ Download it with any of the methods in [Building and running](../zephyr-build-ru
 The board has only one USB-C port, and it is both the xfel download port and the USB device port of this example. With method one, leave the cable in place after `xfel exec`; once the program starts, the same port enumerates as the display device, and the computer sees the new display once the driver is installed.
 :::
 
-### Serial output: boot and touch screen ready
+#### Serial output: boot and touch screen ready
 
 After downloading and running, the UART1 console reads as follows:
 
@@ -71,7 +73,7 @@ usb display: 0 frames (0.00 fps), 0 KB/s, 0 bad, decode 0 us, show 0 us per fram
 
 `usb ctp: touch panel touch@5d, 1024x768` shows that the GT967 driver of the `touch` node initialized successfully and that `screen-width` and `screen-height` picked up 1024 x 768 from the panel, so touch coordinates are scaled to that size. The string inside `waiting for the host` is the product string the host sees.
 
-### On the computer: enumeration
+#### On the computer: enumeration
 
 With the USB-C cable of the board connected to the computer, once the board is up, look up the `VID_303A` device on Windows with `Get-PnpDevice -PresentOnly`:
 
@@ -87,7 +89,7 @@ OK     HIDClass (中文名，控制台编码乱码)                             
 - The name of interface 0 is the product string `cherryusb_R1024x768_Ejpg9_Fps60_Bl500`. Without the usb graphic driver installed its status is `Error`.
 - Interface 1 is claimed by the HID class driver of the system, its status is `OK`, and no driver has to be installed.
 
-### On the computer: the new display in display settings
+#### On the computer: the new display in display settings
 
 Once the host-side driver is installed, the display settings of the computer gain a 1024x768 display and the screen of the board shows the computer desktop; from time to time the serial port prints one line of statistics (frame count, fps, KB/s, bad frames, decode and show time).
 
@@ -103,9 +105,11 @@ Under "System → Display" a display numbered 2 appears next to the main display
 
 The screen of the board shows the desktop of the computer: the taskbar, a browser window and the clock in the bottom right corner are all visible.
 
-## Protocol
+## Protocol, architecture, and touch
 
-### How the device tells the host what screen it is
+### Protocol
+
+#### How the device tells the host what screen it is
 
 The host learns the panel parameters from the <strong>product string</strong> (USB product string); there is no extra control request. `main.c` defines the format on lines 64–65:
 
@@ -136,7 +140,7 @@ cherryusb_R1024x768_Ejpg9_Fps60_Bl500
 
 The fields of the string are parsed by the host-side driver, and the exact meaning of each field is defined by the driver. On the board side only this is guaranteed: the width and height are even numbers in 64–1920 x 64–1080, otherwise `main()` reports an error and exits (lines 352–356).
 
-### USB descriptors
+#### USB descriptors
 
 The VID/PID of the device descriptor is `0x303A` / `0x2987` (display only); with touch enabled it becomes a composite device with PID `0x2986`. The configuration descriptor is assembled by `build_config_descriptor()` (lines 79–102):
 
@@ -163,7 +167,7 @@ static void build_config_descriptor(void)
 | 0: vendor (0xff) | `0x81` IN | Bulk, 512 bytes | Reserved, the board does not write to it |
 | 1: HID (optional) | `0x83` IN | Interrupt, 64 bytes | Touch reports |
 
-### Frame format
+#### Frame format
 
 Each frame is a 16 byte frame header plus a payload; the header structure is in `class/vendor/display/usbd_display.h` of CherryUSB:
 
@@ -205,9 +209,9 @@ When a frame exactly fills the last packet, the host sends one more empty frame 
 
 When a received frame is longer than the buffer, the class driver prints `frame overflow, drop it` and drops the frame.
 
-## Architecture and data flow
+### Architecture and data flow
 
-### Architecture
+#### Architecture
 
 ```mermaid
 flowchart TB
@@ -236,7 +240,7 @@ flowchart TB
 
 Threading: the callback in the USB interrupt only moves pointers and re-hangs the read request; the main thread that runs `main()` blocks in a loop taking frames, decoding and showing them; touch events arrive on a thread of the input subsystem, which calls the callback in `usb_ctp.c`, and that callback sends a HID report directly; the example starts no thread of its own.
 
-### Data flow
+#### Data flow
 
 ```mermaid
 sequenceDiagram
@@ -258,7 +262,7 @@ sequenceDiagram
 
 The two frame buffers take turns: one receives while the other is decoded. When decoding is slower than receiving, the class driver cannot get a free frame buffer and throws away the following data until the next short packet (the `drop_frame` branch); that is a dropped frame, and it does not block the host.
 
-## Features and where to change them
+### Features and where to change them
 
 The line numbers of `main.c` refer to the current source. What can be changed:
 
@@ -270,7 +274,7 @@ The line numbers of `main.c` refer to the current source. What can be changed:
 - Turning touch on and off: `CONFIG_SAMPLE_USB_DISPLAY_TOUCH`; turned off, the device has only the display interface and its PID is `0x2987`.
 - The touch orientation: `CONFIG_SAMPLE_USB_DISPLAY_CTP_SWAP/FLIP_X/FLIP_Y`.
 
-### Decoding and showing
+#### Decoding and showing
 
 `show_jpeg()` (lines 234–295) is the core. A received JPEG is first fed to an always-open MJPEG decode stream, an NV12 frame is taken back, and it is handed to the video layer of the display:
 
@@ -313,7 +317,7 @@ Showing and releasing frames have timing constraints: the display layer may stil
 
 When the decode stream is opened it prints `usb display: WxH decoder, N pictures kept (no-wait/waiting show)`, which says which step is in use.
 
-### Frame validity check
+#### Frame validity check
 
 `jpeg_complete()` (lines 297–307) requires the head to be `FF D8` and the tail `FF D9`, with zero padding allowed at the end. An incomplete frame counts into `frames_bad` and is printed only for the first 12 times:
 
@@ -330,7 +334,7 @@ static bool jpeg_complete(const uint8_t *d, uint32_t n)
 }
 ```
 
-### Main loop
+#### Main loop
 
 `main()` initializes the device, allocates two 544 KiB (34 x 16384 byte) frame buffers, registers the descriptors and then enters the main loop (lines 383–411):
 
@@ -353,7 +357,7 @@ static bool jpeg_complete(const uint8_t *d, uint32_t n)
 			       "show %u us per frame\n", ...);
 ```
 
-## HID touch screen
+### HID touch screen
 
 With `CONFIG_SAMPLE_USB_DISPLAY_TOUCH` on (the default), the device has one more HID interface, which in Windows is a <strong>multi-touch screen</strong> using the driver that ships with the system, so nothing has to be installed. It is implemented in `usb_touch.c`:
 
@@ -430,7 +434,9 @@ The coordinates are scaled to 0–32767 from `screen-width` and `screen-height` 
 
 How many points the GT967 driver reports at most is set by `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS`, default 1, and `prj.conf` sets it to 5. `CONFIG_SAMPLE_USB_DISPLAY_TOUCH_DEMO` does not use the touch screen: 3 seconds after the device is configured it draws a two-finger diagonal drag by itself (`usb_touch_demo()`).
 
-## Configuration options
+## Configuration and codebase
+
+### Configuration options
 
 Options of the example itself (`Kconfig`):
 
@@ -474,7 +480,7 @@ The options in `prj.conf` related to the functionality:
 | `CONFIG_INPUT=y` | The input subsystem |
 | `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS=5` | The GT967 driver reports 5 points; the default is only 1 |
 
-## Code structure
+### Code structure
 
 | File | Contents |
 | --- | --- |
@@ -490,7 +496,9 @@ The options in `prj.conf` related to the functionality:
 
 For the USB stack itself see [CherryUSB](../components/cherryusb.md) and [USB](../drivers/usb.md); for the display see [Display](../drivers/display.md).
 
-## Scope
+## Scope and troubleshooting
+
+### Scope
 
 - <strong>Only JPEG frames are supported</strong>. Frames whose `type` is not 3 (RGB565, RGB888, YUV420) are all dropped.
 - <strong>CRC16 is not checked</strong>; only the head and tail markers of the JPEG are checked.
@@ -503,7 +511,7 @@ For the USB stack itself see [CherryUSB](../components/cherryusb.md) and [USB](.
 - The board does not provide the Microsoft OS string descriptor (index 0xEE). Windows reads it during enumeration and CherryUSB prints a `descriptor <type:3,index:ee> not found!`, and the device enumerates as usual.
 - The number of touch points is limited by `CONFIG_INPUT_GT967_MAX_TOUCH_POINTS`, 5 in `prj.conf`, matching the 5 fingers of the HID descriptor.
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause and what to do |
 | --- | --- |

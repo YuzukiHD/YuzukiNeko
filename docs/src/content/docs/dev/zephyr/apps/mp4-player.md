@@ -18,7 +18,9 @@ Audio is the master clock: each video frame is shown only once the sound has pla
 
 Before starting, complete [Setting up the development environment](../zephyr-setup-env.md) and [Getting the Zephyr source](../zephyr-get-source.md).
 
-## Preparing the video
+## Getting started
+
+### Preparing the video
 
 By default the example plays `video540p.mp4` in the root directory of the TF card. The player has these requirements for the file:
 
@@ -56,7 +58,7 @@ ffprobe -v error -show_entries stream=codec_name,profile,width,height,r_frame_ra
 
 You should see one `h264` (`Main`) and one `aac` (`LC`, `sample_rate=44100`, `channels=2`).
 
-### Example video
+#### Example video
 
 The photos and logs in this article use a landscape video from Pixabay: [Travel, nature, landscape](https://pixabay.com/zh/videos/travel-nature-landscape-vacation-363550/), by Hoangbuifilms. That page states it is "free to use under the Pixabay Content License"; the specific terms such as whether attribution is required and whether commercial use is allowed are governed by the [Pixabay license summary](https://pixabay.com/service/license-summary/) linked from that page. The video file itself is not distributed with the documentation; download it from Pixabay yourself.
 
@@ -74,7 +76,7 @@ Compared with the generic command above there are two differences: `-map 0:v:0 -
 
 Then copy `video540p.mp4` to the <strong>root directory</strong> of the TF card and insert it into the board's card slot. To change the file name or put it in a subdirectory, see [Configuration options](#configuration-options) below.
 
-## Build
+### Build
 
 ```sh
 . ~/f101-zephyr/env.sh
@@ -86,7 +88,7 @@ west build -b yuzukineko -d build/mp4 zephyr/samples/drivers/mp4_player
 
 The artifact is `build/mp4/zephyr/zephyr.bin`, about 4.2 MB, linked at `0x40000000`, just like other Zephyr programs.
 
-## Running
+### Running
 
 Download it with any of the methods in [Build and run](../zephyr-build-run.md); the console is UART1 (PB00/PB01, 115200 8N1).
 
@@ -103,7 +105,9 @@ In the photo the screen is 1024×768; the 960×540 video is scaled and centred w
 The board has only one USB-C port, which is both the xfel download port and the UF2 drive port. Download first, then connect other devices.
 :::
 
-## Features and where to change them
+## Configuration and codebase
+
+### Features and where to change them
 
 The table below lists where each feature lives in `main.c`; the details of each are in the subsections that follow. The line numbers in `main.c` correspond to the current version in the fork, which carries `#include <zephyr/kernel.h>` before the AAC headers (to work around a picolibc build conflict).
 
@@ -119,7 +123,7 @@ The table below lists where each feature lives in `main.c`; the details of each 
 
 The example is a "play once and stop" player: it plays from start to finish and stops on the last frame when done (`k_sleep(K_FOREVER)`). It has <strong>no</strong> pause, seek, looping, or file switching.
 
-### Where the file is opened
+#### Where the file is opened
 
 The TF card mount point is `/SD:`, specified by the `mp` structure at the top (which uses FatFs):
 
@@ -166,7 +170,7 @@ Key points:
 - If any step fails — mount, `fs_stat`, window allocation, or open — `ret` is non-zero and line 423 reports `cannot open …` and exits.
 - The file is handed to `mp4_open()` for parsing only after it is opened, see "Parsing the MP4" in the `main()` walkthrough.
 
-### Where the volume is adjusted
+#### Where the volume is adjusted
 
 The volume is set in the audio thread `audio_main()` as soon as the audio output starts (lines 174–179):
 
@@ -193,7 +197,7 @@ audio_codec_set_property(codec_ctl, AUDIO_PROPERTY_OUTPUT_MUTE, AUDIO_CHANNEL_AL
 
 `codec_ctl` is the analog-part device defined at the top of `main.c`. After `audio_codec_start_output()`, any thread can call `audio_codec_set_property()`; the driver protects it with a mutex and writes the register immediately on return. The example adds no button or command line to trigger it, so to adjust the volume at runtime you need to add a place that calls it.
 
-### seek: not in the example, what the library has
+#### seek: not in the example, what the library has
 
 <strong>The example has no seek.</strong> Both video and audio are read sequentially from start to finish, and there is no jump code anywhere in `main.c`. The demux library has two positioning functions, at lines 628 and 652 of `lib/mp4/mp4.c`:
 
@@ -217,7 +221,7 @@ To add seek to the player, you have to change at least these places in `main()`.
 4. The audio track must also jump to the corresponding time, and I2S must be restarted.
 5. The audio clock `audio_clock_us()` is measured from the start of the stream, so after a jump it counts from 0 again, while the video timestamps are absolute times in the file, so the jump offset must be added before the comparison in `wait_for()`.
 
-### Where the overlay is displayed
+#### Where the overlay is displayed
 
 Starting the overlay is a single line in `main()`, after the resolution is handed to it (lines 465–467):
 
@@ -245,7 +249,7 @@ If you change the panel's position or size, also check that the framebuffer wind
 
 To drop the overlay: delete the `overlay_start();` line and the overlay thread will not start. To remove it entirely, also delete `overlay.c` from `CMakeLists.txt` and drop the LVGL options from `prj.conf`.
 
-## Configuration options
+### Configuration options
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -283,7 +287,7 @@ The main playback-related options in `prj.conf`:
 | `CONFIG_DISPLAY_SUNXI_FB_WINDOW_WIDTH=400` | Width of the ARGB layer; only the statistics panel in the top-left is on this layer, so it does not scan the whole screen |
 | `CONFIG_DISPLAY_SUNXI_FB_WINDOW_HEIGHT=400` | Height of the ARGB layer, same as above |
 
-## Code structure
+### Code structure
 
 | File | Contents |
 | --- | --- |
@@ -293,7 +297,7 @@ The main playback-related options in `prj.conf`:
 | `drivers/vdec/`, `include/zephyr/drivers/vdec.h` | Video engine driver and API |
 | `lib/opencore_aac/` | AAC decoder (OpenCORE) |
 
-### Flow of execution
+#### Flow of execution
 
 What `main()` does, in order:
 
@@ -326,7 +330,7 @@ flowchart TD
 
 The audio thread runs independently: `mp4_next()` takes an AAC sample → `PVMP4AudioDecodeFrame()` decodes it into PCM of 1024 samples per frame → a block is taken from the memory slab `pcm_slab` → `i2s_write()` sends it into I2S. It pre-fills six blocks and then does `I2S_TRIGGER_START`; when `i2s_write()` returns `-EIO` the data has run out, so it counts one underrun and pre-fills again.
 
-### A/V sync
+#### A/V sync
 
 The audio clock is given by `audio_clock_us()`: the number of I2S blocks already played times the duration of one block, plus the time elapsed since the last block completed.
 
@@ -338,7 +342,9 @@ The audio clock is given by `audio_clock_us()`: the number of I2S blocks already
 
 When there is no audio track (or the sample rate is unsupported), the clock degrades to system time counted from the start of playback.
 
-## The main() code in detail
+## Implementation and API
+
+### The main() code in detail
 
 Below is the complete `main()` from `samples/drivers/mp4_player/src/main.c` (lines 377–582), with the explanation written directly in the code's comments: the `/* … */` above each statement says what it does and why. Apart from these comments and the blank lines used for grouping, the code is word-for-word identical to the source file. The `file_read()`, `audio_main()`, `avcc_parameter_sets()`, `avcc_to_annexb()`, `show()`, and `wait_for()` it uses are in the same file.
 
@@ -732,7 +738,7 @@ int main(void)
 }
 ```
 
-## How the UI overlay works
+### How the UI overlay works
 
 The statistics panel in the top-left of the screen is <strong>not the CPU drawing text into the video frame</strong>. The video and the UI each occupy a layer of the display engine, and the display engine blends the two layers by opacity on every scan-out, so the video frame does not need to be copied and the UI does not need to wait for the video.
 
@@ -749,7 +755,7 @@ flowchart TB
     DE --> TCON["TCON → DSI"] --> PANEL["Screen"]
 ```
 
-### The two layers
+#### The two layers
 
 `drivers/display/sunxi/display_sunxi.c` splits the display engine's layers into two uses:
 
@@ -760,13 +766,13 @@ flowchart TB
 
 The driver finds the video layer itself: `sunxi_display_find_video_plane()` takes the first layer that "can accept YCbCr, can scale, and is not a framebuffer layer".
 
-### How the UI is drawn into the framebuffer
+#### How the UI is drawn into the framebuffer
 
 1. LVGL renders the UI into 32-bit pixels. `CONFIG_LV_COLOR_DEPTH_32` and `CONFIG_DISPLAY_SUNXI_ARGB8888` ensure LVGL's output format matches the framebuffer, both with alpha.
 2. LVGL hands the pixels to the display driver through Zephyr's `display_write()`. The driver's `sunxi_display_write()` `memcpy`s them into the framebuffer row by row, then does `sys_cache_data_flush_range()` on each row to write the data cache back to memory. The display engine reads the framebuffer with DMA, and without the write-back it would read stale data.
 3. The display engine reads the pixels in the framebuffer and blends them with the video layer according to each pixel's alpha. Pixels with alpha 0 are fully transparent and show the video underneath; pixels with alpha 255 fully cover the video; intermediate values blend proportionally.
 
-### Why the panel is semi-transparent
+#### Why the panel is semi-transparent
 
 `overlay.c` does the following so that the video shows through where there is no UI, and the panel itself is semi-transparent:
 
@@ -782,17 +788,17 @@ lv_obj_set_style_bg_opa(panel, LV_OPA_60, 0);
 - LVGL's active screen background is set to <strong>fully transparent</strong> (`LV_OPA_TRANSP`). Pixels outside the panel in the framebuffer all have alpha 0, so what shows is the video.
 - The panel background is black at 60% opacity (`LV_OPA_60`). It is effectively a 60%-opaque black layer over the video, with the text and lines (opaque) clearly overlaid on top.
 
-### Why only the top-left 400×400 is scanned
+#### Why only the top-left 400×400 is scanned
 
 `CONFIG_DISPLAY_SUNXI_FB_WINDOW_WIDTH` and `HEIGHT` are set to 400. In `sunxi_display_fb_window()` the driver confines both the source and destination regions of the UI layer to these 400×400 pixels in the top-left of the screen. On each refresh the display engine reads only this block of the framebuffer, leaving the saved memory bandwidth to the video engine. The panel is 380 wide and 12 from the left, so it just fits.
 
 This configuration assumes the UI appears in only one corner. For a UI that fills the whole screen, leave these two options at their default of 0.
 
-### What happens to the UI layer when the video frame updates
+#### What happens to the UI layer when the video frame updates
 
 Each `display_sunxi_show_yuv()` submits the <strong>complete two-layer state</strong>: the UI layer (kept enabled, pointing at the same framebuffer) plus the video layer with its address changed. So when the video frame changes, the UI layer does not disappear and does not need to be redrawn. Only when LVGL refreshes the UI does it go through `display_write()` again.
 
-### Where the statistics come from
+#### Where the statistics come from
 
 The overlay is a separate thread `overlay_main` (priority 8, lower than the main thread's 6):
 
@@ -804,7 +810,7 @@ The overlay is a separate thread `overlay_main` (priority 8, lower than the main
 `mp4_player` does not update `play_stats.decode_us`; only the `vdec/h264_player` example writes that field. So in the MP4 player the "Decoder time" column on the panel is always 0; the other two columns (frame rate and card read rate) are real.
 :::
 
-### Adding the overlay to your own program
+#### Adding the overlay to your own program
 
 At minimum you need these steps:
 
@@ -813,9 +819,9 @@ At minimum you need these steps:
 3. First set the background of `lv_screen_active()` to `LV_OPA_TRANSP`, otherwise the UI layer covers the video entirely.
 4. When the UI occupies only one corner, set `CONFIG_DISPLAY_SUNXI_FB_WINDOW_WIDTH/HEIGHT` to relieve bandwidth pressure.
 
-## API
+### API
 
-### MP4 demux: `<zephyr/mp4.h>`
+#### MP4 demux: `<zephyr/mp4.h>`
 
 The library accesses the file only through the read callback and does not depend on a filesystem. On open it reads the sample tables of the first H.264 and first AAC track into memory, and afterwards takes samples one by one in decode order.
 
@@ -863,7 +869,7 @@ Commonly used fields of `struct mp4_track`:
 
 `struct mp4_sample`: `offset` (file position), `size`, `dts`, `pts`, `index`, `sync` (keyframe, always 1 for audio).
 
-### Video decoding: `<zephyr/drivers/vdec.h>`
+#### Video decoding: `<zephyr/drivers/vdec.h>`
 
 This section lists only the parts the MP4 player uses; the full description (devicetree, Kconfig, single JPEG/PNG decoding) is in [Video engine vdec](../drivers/vdec.md).
 
@@ -903,7 +909,7 @@ Return values of `vdec_stream_get_frame()`:
 
 `struct vdec_frame`: `format`, `width`, `height`, `plane[2]` (the base addresses of the Y and UV planes), `stride[2]`, `pts` (the timestamp given at `feed`).
 
-### Displaying the video layer: `<zephyr/drivers/display/display_sunxi.h>`
+#### Displaying the video layer: `<zephyr/drivers/display/display_sunxi.h>`
 
 `display_sunxi_show_yuv(dev, &img)` scales an NV12 image to fill the screen (preserving the aspect ratio). `struct display_sunxi_yuv`:
 
@@ -917,11 +923,11 @@ Return values of `vdec_stream_get_frame()`:
 
 The memory holding the image must stay valid and unmodified until the next call (or `display_sunxi_hide_yuv()`), and the data cache lines must be clean. A return of `-ENOTSUP` means the display engine has no video layer. To display an RGB image directly, use `display_sunxi_show_rgb()`.
 
-### Audio clock: `<zephyr/drivers/i2s_sunxi.h>`
+#### Audio clock: `<zephyr/drivers/i2s_sunxi.h>`
 
 `i2s_sunxi_codec_tx_position(dev, &blocks, &cycle)` returns the number of I2S blocks already played, and the `k_cycle_get_32()` at the moment the last block completed. Playback position = `blocks` × frames per block ÷ sample rate + the time elapsed since `cycle`.
 
-### AAC decoding: `<pvmp4audiodecoder_api.h>`
+#### AAC decoding: `<pvmp4audiodecoder_api.h>`
 
 The OpenCORE AAC decoding API, which the example uses in this order:
 
@@ -930,7 +936,9 @@ The OpenCORE AAC decoding API, which the example uses in this order:
 3. With `mp4_track.extra` (the AudioSpecificConfig) as input, call `PVMP4AudioDecoderConfig(&ext, dec)`.
 4. Call `PVMP4AudioDecodeFrame(&ext, dec)` once per AAC sample, outputting 1024 samples of interleaved 16-bit PCM.
 
-## Console output
+## Logs and troubleshooting
+
+### Console output
 
 A line of file information is printed at the start of playback, then stats every 5 seconds, and a summary when it finishes. Below is the actual output on `yuzukineko` playing a 960×540, 30 fps, 320-frame (about 11 seconds) file, so there are only two stats lines:
 
@@ -956,7 +964,7 @@ The screen is 1024×768, and the 960×540 video is scaled to fill it while prese
 | `audio underruns` | How many times the audio data ran out; non-zero means card reads or decoding cannot keep up |
 | `decode`, `read+convert`, `feed`, `show`, `wait` | The time each stage took in this stats period, used to find the bottleneck |
 
-## Troubleshooting
+### Troubleshooting
 
 | Observation | Cause and fix |
 | --- | --- |

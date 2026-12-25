@@ -19,11 +19,13 @@ flowchart TB
 
 Before you start, first complete [Setting up the development environment](../zephyr-setup-env.md) and [Getting the Zephyr source](../zephyr-get-source.md).
 
-## Preparation
+## Getting started
+
+### Preparation
 
 The page, images, and font all live on the TF card; the board side needs no network access.
 
-### Page
+#### Page
 
 The sample looks for a page in the following order (`pick_file()` in `main.c`, lines 77–100):
 
@@ -66,7 +68,7 @@ cp ~/f101-zephyr/zephyr-components/litehtml/samples/html_viewer/page.html /path/
 
 The page is read as UTF-8. Encoding and declarations such as `<meta charset>` make no difference here: the bytes that are read are handed straight to litehtml.
 
-### Images
+#### Images
 
 `<img>` and the CSS `background-image` both go through the same loading callback, but <strong>only the custom `.lhi` file is recognized</strong>; PNG, JPEG, GIF, WebP, and SVG are not supported for direct reference.
 
@@ -138,7 +140,7 @@ python3 mk-lh-assets.py img photo.png SD/img/photo.lhi
 
 Write `<img src="img/photo.lhi" width="320">` in the page and the image is scaled to the element's size (nearest neighbour). The image is put into memory as raw RGB565; a 640×360 image takes 450 KiB, so mind the cache limit.
 
-### Fonts and CJK characters
+#### Fonts and CJK characters
 
 The text on the screen comes from two places:
 
@@ -157,7 +159,7 @@ python3 mk-lh-assets.py font /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.
 
 Without `font.lhf`, or when a character on the page is not in it, non-ASCII characters are drawn as `?`. <strong>The font is fixed</strong>: `font-family` has no effect, TTF/OTF/WOFF cannot be loaded, and `@font-face` is not supported.
 
-## Building
+### Building
 
 All the commands below are run in the workspace. The component depends on the litehtml submodule, which you must fetch the first time:
 
@@ -191,9 +193,9 @@ target_sources(app PRIVATE src/main.c src/chunked.c src/assets.c)
 
 litehtml is a C++ library while the image uses a minimal C library, so the component's `CMakeLists.txt` builds it separately with `ExternalProject` (`ext/`), using only the header-only parts of libstdc++, with exceptions disabled and the standard streams (`iostream` and the like) replaced by empty stub headers; it is built into a static library and linked into the image. The few missing C library functions are in `src/litehtml_libc.c`. To use it in your own application: add the module to `ZEPHYR_EXTRA_MODULES` and write `CONFIG_CPP=y`, `CONFIG_STD_CPP17=y`, and `CONFIG_LITEHTML=y` in `prj.conf`.
 
-## Running
+### Running
 
-### Downloading and starting
+#### Downloading and starting
 
 1. For the first run, leave the page out: with no `.html` file in the TF card's root directory the board shows the built-in page. To show your own page, copy `page.html` (along with `img/` and `font.lhf`) to the TF card's root directory and insert it into the board.
 2. Download it with either method in [Building and running](../zephyr-build-run.md); the console is UART1 (PB00/PB01, 115200 8N1). For debugging use <strong>method one</strong>: `xfel write 0x20000 init_psram_efex.bin` + `xfel exec 0x20000`, `xfel write 0x40000000 build/html/zephyr/zephyr.bin`, `xfel exec 0x40000000`. Power-cycle the board before each run.
@@ -204,9 +206,9 @@ The board has only one USB-C port, which is both the xfel download port and the 
 
 The picture is a 1024×600 RGB565 frame sent to the display engine's video plane with `display_sunxi_show_rgb()`; the scaling rule is the same as for a video frame: keep the aspect ratio and fill the width. The screen is 1024×768, so there are black bars at the top and bottom.
 
-### Output after running
+#### Output after running
 
-#### No .html on the card: the built-in page is shown
+##### No .html on the card: the built-in page is shown
 
 When the card is mounted and there is no `.html` file in the root directory, the serial output is:
 
@@ -227,7 +229,7 @@ The screen shows the built-in page. It is 177 px high, no taller than the screen
 
 The photo shows the built-in page: the title `litehtml on the F101`, and below it a bordered box reading `No page found on the SD card. Put a page.html in the root of the card.`. The picture is in the middle of the panel, with black bars above and below.
 
-#### A page on the card: loading the page, images, CJK characters
+##### A page on the card: loading the page, images, CJK characters
 
 To show your own page, put `page.html`, `font.lhf`, and `img/a.lhi` in the card's root directory and boot; the serial output is:
 
@@ -243,7 +245,7 @@ chunked: piece 0 y 0 drawn in 37 ms
 
 These lines mean, in order: `font.lhf` is read in, the image directory is registered, the page is split into 3 pieces (about 12 KiB each), and piece 0 has loaded; after that each frame takes about 37 ms. The screen shows the first screenful of the page.
 
-#### Automatic scrolling and piece switching
+##### Automatic scrolling and piece switching
 
 When the page is taller than the screen it scrolls down automatically. `y` is printed every 60 frames, and adjacent lines differ by 120 px, that is 2 px per frame, equal to `CONFIG_SAMPLE_HTML_SCROLL_PX=2`. When the scroll nears the end of a piece, the output is:
 
@@ -264,7 +266,9 @@ chunked: piece 1 y 89 drawn in 37 ms
 - Past `y=7831`, one screen before the piece end, both pieces start being drawn at once (`lh_draw_over()`) and each frame grows to about 61 ms.
 - Past 8431 it switches to piece 1, `piece 1 y 89`, and the frame time returns to 37 ms.
 
-## Rendering flow
+## Rendering and customization
+
+### Rendering flow
 
 ```mermaid
 flowchart TD
@@ -280,7 +284,7 @@ flowchart TD
     G --> H["loop: lh_draw draws a frame<br/>cache flush<br/>display_sunxi_show_rgb<br/>scroll position += SCROLL_PX"]
 ```
 
-### Main program
+#### Main program
 
 `main()` is at lines 350–472 of `samples/html_viewer/src/main.c`. The key points:
 
@@ -328,7 +332,7 @@ flowchart TD
 		ret = display_sunxi_show_rgb(disp, &img);
 ```
 
-### Piece-by-piece display (the default path)
+#### Piece-by-piece display (the default path)
 
 The default is `CONFIG_SAMPLE_HTML_CHUNK_KB=12`, so <strong>as long as there is a page on the card, `chunked.c` is used</strong>, even if the page is only 4 KB. What it does:
 
@@ -345,7 +349,7 @@ The limits of the pieces:
 
 To render as a whole page only: set `CONFIG_SAMPLE_HTML_CHUNK_KB` to 0 at build time. Whole-page mode puts the entire document tree in the heap, and fails with a large page. The component also offers `LITEHTML_PAGED_HEAP` (paging on demand, with `swap.bin` on the TF card as backing store; see `samples/html_viewer/paged.conf` for the configuration).
 
-### Rendering layer
+#### Rendering layer
 
 `canvas_container` in `ext/src/lh_render.cpp` implements litehtml's `document_container` interface. The public interface is in `include/litehtml_zephyr/lh.h`:
 
@@ -408,11 +412,11 @@ if (weight >= 600) {
 
 A CJK character in `font.lhf` is scaled to `size × size`, and the letter spacing is the font size.
 
-## Supported HTML / CSS scope
+### Supported HTML / CSS scope
 
 Look at it at two levels: what litehtml can lay out, and what this rendering layer can draw. Only what can be confirmed from the source is listed below.
 
-### Supported
+#### Supported
 
 | Category | Details |
 | --- | --- |
@@ -426,7 +430,7 @@ Look at it at two levels: what litehtml can lay out, and what this rendering lay
 | List markers | bullets, hollow squares (`circle`), filled squares, and numeric numbering (`1.` style) |
 | Other | `overflow` clipping (rectangular); `<style>` inline style sheets; selectors; basic conditions in `@media` such as `width`, `height`, `screen` (the viewport is fixed at 1024×600); CSS variables `var()` (litehtml handles `var(` in its `style.cpp`) |
 
-### Not supported
+#### Not supported
 
 | Item | Actual situation |
 | --- | --- |
@@ -445,11 +449,11 @@ Look at it at two levels: what litehtml can lay out, and what this rendering lay
 
 If the page comes from a web page it must be rewritten with `tools/scrape_page.py`; see the next section.
 
-### Turning a web page into a page you can display
+#### Turning a web page into a page you can display
 
 `tools/scrape_page.py URL OUTDIR [--font FONT]` fetches a web page: it strips scripts and event attributes, inlines the style sheets (`@media` is evaluated for the viewport width first, and `display:grid` becomes flex wrapping), converts images to `.lhi`, and renders the CJK characters that appear on the page into `font.lhf`. Copy all of `OUTDIR` to the TF card and display the `index.html` in it. It needs Pillow and network access. The layout is still only approximate. `tools/host_preview/host_main.cpp` is a PC build of the same rendering layer, for looking at the result without the board.
 
-## How to change the page content
+### How to change the page content
 
 No rebuild is needed:
 
@@ -479,7 +483,9 @@ The smallest page:
 </html>
 ```
 
-## Features and where to change them
+## Configuration and codebase
+
+### Features and where to change them
 
 | Feature | Location | How to change |
 | --- | --- | --- |
@@ -493,11 +499,11 @@ The smallest page:
 | Piece size | `CONFIG_SAMPLE_HTML_CHUNK_KB` | 0 turns pieces off |
 | Manual scrolling, paging | <strong>not implemented in the sample</strong> | you must wire up input yourself in the `main()` loop and change the `scroll` variable |
 
-### Adding manual scrolling
+#### Adding manual scrolling
 
 The `scroll` in the sample is driven only by `SCROLL_PX`. To wire up an input device, the idea is to change the loop at the end of `main.c`: remove the automatic increment and decrement and instead change `scroll` from button or touch events, clamped to the range `0` to `max_scroll`. This applies only to whole-page mode (`CHUNK_KB=0`); in piece mode the scrolling is in the `y += CONFIG_SAMPLE_HTML_SCROLL_PX` line in `chunked.c`. It is not implemented in the sample.
 
-### Using it in your own program
+#### Using it in your own program
 
 The rendering layer does not depend on the sample's file reading; all it needs is an HTML string and an RGB565 buffer:
 
@@ -517,7 +523,7 @@ lh_draw(page, fb, 1024, 1024, 600, 0, 0xffff);
 lh_free(page);
 ```
 
-## Configuration options
+### Configuration options
 
 The sample (`samples/html_viewer/Kconfig`):
 
@@ -568,7 +574,7 @@ The rendering-related options in the sample's `prj.conf`:
 | `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE=-1` | the `malloc` arena uses all the remaining memory |
 | `CONFIG_HEAP_MEM_POOL_SIZE=262144` | kernel heap 256 KiB |
 
-## Code structure
+### Code structure
 
 | File | Contents |
 | --- | --- |
@@ -585,7 +591,9 @@ The rendering-related options in the sample's `prj.conf`:
 | `tools/host_preview/` | PC preview |
 | `litehtml/litehtml/` | litehtml submodule |
 
-## Scope
+## Scope and troubleshooting
+
+### Scope
 
 - Text is the fixed 10×16 bitmap scaled, with no font selection and no anti-aliasing; non-ASCII characters need `font.lhf`, otherwise they show as `?`.
 - Gradients, rounded corners, and shadows are not supported and borders are drawn as solid lines only; CSS Grid and `calc()` are not supported.
@@ -597,7 +605,7 @@ The rendering-related options in the sample's `prj.conf`:
 - When the page is too large to fit in memory, pieces are required; in piece mode selectors that span pieces and rules that need the whole page do not take effect, and moving to a new piece stalls.
 - A web page must first be converted with `tools/scrape_page.py`, and the converted layout is approximate.
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause and handling |
 | --- | --- |

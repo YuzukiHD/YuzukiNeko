@@ -14,7 +14,9 @@ The F101 G2D is a memory-to-memory 2D engine: it reads a picture from RAM, optio
 | Kconfig | `CONFIG_VIDEO_SUN252I_G2D`, `CONFIG_V4L_MEM2MEM_DRIVERS`, `CONFIG_VIDEO_DEV`, `CONFIG_VIDEOBUF2_DMA_CONTIG` |
 | Userspace | `/dev/video0`, a V4L2 mem2mem device named `sun252i-g2d` |
 
-## The pipeline
+## Hardware and configuration
+
+### The pipeline
 
 The mixer path is a small fixed pipeline. The source always enters through the V0 video overlay, which is the only overlay the driver uses. The overlay can pre-reduce very large pictures with its coarse down-sampler, the video scaler (VSU) does the fractional scaling, the blender combines the result with a fill colour, and the write-back block stores the RGB result.
 
@@ -35,7 +37,7 @@ flowchart LR
 
 The rotate engine is selected by `G2D_CORE_CTRL`. It is a straight DMA-to-DMA copy that applies a 0/90/180/270 degree rotation and optional horizontal or vertical flip. It cannot scale and cannot convert format, so the driver refuses a rotation job unless the source and destination formats and the resulting sizes match.
 
-### Register blocks
+#### Register blocks
 
 The CPU writes only the control registers at the bottom of the window. Everything else is written through the register command queue (RCQ), a list of blocks in memory that the hardware copies into its register file before it starts.
 
@@ -61,7 +63,7 @@ The RCQ thread registers are the only ones the CPU has to write to start a job:
 | `THREAD_ATTR` | command count 0 and end-of-list interrupt |
 | `THREAD_UPDATE` | `1`, the doorbell |
 
-### Formats
+#### Formats
 
 The driver has one format table and marks which entries can be a write-back destination. Only the RGB entries have `dst = true`, which is why the capture queue enumerates RGB formats only.
 
@@ -85,7 +87,7 @@ The driver has one format table and marks which entries can be a write-back dest
 
 The driver clamps both dimensions to the range 16 to 8192 and rounds them up to even values. The pitch is rounded up to 16 bytes and is at least `width * bytes_per_pixel`. The size image is the sum of the plane sizes, with chroma planes subsampled according to the format.
 
-## Devicetree
+### Devicetree
 
 The SoC node:
 
@@ -111,7 +113,7 @@ The board enables it:
 
 There is no pinctrl and no SRAM claim: the engine is a pure bus master and does not use on-chip SRAM. The binding is `Documentation/devicetree/bindings/media/allwinner,sun252i-f101-g2d.yaml`.
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_MEDIA_SUPPORT=y
@@ -124,9 +126,11 @@ CONFIG_VIDEO_SUN252I_G2D=y
 
 The driver is selected in `arch/riscv/configs/sun252i_f101_yuzukineko_defconfig`. `CONFIG_VIDEO_SUN252I_G2D` is a tristate and depends on `V4L_MEM2MEM_DRIVERS`, `VIDEO_DEV`, `ARCH_SUNXI`, `COMMON_CLK`, `RESET_CONTROLLER` and `OF`; it selects `VIDEOBUF2_DMA_CONTIG` and `V4L2_MEM2MEM_DEV`.
 
-## Driver internals
+## Driver internals and userspace
 
-### Probe and clocks
+### Driver internals
+
+#### Probe and clocks
 
 The probe maps the register window, gets the three clocks and the reset, sets the module clock to 300 MHz, enables the bus and MBUS clocks, pulses the reset and enables the module clock. It then opens the hardware:
 
@@ -140,13 +144,13 @@ The cache and limiter values are the ones the vendor driver uses. The limiter ke
 
 The driver allocates a 4 KiB coherent command-list buffer once and requests the PLIC interrupt. It then registers a V4L2 device and a video device with `VFL_TYPE_VIDEO` and minor `-1`, so the device number follows probe order. In the shipped configuration G2D is `/dev/video0` and cedrus is `/dev/video1`.
 
-### mem2mem queues
+#### mem2mem queues
 
 Both queues are single-planar and use `vb2_dma_contig_memops`. They accept `VB2_MMAP` and `VB2_DMABUF`. Every context gets its own format pair, control handler and m2m context, so several processes can open the device; a per-device mutex serialises the ioctls and a spinlock protects the single running job.
 
 The defaults on `open()` are a 640x480 NV12 source and a 640x480 XBGR32 destination. `try_fmt` falls back to NV12 for the output queue and XBGR32 for the capture queue when the requested format is not in the table. `set_fmt` is refused with `-EBUSY` while the queue is streaming.
 
-### Buffer sizing
+#### Buffer sizing
 
 `queue_setup` always uses one plane per buffer and takes the size from the current format. `buf_prepare` checks the plane is at least `sizeimage` and sets the payload. The multi-plane V4L2 API is not used even for NV12: the three planes of a YUV420 picture or the two planes of NV12 are packed one after another into a single buffer, and the hardware plane addresses are derived from the base address plus the cumulative plane sizes.
 
@@ -157,7 +161,7 @@ The defaults on `open()` are a 640x480 NV12 source and a 640x480 XBGR32 destinat
 - for YUV420 the chroma planes use half the luma pitch;
 - each plane starts after the previous plane's pitch times its height.
 
-### Command list construction
+#### Command list construction
 
 A job is built into the coherent command list:
 
@@ -182,7 +186,7 @@ struct g2d_rcq_header {
 
 `flags` carries `G2D_CL_DIRTY` so an unused block is ignored. Blocks are 32-byte aligned and the whole list fits in 4 KiB. The engine reads the headers two at a time, which is why `cl_finish()` rounds the count up to an even number.
 
-### Plane addressing
+#### Plane addressing
 
 The single V4L2 buffer is divided by `g2d_hw_buf_init()` into the planes the hardware expects. For a 640x480 NV12 source with a 640-byte pitch:
 
@@ -203,25 +207,25 @@ For a 640x480 YUV420 source the two chroma planes each get a 320-byte pitch:
 
 The source of the example is NV12, so the second table is only for the three-plane format.
 
-### Scaling
+#### Scaling
 
 The scaler works with 19-bit fractional steps: `step = in_size << 19 / out_size`. Steps are programmed with bit 0 reserved, so the driver writes `step << 1`. Horizontal coefficients come from one of sixteen Lanczos sets selected by the ratio; vertical coefficients are programmed into a separate table. Planar 4:2:0 pictures also program the chroma step, phase and coefficients, packed 4:2:2 uses a linear vertical table, and RGB reuses the chroma path with the same sample count as luma.
 
 Before the scaler, the V0 overlay can coarse-reduce the picture. If the input is at least eight times the output width it reduces to `out_width * 8`, capped at 2048 pixels; if it is merely wider than 2048 it reduces to 2048. Vertically it reduces to `out_height * 4` when the input is at least four times the output. This keeps the fine scaler inside its 8x horizontal and 4x vertical range.
 
-### Interrupts and watchdog
+#### Interrupts and watchdog
 
 When the command list is ready the driver records the running context, arms a 1 second delayed work watchdog, executes a write memory barrier and rings the doorbell. The interrupt handler reads and clears the thread status. A task-end interrupt completes both buffers with `VB2_BUF_STATE_DONE`; a timeout interrupt resets the core and the thread and completes them with `VB2_BUF_STATE_ERROR`. The watchdog does the same if the interrupt never arrives and logs `the engine did not finish the frame`.
 
 The handler pulses the thread reset after every job, so the next job starts from a known state.
 
-### Cache and PBMT
+#### Cache and PBMT
 
 The C906/C907 cores run Sv32, which has no PBMT. DMA mappings are therefore not automatically uncached. The command list is allocated with `dmam_alloc_coherent()` and is written with a barrier before the doorbell, so the engine sees it. The image buffers are `vb2_dma_contig` buffers. MMAP buffers come from the DMA allocator and are not marked non-coherent on this queue; USERPTR and dma-buf imports are marked non-coherent, and the `prepare` and `finish` memops synchronise them with `dma_sync_sgtable_for_device` and `dma_sync_sgtable_for_cpu`. The shipped tests pass dma-bufs between cedrus and G2D, so the import path is the one they exercise.
 
-## Userspace
+### Userspace
 
-### The device
+#### The device
 
 `/dev/video0` reports:
 
@@ -243,7 +247,7 @@ The programming model is the usual mem2mem one: `VIDIOC_S_FMT` on `V4L2_BUF_TYPE
 
 The driver also accepts DMABUF memory. The usual pipeline is: cedrus exports its NV12 capture buffers with `VIDIOC_EXPBUF`, G2D imports them as source buffers, and G2D writes into the fbcon framebuffer exported through DRM PRIME. No copy is made.
 
-### Controls
+#### Controls
 
 | Control | Range | Effect |
 | --- | --- | --- |
@@ -253,7 +257,7 @@ The driver also accepts DMABUF memory. The usual pipeline is: cedrus exports its
 
 A rotation job requires the source and destination formats to be identical and the destination size to be the source size with width and height swapped for 90 and 270 degrees. Otherwise `start_streaming` returns `-EINVAL` and all queued buffers are returned with `VB2_BUF_STATE_QUEUED`. Rotation of a YUV picture is impossible in practice because the capture queue has no YUV format.
 
-### Example: convert and scale
+#### Example: convert and scale
 
 This program takes a 640x480 NV12 picture and writes a 1024x768 XBGR32 picture. It uses MMAP buffers and the minimum V4L2 calls.
 
@@ -374,7 +378,7 @@ capture buffer 0 done, bytesused 3145728
 
 The source buffer is filled before `VIDIOC_QBUF`. The example uses an MMAP buffer from the DMA allocator, so it does not need an explicit cache flush. A USERPTR or dma-buf buffer follows the synchronisation rules of its mapping or exporter. The destination is written by G2D, so its CPU mapping must not be touched while the job runs.
 
-### Example: rotate
+#### Example: rotate
 
 Rotation is a control, not a format. Set both formats to the same RGB format, swap the destination dimensions for 90 or 270 degrees, and set the control before streaming:
 
@@ -386,7 +390,9 @@ xioctl(fd, VIDIOC_S_CTRL, &ctrl);
 
 A 640x480 source needs a 480x640 destination. The engine performs a move, so the command list has no scaler block and the job does less work than a scaled blit.
 
-## Limitations
+## Limits, troubleshooting, and links
+
+### Limitations
 
 | Limitation | Detail |
 | --- | --- |
@@ -399,7 +405,7 @@ A 640x480 source needs a 480x640 destination. The engine performs a move, so the
 | No 10-bit formats | Only 8-bit RGB and 8-bit 4:2:0/4:2:2 YUV |
 | No hardware timestamps | `V4L2_BUF_FLAG_TIMESTAMP_COPY`; the driver copies the source timestamp |
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -411,7 +417,7 @@ A 640x480 source needs a 480x640 destination. The engine performs a move, so the
 | `the engine did not finish the frame` | The job timed out and the watchdog reset the engine | Check the buffer addresses and pitches; retry the job |
 | Device number is not 0 | G2D and cedrus probe in a different order | Find the device with `cat /sys/class/video4linux/video*/name` |
 
-## See also
+### See also
 
 - [Linux development](../index.md)
 - [Display - DE, TCON, DSI and the panel](display.md)

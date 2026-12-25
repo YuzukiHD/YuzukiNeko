@@ -16,7 +16,9 @@ This guide uses the Neko RV32 source branch in the [Asterinas repository maintai
 SyterKit still links the prebuilt `libpsram.a` supplied in its repository for PSRAM initialization, and uses the repository's bundled `dt2c` host tool by default. This guide rebuilds the bootloader, SBI firmware, kernel, and userspace; it does not rebuild all of these external dependencies from source.
 :::
 
-## 1. Prepare a Linux build host
+## Step-by-step build and flashing
+
+### 1. Prepare a Linux build host
 
 Use an **x86_64 Linux** host. The dependency commands below use Ubuntu 24.04 as an example. Build as a regular user, using `sudo` only to install system packages. You can flash the board from another Windows, Linux, or macOS host.
 
@@ -38,7 +40,7 @@ mkdir -p "$NEKO_WORK/toolchain" "$NEKO_WORK/build" "$NEKO_WORK/tools"
 export PATH="$NEKO_WORK/tools/bin:$PATH"
 ```
 
-### Toolchains and versions
+#### Toolchains and versions
 
 | Component | Version or configuration used in this guide |
 | --- | --- |
@@ -53,7 +55,7 @@ export PATH="$NEKO_WORK/tools/bin:$PATH"
 
 RustSBI uses the ILP32 soft-float ABI, while BusyBox uses RV32GC / ILP32D. These are for firmware and userspace respectively, and their build configurations are not interchangeable. Buildroot obtains the userspace toolchain; you do not need to substitute a Xuantie Linux/glibc toolchain.
 
-### Install Rust
+#### Install Rust
 
 If rustup is not installed, follow the [official Rust installation instructions](https://www.rust-lang.org/tools/install) first, and ensure that `rustup` and `cargo` are on `PATH`. Install the two pinned toolchains and the RV32 standard library used by SyterKit:
 
@@ -72,7 +74,7 @@ cargo +nightly-2026-05-11 install cargo-binutils --version 0.4.0 \
     --locked --root "$NEKO_WORK/tools"
 ```
 
-### Install the Xuantie ELF/Newlib toolchain
+#### Install the Xuantie ELF/Newlib toolchain
 
 SyterKit uses C907-specific compiler options and requires the following x86_64 toolchain. The download URL and checksum come from the [YuzukiHD Buildroot external tree](https://github.com/YuzukiHD/buildroot-external-yuzukihd/tree/main/package/xuantie-riscv-toolchain):
 
@@ -86,7 +88,7 @@ export XUANTIE_ROOT="$NEKO_WORK/toolchain/Xuantie-900-gcc-elf-newlib-x86_64-V3.2
 cd "$NEKO_WORK"
 ```
 
-## 2. Obtain the source
+### 2. Obtain the source
 
 Obtain Asterinas directly from the `feat/neko-rv32` branch of `rustsbi/asterinas`, which includes the RV32 port and Neko build scripts. This repository's [`02_Firmware/RustSBI-Asterinas/sources/`](https://github.com/YuzukiHD/YuzukiNeko/tree/main/02_Firmware/RustSBI-Asterinas/sources) supplies only the SyterKit handoff patch and the RustSBI no-color patch, target, and configuration.
 
@@ -121,7 +123,7 @@ git -C asterinas checkout --detach a38ffafb1b138bdd6b3095665acc0465e2f750da
 
 At this point, `asterinas/tools/yuzuki-neko/` should contain `build.sh`, `build-initramfs.sh`, `build-nor.py`, `check_image.py`, and `buildroot/`. If these files are missing, confirm that you cloned the `feat/neko-rv32` branch of `rustsbi/asterinas`.
 
-## 3. Build SyterKit
+### 3. Build SyterKit
 
 SyterKit initializes PSRAM and loads the subsequent components according to the fixed NOR layout. The handoff patch preserves the cache state required by Asterinas; do not substitute the loader from the Linux guide.
 
@@ -145,7 +147,7 @@ build/syterkit/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin
 
 Use the image with the `_spi.bin` suffix, which includes the eGON boot header required by the BROM. Keep the corresponding `spinor-boot_bin.elf` for debugging and inspection; do not write it directly to flash.
 
-## 4. Build RustSBI
+### 4. Build RustSBI
 
 Use the supplied JSON target to build the RV32 scalar firmware. The configuration fixes the entry address at `0x40f80000`, the jump address at `0x40000000`, and the log level at WARN. The loader passes the devicetree through `a1`.
 
@@ -167,7 +169,7 @@ rustsbi/target/riscv32-neko-scalar-none-elf/release/rustsbi-prototyper-jump.elf
 
 Use the `.bin` for packaging and the `.elf` to check the entry point and memory usage. The runtime BSS, stack, and heap must also fit within the reserved `0x40f80000..0x41000000` region; checking that the `.bin` is smaller than 512 KiB is not sufficient.
 
-## 5. Build BusyBox and the initramfs
+### 5. Build BusyBox and the initramfs
 
 Use the Buildroot external tree in the Asterinas source. The script automatically downloads and verifies Buildroot `2025.02.6`, obtains the Bootlin RV32 ILP32D/musl toolchain and BusyBox `1.37.0`, builds a static BusyBox and three C examples, and installs the remaining shell examples.
 
@@ -180,7 +182,7 @@ The output is `target/neko-buildroot/output/images/rootfs.cpio`. The script chec
 
 The supplied overlay configures the root filesystem's startup sequence and `ttyS0` console, and includes `/root/run-demos.sh`. Do not substitute the SquashFS image or `ttyS1` startup script from the Linux guide.
 
-## 6. Build the Asterinas kernel and devicetree
+### 6. Build the Asterinas kernel and devicetree
 
 First, build OSDK from the Asterinas workspace you just cloned. `OSDK_LOCAL_DEV=1` uses the current workspace path for kernel development, so use the tool installed from this workspace:
 
@@ -209,7 +211,7 @@ asterinas/target/yuzuki-neko-rv32/yuzuki-neko.dtb
 The initramfs load address for this NOR layout must be `0x40500000`. Some RAM boot examples in the port's source code use `0x40d00000`; do not use that address for this guide. The kernel still starts at `0x40000000`.
 :::
 
-## 7. Assemble the NOR image
+### 7. Assemble the NOR image
 
 Use the packaging script in the Asterinas source to generate an `Image` from the kernel ELF, including gaps between segments and zero-filled BSS, update the initramfs address and length in the devicetree, and combine the images according to the table below. Keep the output directory separate from the input directories:
 
@@ -241,7 +243,7 @@ SyterKit always loads 6 MiB from NOR offset `0x0d0000` into RAM at `0x40000000`.
 
 Rebuilt images may have different hashes from the prebuilt package. Save the `manifest.json` and SHA-256 from this build, and use this build's artifacts as the reference when verifying the flash read-back.
 
-## 8. Flash and verify
+### 8. Flash and verify
 
 First, open the UART1 console using the [wiring and serial port instructions](rustsbi-asterinas.md#connecting-the-serial-port), then enter FEL using [FEL download mode and tools](../../boot/fel.md) and [back up the original flash](../../boot/flash-layout.md#back-up-the-whole-flash). Run the following commands on the flashing host connected to the board, from a directory containing the `images/` produced by this build:
 
@@ -267,7 +269,9 @@ For flashing from Windows or macOS, see the checksum commands in the [prebuilt i
 
 Successful completion should print `All 9 Asterinas examples completed.`. The [prebuilt image guide](rustsbi-asterinas.md) also covers boot logs, the nine examples, and the serial input delay.
 
-## Rebuild after modifying code
+## Rebuilding, troubleshooting, and scope
+
+### Rebuild after modifying code
 
 - RustSBI changes: repeat step 4, then repackage the image. If replacing it separately, check its runtime memory usage as well.
 - Kernel changes: repeat steps 6 and 7, using the new ELF and devicetree when packaging.
@@ -293,7 +297,7 @@ make -C target/neko-buildroot/buildroot-2025.02.6 \
     BR2_EXTERNAL="$NEKO_WORK/asterinas/tools/yuzuki-neko/buildroot" clean
 ```
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Checks and resolution |
 | --- | --- |
@@ -305,7 +309,7 @@ make -C target/neko-buildroot/buildroot-2025.02.6 \
 | Buildroot downloads fail | Check the network, download URLs, and script output; do not skip verification or substitute a toolchain with a different ABI |
 | Packaging reports an image or memory region outside its allowed range | Check the layout against the actual ELF and root filesystem sizes; enlarging a flash slot alone does not resolve an overlap in RAM |
 
-## Versions and validation scope
+### Versions and validation scope
 
 The Neko RV32 source branch and supporting firmware configurations correspond to the firmware build materials dated 2026-09-12. That prebuilt package has records of flash read-back, BusyBox boot, and nine examples passing on the board. Validate rebuilt or modified artifacts again using step 8; the original image's checksums and validation results do not apply automatically.
 

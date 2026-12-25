@@ -14,7 +14,9 @@ F101 的 G2D 是一个内存到内存的 2D 引擎：它从 RAM 读入图像，�
 | Kconfig | `CONFIG_VIDEO_SUN252I_G2D`、`CONFIG_V4L_MEM2MEM_DRIVERS`、`CONFIG_VIDEO_DEV`、`CONFIG_VIDEOBUF2_DMA_CONTIG` |
 | 用户空间 | `/dev/video0`，名为 `sun252i-g2d` 的 V4L2 mem2mem 设备 |
 
-## 管线
+## 硬件与配置
+
+### 管线
 
 mixer 通路是一条固定的小管线。源图像总是从 V0 视频叠加层进入，这也是驱动唯一使用的叠加层。叠加层可以用粗降采样器预先缩小很大的图像，视频缩放器（VSU）做分数倍缩放，blender 把结果和填充色混合，写回块再把 RGB 结果存起来。
 
@@ -35,7 +37,7 @@ flowchart LR
 
 旋转引擎由 `G2D_CORE_CTRL` 选择。它是一次 DMA 到 DMA 的直拷，施加 0/90/180/270 度旋转和可选的水平和垂直翻转。它不能缩放，也不能转换格式，所以只要源和目标的格式以及结果尺寸对不上，驱动就拒绝旋转作业。
 
-### 寄存器块
+#### 寄存器块
 
 CPU 只写窗口底部的控制寄存器。其余寄存器都通过寄存器命令队列（RCQ）写入：它是内存里的一串块，硬件在启动前把它们复制进自己的寄存器文件。
 
@@ -61,7 +63,7 @@ RCQ 线程寄存器是 CPU 启动作业时唯一要写的寄存器：
 | `THREAD_ATTR` | 命令数 0 和表尾中断 |
 | `THREAD_UPDATE` | `1`，门铃 |
 
-### 格式
+#### 格式
 
 驱动只有一张格式表，并标记哪些条目能作为写回目标。只有 RGB 条目的 `dst = true`，所以捕获队列只枚举 RGB 格式。
 
@@ -85,7 +87,7 @@ RCQ 线程寄存器是 CPU 启动作业时唯一要写的寄存器：
 
 驱动把两个方向都限制在 16 到 8192 之间，并向上取整到偶数。pitch 向上取整到 16 字节，且至少是 `width * bytes_per_pixel`。size image 是各平面大小之和，色度平面按格式做子采样。
 
-## 设备树
+### 设备树
 
 SoC 节点：
 
@@ -111,7 +113,7 @@ g2d: g2d@5410000 {
 
 它没有 pinctrl，也不申请 SRAM：引擎是纯总线 master，不使用片上 SRAM。绑定文件是 `Documentation/devicetree/bindings/media/allwinner,sun252i-f101-g2d.yaml`。
 
-## Kconfig
+### Kconfig
 
 ```text
 CONFIG_MEDIA_SUPPORT=y
@@ -124,9 +126,11 @@ CONFIG_VIDEO_SUN252I_G2D=y
 
 驱动在 `arch/riscv/configs/sun252i_f101_yuzukineko_defconfig` 里选中。`CONFIG_VIDEO_SUN252I_G2D` 是 tristate，依赖 `V4L_MEM2MEM_DRIVERS`、`VIDEO_DEV`、`ARCH_SUNXI`、`COMMON_CLK`、`RESET_CONTROLLER` 和 `OF`。它会选中 `VIDEOBUF2_DMA_CONTIG` 和 `V4L2_MEM2MEM_DEV`。
 
-## 驱动内部
+## 驱动实现与用户接口
 
-### 探测与时钟
+### 驱动内部
+
+#### 探测与时钟
 
 探测映射寄存器窗口，取得三个时钟和复位，把模块时钟设成 300 MHz，使能总线和 MBUS 时钟，脉冲复位，再使能模块时钟。然后打开硬件：
 
@@ -140,13 +144,13 @@ cache 和限制值来自厂商驱动。限制器防止 G2D 抢走显示引擎和
 
 驱动一次性分配 4 KiB 的一致性命令表缓冲区，并申请 PLIC 中断。之后它注册 V4L2 设备和视频设备，类型 `VFL_TYPE_VIDEO`，minor 为 `-1`，所以设备号跟随探测顺序。在随板配置里 G2D 是 `/dev/video0`，cedrus 是 `/dev/video1`。
 
-### mem2mem 队列
+#### mem2mem 队列
 
 两个队列都是单平面，使用 `vb2_dma_contig_memops`，接受 `VB2_MMAP` 和 `VB2_DMABUF`。每个上下文有自己的格式对、控制项处理器和 m2m 上下文，所以多个进程可以打开设备。每设备的互斥锁串行化 ioctl，自旋锁保护唯一正在运行的作业。
 
 `open()` 时的默认值是 640x480 NV12 源和 640x480 XBGR32 目标。请求的格式不在表里时，`try_fmt` 在输出队列回退到 NV12，在捕获队列回退到 XBGR32。队列正在流式传输时，`set_fmt` 以 `-EBUSY` 拒绝。
 
-### 缓冲区尺寸
+#### 缓冲区尺寸
 
 `queue_setup` 总是每个缓冲区一个平面，大小取自当前格式。`buf_prepare` 检查平面至少为 `sizeimage` 并设置 payload。即使对 NV12 也不使用多平面 V4L2 API：YUV420 的三个平面或 NV12 的两个平面依次打包进一个缓冲区，硬件平面地址由基地址加上累计平面大小得到。
 
@@ -157,7 +161,7 @@ cache 和限制值来自厂商驱动。限制器防止 G2D 抢走显示引擎和
 - YUV420 的色度平面用亮度 pitch 的一半；
 - 每个平面从上一个平面的 pitch 乘高度之后开始。
 
-### 命令表构造
+#### 命令表构造
 
 一个作业被构造成一致性命令表：
 
@@ -182,7 +186,7 @@ struct g2d_rcq_header {
 
 `flags` 带 `G2D_CL_DIRTY`，未使用的块会被忽略。块按 32 字节对齐，整张表放进 4 KiB。引擎一次读两个表头，所以 `cl_finish()` 把数量取整到偶数。
 
-### 平面寻址
+#### 平面寻址
 
 单个 V4L2 缓冲区由 `g2d_hw_buf_init()` 分成硬件期望的平面。对 640x480、pitch 640 的 NV12 源：
 
@@ -203,25 +207,25 @@ struct g2d_rcq_header {
 
 示例的源是 NV12，所以第二张表只适用于三平面格式。
 
-### 缩放
+#### 缩放
 
 缩放器使用 19 位小数步进：`step = in_size << 19 / out_size`。步进寄存器保留 bit 0，所以驱动写 `step << 1`。水平系数来自按比例选中的十六组 Lanczos 之一。垂直系数写进另一张表。平面 4:2:0 还会写色度步进、相位和系数，打包 4:2:2 使用线性垂直表，RGB 复用色度通路，采样数与亮度相同。
 
 在缩放器之前，V0 叠加层可以粗降采样。输入宽度至少是输出的八倍时降到 `out_width * 8`，上限 2048 像素。只是宽于 2048 时降到 2048。垂直方向，输入至少是输出的四倍时降到 `out_height * 4`。这样精细缩放器始终在水平 8 倍、垂直 4 倍的范围内。
 
-### 中断与看门狗
+#### 中断与看门狗
 
 命令表准备好后，驱动记录运行中的上下文，挂上 1 秒延迟工作看门狗，执行写内存屏障并敲响门铃。中断处理程序读取并清除线程状态。任务结束中断用 `VB2_BUF_STATE_DONE` 完成两个缓冲区。超时中断复位核心和线程，用 `VB2_BUF_STATE_ERROR` 完成它们。中断一直不来时看门狗做同样的事，并打印 `the engine did not finish the frame`。
 
 处理程序在每次作业后脉冲线程复位，所以下一个作业从已知状态开始。
 
-### Cache 与 PBMT
+#### Cache 与 PBMT
 
 C906/C907 核运行 Sv32，没有 PBMT。因此 DMA 映射不会自动变成非缓存。命令表用 `dmam_alloc_coherent()` 分配，并在敲门铃前写屏障，所以引擎能看到它。图像缓冲区是 `vb2_dma_contig` 缓冲区。MMAP 缓冲区来自 DMA 分配器，在这个队列上不会被标记为非一致性。USERPTR 和 dma-buf 导入会被标记为非一致性，`prepare` 和 `finish` memop 分别用 `dma_sync_sgtable_for_device` 和 `dma_sync_sgtable_for_cpu` 同步它们。随板的测试在 cedrus 和 G2D 之间传递 dma-buf，所以它们走的是导入路径。
 
-## 用户空间
+### 用户空间
 
-### 设备
+#### 设备
 
 `/dev/video0` 报告：
 
@@ -243,7 +247,7 @@ C906/C907 核运行 Sv32，没有 PBMT。因此 DMA 映射不会自动变成非�
 
 驱动也接受 DMABUF 内存。常见管线是：cedrus 用 `VIDIOC_EXPBUF` 导出 NV12捕获缓冲区，G2D 把它们当源缓冲区导入，G2D 再写进通过 DRM PRIME 导出的 fbcon 帧缓冲。全程没有拷贝。
 
-### 控制项
+#### 控制项
 
 | 控制项 | 范围 | 作用 |
 | --- | --- | --- |
@@ -253,7 +257,7 @@ C906/C907 核运行 Sv32，没有 PBMT。因此 DMA 映射不会自动变成非�
 
 旋转作业要求源和目标格式完全相同，90 度和 270 度时目标尺寸是源尺寸交换宽高。否则 `start_streaming` 返回 `-EINVAL`，所有已排队缓冲区以 `VB2_BUF_STATE_QUEUED` 返回。YUV 图像实际上无法旋转，因为捕获队列没有 YUV 格式。
 
-### 示例：转换并缩放
+#### 示例：转换并缩放
 
 下面的程序把 640x480 NV12 图像写成 1024x768 XBGR32 图像。它使用 MMAP 缓冲区和最少的 V4L2 调用。
 
@@ -374,7 +378,7 @@ capture buffer 0 done, bytesused 3145728
 
 源缓冲区在 `VIDIOC_QBUF` 之前填充。示例用的是 DMA 分配器的 MMAP 缓冲区，所以不需要显式清 cache。USERPTR 或 dma-buf 缓冲区遵循它自己的映射或导出端的同步规则。目标由 G2D 写，所以作业运行期间不能碰它的 CPU 映射。
 
-### 示例：旋转
+#### 示例：旋转
 
 旋转是控制项，不是格式。把两个格式设成同一个 RGB 格式，90 或 270 度时交换目标宽高，并在流式启动前设置控制项：
 
@@ -386,7 +390,9 @@ xioctl(fd, VIDIOC_S_CTRL, &ctrl);
 
 640x480 的源需要 480x640 的目标。引擎做的是搬移，所以命令表里没有缩放器块，作业比带缩放的 blit 做的工作少。
 
-## 限制
+## 限制、排错与参考
+
+### 限制
 
 | 限制 | 说明 |
 | --- | --- |
@@ -399,7 +405,7 @@ xioctl(fd, VIDIOC_S_CTRL, &ctrl);
 | 没有 10 位格式 | 只有 8 位 RGB 和 8 位 4:2:0/4:2:2 YUV |
 | 没有硬件时间戳 | `V4L2_BUF_FLAG_TIMESTAMP_COPY`；驱动复制源时间戳 |
 
-## 故障排查
+### 故障排查
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
@@ -411,7 +417,7 @@ xioctl(fd, VIDIOC_S_CTRL, &ctrl);
 | `the engine did not finish the frame` | 作业超时，看门狗复位了引擎 | 检查缓冲区地址和 pitch；重试作业 |
 | 设备号不是 0 | G2D 和 cedrus 的探测顺序不同 | 用 `cat /sys/class/video4linux/video*/name` 找设备 |
 
-## 另见
+### 另见
 
 - [Linux 开发](../index.md)
 - [显示 - DE、TCON、DSI 与面板](display.md)

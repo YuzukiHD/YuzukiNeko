@@ -8,7 +8,9 @@ OpenSBI is the firmware that runs in RISC-V machine mode between the bootloader 
 This page describes the `sun252i-f101` branch of `YuzukiHD/opensbi`, which reports OpenSBI 1.9 and SBI specification 3.0. The in-tree checkout is at commit `3ad76d4a`. The build artifacts quoted here were produced by the in-tree `build.sh`; the Buildroot external tree builds the same branch through Buildroot's OpenSBI package with a slightly different command line, described under [Where the binary goes](#where-the-binary-goes).
 :::
 
-## What SBI is
+## Overview and platform setup
+
+### What SBI is
 
 RISC-V defines three privilege levels: machine mode (M-mode), supervisor mode (S-mode, where Linux runs) and user mode (U-mode). M-mode is the only level allowed to touch the physical memory protection unit, the timer comparator, the PLIC enable bits and the power-management registers. SBI (Supervisor Binary Interface) is the contract through which S-mode asks M-mode to do those things: a small set of functions selected by an extension ID in `a7` and a function ID in `a6`, invoked with the `ecall` instruction.
 
@@ -16,7 +18,7 @@ OpenSBI implements that contract. It also owns the platform-specific knowledge t
 
 `fw_jump` is one of OpenSBI's firmware layouts. Unlike `fw_dynamic`, which receives the next-stage address from the previous bootloader, `fw_jump` has the next-stage address compiled in (`FW_JUMP_ADDR`) and an optional compiled-in FDT address (`FW_JUMP_FDT_ADDR`). It does not contain a payload. On this board the next stage is the Linux `Image` at `0x40000000`.
 
-## Where fw_jump sits in the boot chain
+### Where fw_jump sits in the boot chain
 
 ```mermaid
 flowchart TB
@@ -39,7 +41,7 @@ flowchart TB
 
 The two boot paths into `fw_jump` are described in [SyterKit](syterkit.md): the FEL path writes the three binaries with `xfel` and runs `usb-boot`, while the NOR path has `spinor-boot` read them from fixed offsets. Both leave the same memory image behind, so OpenSBI does not need to know which path was used.
 
-## The sun252i-f101 platform file
+### The sun252i-f101 platform file
 
 The platform is registered as an FDT match on `allwinner,sun252i-f101`, the SoC compatible string that the board devicetree already carries:
 
@@ -63,7 +65,7 @@ const struct fdt_driver sun252i_f101 = {
 | `final_init` | `sun252i_f101_final_init` | Programs `riscv_cfg`, installs the HSM device, adds the CPU idle state, enables PBMTE on RV32 |
 | `extensions_init` | `sun252i_f101_extensions_init` | Registers the T-Head PMU and writes the C907 CSRs |
 
-### riscv_cfg: enabling MMIO access and the reset entry
+#### riscv_cfg: enabling MMIO access and the reset entry
 
 The RISC-V system block at `0x06010000` is not reachable until its bus clock gate is opened. The gate lives in the CCU at `0x02001000`, register `0xd0c`; bits 16 and 0 must be set. After that, the platform programs the warm-boot entry of hart 0 and puts the cluster power controller into automatic mode:
 
@@ -106,7 +108,7 @@ void sun252i_f101_set_bootaddr(u32 hartid, u64 entry)
 
 On cold boot the entry is OpenSBI's own warm-boot address, so a hart that is powered off and on again re-enters OpenSBI rather than the Boot ROM.
 
-### PMC power modes
+#### PMC power modes
 
 Each hart has a power-management controller at `0x06018000 + 0x1000 * hartid`. Two registers, `SW_MODE_CTRL(0)` at offset `0x100` and `SW_MODE_CTRL(1)` at `0x104`, select between automatic and manual power transitions.
 
@@ -116,7 +118,7 @@ Each hart has a power-management controller at `0x06018000 + 0x1000 * hartid`. T
 
 The three `TIMER_MODE_CONFIG` / `DELAY_CTRL_CONFIG` pairs configure the delay timers of PMC 0, 1 and 4. The platform writes the same values (`1` and `0x01010100`) to all three.
 
-### The HSM device
+#### The HSM device
 
 The Hart State Management extension is implemented by `sun252i_f101_ppu`, a `struct sbi_hsm_device` with four callbacks. OpenSBI installs it during cold boot with `sbi_hsm_set_device()`.
 
@@ -137,7 +139,7 @@ static int sun252i_f101_hart_start(u32 hartid, ulong saddr)
 
 The two cache instructions are emitted as raw `.word 0x0010000b` and `.word 0x0190000b` rather than as `th.dcache.call` and `th.sync.s`. The Xuantie toolchain knows the mnemonics, but upstream binutils does not, and the platform is also built by Buildroot with a stock toolchain.
 
-### CPU idle state: cpu-nonretentive
+#### CPU idle state: cpu-nonretentive
 
 `final_init()` adds one idle state to the devicetree with `fdt_add_cpu_idle_states()`. The helper creates `/cpus/idle-states/cpu-nonretentive` and a `cpu-idle-states` phandle in every CPU node, but only if the devicetree does not already have an `idle-states` node.
 
@@ -158,7 +160,7 @@ static const struct sbi_cpu_idle_state sun252i_f101_cpu_idle_states[] = {
 
 The node describes a state in which the core loses its cache and register state, the local timer stops, and the wake-up latency is 67 microseconds. The kernel only uses this node when `CONFIG_CPU_IDLE` is enabled; the F101 RV32 and RV64I kernel configurations both leave `CONFIG_CPU_IDLE` off, so the node is informational in the current images. It is still added because it describes the hardware and costs nothing when unused.
 
-### System reset through the watchdog
+#### System reset through the watchdog
 
 The platform registers `sun252i_f101_reset` as an `sbi_system_reset_device`. Its check function gives shutdown priority 1 and both reboot types priority 255, so OpenSBI prefers this device for reboot:
 
@@ -197,7 +199,7 @@ static void sun252i_f101_wdt_reset_system(void)
 
 `WDT_UPDATE_FLAG` is `0x16aa << 16`, the key that makes the watchdog accept a write. Shutdown is a different path: the reset handler executes `wfi()` in a loop and never returns. The same watchdog block is used by SyterKit's `sys_reset()` and by the RV64 handoff stub on this board, so a board that resets unexpectedly can be resetting through either firmware layer.
 
-### T-Head CSR setup
+#### T-Head CSR setup
 
 The C907 needs several vendor CSRs programmed before Linux starts. `extensions_init()` first runs the generic extension setup, then registers the T-Head PMU device and writes the values the vendor power-management sequence requires:
 
@@ -229,7 +231,7 @@ static int sun252i_f101_extensions_init(bool cold_boot)
 
 The register names are the C907's: `MSMPR` controls cache snooping, `MCCR2` and `MXSTATUS` control cache and bus behaviour, `MHINT` holds bus hint settings, and `MHCR` enables the caches. The exact bit meanings are not documented in this repository; the values are the ones the F101 power-management sequence requires, and the platform treats them as opaque. On RV64 the same function sets `menvcfg` bit 62, which enables Svpbmt for the 64-bit kernel; on RV32 that bit is handled separately, below.
 
-### PBMTE on RV32
+#### PBMTE on RV32
 
 The C907 implements Svpbmt under Sv32, not only under Sv64. Under Sv32 the memory type of a page lives in bits 31:30 of the page-table entry, and those bits are only interpreted as a memory type when `menvcfg.PBMTE` is set. Otherwise they are ordinary physical page-number bits.
 
@@ -248,7 +250,7 @@ The generic OpenSBI code sets `PBMTE` only for RV64. The platform therefore sets
 
 On RV32 `CSR_MENVCFG` is the 64-bit `menvcfg` accessed as `menvcfgh`/`menvcfg`; bit 30 of the high half is PBMTE. Without this, a kernel that marks a page as non-cacheable or I/O-mapped through Svpbmt hangs at the first such mapping, usually before the console is up. This is the single most important platform fix on the branch: the kernel's DMA and MMIO paths rely on the memory types that Svpbmt provides.
 
-## Platform defconfig
+### Platform defconfig
 
 `platform/generic/configs/sun252i-f101.defconfig` selects the platform override and the generic FDT drivers that this board uses. Every option is a build-time choice; the driver instances themselves come from the devicetree at runtime.
 
@@ -277,7 +279,9 @@ CONFIG_FDT_TIMER_MTIMER=y
 
 The platform commit also changes `lib/utils/serial/uart8250.c` to align the serial base down to a page boundary before adding it to the root domain. The F101 UARTs are packed at a 1 KiB stride, so an unaligned base would be split into sub-page memory ranges that a single PMP entry cannot represent.
 
-## Building fw_jump
+## Building and binary placement
+
+### Building fw_jump
 
 The repository's `build.sh` already contains the F101 parameters. It needs the Xuantie glibc Linux toolchain, a 32-bit target, and an existing `build/` directory:
 
@@ -314,7 +318,7 @@ Do not omit `PLATFORM_RISCV_XLEN=32`. The toolchain is a 64-bit riscv64 toolchai
 
 The result is `build/sun252i-f101/platform/generic/firmware/fw_jump.bin`, 266,344 bytes in the in-tree build. The `build/sun252i-f101-rv64` directory is the RV64I variant produced by `--arch rv64`; it is not used by the RV32 Linux image.
 
-## Where the binary goes
+### Where the binary goes
 
 | Medium | Offset or address | Reserved | Notes |
 | --- | --- | --- | --- |
@@ -328,7 +332,9 @@ The fixed layout is shared by three independent pieces: the SyterKit reader, the
 Buildroot's OpenSBI package does not pass `FW_TEXT_START`; the `fw_jump.elf` it installs has entry point `0x0` and is relocated by OpenSBI's own boot code. It still runs correctly when loaded at `0x40f80000`. The in-tree `build.sh` links at `0x40f80000` instead and produces an ELF whose entry point is already the load address. Both binaries are valid; do not use the ELF entry point to decide where to place the image.
 :::
 
-## SBI version and what the kernel uses
+## SBI extensions and runtime inspection
+
+### SBI version and what the kernel uses
 
 The firmware reports SBI specification 3.0 and implementation version OpenSBI 1.9. The platform defconfig compiles in the extension set below; the kernel's use of each is noted.
 
@@ -345,7 +351,7 @@ The firmware reports SBI specification 3.0 and implementation version OpenSBI 1.
 
 The F101 kernel configuration is single-hart (`CONFIG_SMP` is not set), so the HSM callbacks described above are not part of a normal boot. They matter for a future SMP kernel and for the idle state. The DBCN extension is present in the firmware but the kernel keeps its early console on the 8250 UART instead.
 
-## Seeing it at runtime
+### Seeing it at runtime
 
 The kernel prints the SBI specification it detected during boot. The line is emitted by `arch/riscv/kernel/sbi.c` and looks like `SBI specification v3.0 detected`; the exact surrounding lines depend on the kernel version.
 

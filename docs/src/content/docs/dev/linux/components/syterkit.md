@@ -10,7 +10,9 @@ This page covers the two applications used to boot Linux, `usb-boot` (FEL, image
 The in-tree SyterKit is version 0.5.0 at commit `5d426c0a`. The Buildroot external tree pins its own copy at commit `f95d29d611ce439a2510957b0f312b5b439f53b8`; the two are close enough for the boot path described here but are not the same tree. Sizes quoted below come from the in-tree build under `out-usb` and `out-efex`.
 :::
 
-## What SyterKit does
+## Architecture, boot paths, and apps
+
+### What SyterKit does
 
 The Boot ROM of the F101 loads an eGON image into SRAM and jumps to it. That image is limited to 64 KiB in the SRAM window starting at `0x00020000`. OpenSBI is about 260 KiB and Linux is several megabytes, so neither can be loaded by the Boot ROM directly. SyterKit fills the gap:
 
@@ -20,7 +22,7 @@ The Boot ROM of the F101 loads an eGON image into SRAM and jumps to it. That ima
 
 SyterKit is also a small bare-metal framework: the same tree builds display tests, an SD card test, a USB test, an RV64 application and the eFEX PSRAM initializer. Only the boot applications matter for Linux.
 
-## Boot paths
+### Boot paths
 
 ```mermaid
 flowchart TB
@@ -35,7 +37,7 @@ flowchart TB
 
 Both applications leave exactly the same PSRAM image, so OpenSBI and Linux cannot tell which one ran. The difference is where the bytes came from and whether PSRAM was initialized by SyterKit itself or by a previous eFEX run.
 
-### FEL path: init_psram then usb-boot
+#### FEL path: init_psram then usb-boot
 
 In the FEL development layout there is no valid boot image at NOR offset `0x000000`, so the board enters FEL on power-up. The host then has two jobs: initialize PSRAM, and place the payloads. PSRAM initialization is a separate returning eFEX application, because the `xfel write` of a 6 MiB kernel would otherwise overwrite the initializer before it could run.
 
@@ -51,15 +53,15 @@ xfel exec  0x00020000
 
 `usb-boot` deliberately does not re-run the PSRAM bring-up: doing so could disturb the images that the host has just written. It initializes the console and clocks, validates the devicetree header and jumps to OpenSBI.
 
-### NOR path: spinor-boot
+#### NOR path: spinor-boot
 
 When a valid SyterKit image is present at NOR offset `0x000000`, the Boot ROM loads and runs it. `spinor-boot` then brings up PSRAM itself, probes the SPI NOR through the SPIF controller, reads the three fixed regions and boots them without any host interaction.
 
 The NOR image must be built for the SPI boot path: `spinor-boot_spi.bin`, not `spinor-boot_fel.bin`. The `_spi.bin` variant is padded and carries the eGON checksum that the Boot ROM verifies.
 
-## The eFEX init_psram application
+### The eFEX init_psram application
 
-### What eFEX means
+#### What eFEX means
 
 An eFEX application is a FEL payload that returns to the FEL loop instead of jumping to a kernel. Its eGON head is still 0x30 bytes, but offset `+0x30` holds a 16-byte descriptor with the magic `"SKEP"`, the SRAM address of a 4 KiB parameter area, its size and the ABI version. The head's `ret_addr` at `+0x1c` points at the same area, so a host that only knows the Boot ROM result pointer can still find it.
 
@@ -78,7 +80,7 @@ The key space is divided into groups, so one table can describe every module the
 
 Each memory group has the same field layout: `id 0x00` is `para[index]`, `0x01` is the parameter count, `0x02` is the CPU-visible base, `0x03` is the window size, and the outputs are `0x10` (`size_mb`) and `0x11` (`init_ok`). The UART and TWI fields are applied as a whole after the scan, so their order in the table does not matter.
 
-### Running it
+#### Running it
 
 ```sh
 xfel write 0x00020000 init_psram_efex.bin
@@ -87,7 +89,7 @@ xfel exec  0x00020000
 
 The application initializes UART1 at 115200, initializes the clock tree, then calls `sunxi_psram_init()` with the board parameter table. On success it reports the measured size and returns 0; the eFEX entry writes `status = "DONE"`, `ret = 0`, the output entries and a fresh checksum before returning to FEL.
 
-### The parameter area
+#### The parameter area
 
 The area is linked into the image at a fixed SRAM address, which for this build is `0x00025110` (the descriptor at image offset `0x30` stores it). All fields are little-endian:
 
@@ -115,7 +117,7 @@ python3 SyterKit/tools/efex-param.py dump efex-param.bin
 
 The three fields to check are `status`, the PSRAM `size_mb` and `init_ok`. If the header or the checksum is invalid, the target resets the table, uses the compiled defaults, still records its results, and sets `status` to `BADP`. `BADP` indicates the host table was rejected, not a PSRAM failure.
 
-### Changing the PSRAM settings per run
+#### Changing the PSRAM settings per run
 
 `init_psram` keeps the whole parameter table in a C structure, so a host can override any word for one run without rebuilding. The clock is `psram.para[0]`, encoded as group `0x05`, id `0x00`, index 0. The host helper understands the same encoding:
 
@@ -125,7 +127,7 @@ python3 SyterKit/tools/efex-param.py set init_psram_efex.bin psram.para[0]=252
 
 The override only lives as long as the run; the compiled default stays 252 MHz. See [PSRAM](#psram) for the parameter table.
 
-## spinor-boot
+### spinor-boot
 
 `boards/yuzukineko/app_sram/spinor-boot/main.c` is the NOR reader. Its constants define the whole layout:
 
@@ -158,7 +160,7 @@ The control flow of `main()` is short enough to follow in order:
 
 Any failure in steps 5 to 7 jumps to `fallback`, which prints a warning and attaches the shell, where the `boot` command can be run. There is no reset in that path: the board stays in the shell until the user resets or loads images manually.
 
-### The RV64 handoff SPL
+#### The RV64 handoff SPL
 
 `spinor-boot-rv64i` is the same reader linked as RV32, because the C907 always starts in RV32 mode. Its handoff is different: instead of jumping straight to `fw_jump`, it resets the core into RV64 and lands on a small raw-instruction stub:
 
@@ -176,7 +178,9 @@ The five words are `addi a0, zero, 0`, `lui a1, 0x40f40`, `lui t0, 0x40f80`, `fe
 
 To get there it writes `1` to `0x02001d0c` to force the RV64 ISA mode, writes the stub address to the reset vector at `0x06010100`, sets `0x200` at `0x06010108`, clears `0x0601016c`, and then triggers the watchdog. The core resets into RV64 and starts at the stub. This is the same watchdog block that OpenSBI uses for `srst`.
 
-## Fixed memory and flash layout
+## Memory map, PSRAM, and defconfigs
+
+### Fixed memory and flash layout
 
 | Payload | NOR offset | NOR reservation | PSRAM address | RAM reservation |
 | --- | --- | --- | --- | --- |
@@ -191,9 +195,9 @@ The same table appears in three places: the SyterKit constants, `post-image-nor.
 
 The 16 MiB PSRAM window used by the bootloader is smaller than the 32 MiB part. The kernel devicetree declares the full 32 MiB of memory, but the loader only reserves addresses below `0x41000000`; the upper half is untouched during boot and becomes available to Linux.
 
-## PSRAM
+### PSRAM
 
-### The part and the clock
+#### The part and the clock
 
 The board carries a 32 MiB W958 PSRAM. The driver identifies the part from the chip ID (`0x4700` or `0x7000` are treated as 32 MiB W958 parts, type 8 in the vendor table). The clock is 252 MHz. The bare vendor table is not stable at 252 MHz on this board; with the UI delay training result in `dram_tpr4` (`0x9c099c09`) and `dram_tpr10 = 0x851d0000`, full-capacity memtester passes at 252 MHz. V1.6 raises C7 on VCC-PSRAM from 2.2 uF to 10 uF and C8/C9/C10/C13 to 4.7 uF for additional decoupling margin (C25 stays 1 uF).
 
@@ -207,7 +211,7 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 
 The same values are compiled into the eFEX initializer in `soc/sun252iw2/app_efex/init_psram/main.c`, so the FEL path does not depend on a devicetree.
 
-### The parameter table
+#### The parameter table
 
 `lpsram_para_t` in `include/drivers/psram/lpsram.h` names the 24 words that the table carries. The sun252iw2 driver passes the block to the prebuilt library in `soc/sun252iw2/lib/libpsram.a`. The board values:
 
@@ -240,7 +244,7 @@ The same values are compiled into the eFEX initializer in `soc/sun252iw2/app_efe
 
 The devicetree parser accepts 1 to 32 words and zero-fills the rest, so a board file can list only the words it needs. The library's per-type sanitising code (`lpsram_para_merge_config()`) clamps the W958 clock to at most 252 MHz, clamps `dram_para1` width to 32, and fills `dram_zq` with `0x7b7bfb` when it is zero; the board's explicit values take precedence. A full-capacity memtester run is available as a second eFEX application; see [PSRAM initialization and RAM boot](../../../boot/psram-init.md#full-capacity-memtester).
 
-## Defconfigs and outputs
+### Defconfigs and outputs
 
 The board directory has five defconfigs. Three matter for Linux bring-up and RV64 work; the other two are for display tests and Rust experiments.
 
@@ -265,7 +269,7 @@ Image suffixes have meaning:
 
 In the current eFEX build `init_psram_efex.bin` is 24,848 bytes and `memtester_efex.bin` is 32,288 bytes; the Linux boot artifacts in the earlier in-tree build are 20,256 bytes for `usb-boot_fel.bin` and 49,152 bytes for `spinor-boot_spi.bin`.
 
-## SRAM budget
+### SRAM budget
 
 Both boot applications and the eFEX initializer are linked at `0x00020000` with a maximum size of 64 KiB. The eFEX parameter area is part of that image and is linked after `.data`, so it consumes 4 KiB of the same budget.
 
@@ -281,7 +285,9 @@ Both boot applications and the eFEX initializer are linked at `0x00020000` with 
 
 The SPL is deliberately small. Everything that needs more room, including the Linux image and OpenSBI, is placed in PSRAM by the host or read from NOR, never linked into the SRAM image.
 
-## Building with the Xuantie ELF toolchain
+## Building and replacing in NOR
+
+### Building with the Xuantie ELF toolchain
 
 SyterKit uses the bare-metal elf-newlib toolchain, not the Linux glibc or musl one. The in-tree toolchain is `Xuantie-900-gcc-elf-newlib-x86_64-V3.2.0`:
 
@@ -310,7 +316,7 @@ out-efex/build/soc/sun252iw2/app_efex/memtester/memtester_efex.bin
 
 `CROSS_COMPILE` must point at the ELF toolchain. The glibc and musl Linux toolchains can compile parts of SyterKit, but the C907-specific options and the bare-metal startup code expect elf-newlib. Buildroot's external tree selects this toolchain for the same reason, through its `xuantie-riscv-toolchain` package.
 
-## Replacing SyterKit in NOR
+### Replacing SyterKit in NOR
 
 Only the 64 KiB region at offset zero is involved. Back up the flash first; see [SPI NOR layout and backup](../../../boot/flash-layout.md). Then:
 
@@ -325,7 +331,9 @@ Compare the first 49,152 bytes of `spinor-boot-verify.bin` with the file that wa
 Writing a valid boot image to offset zero changes the power-on behaviour: the board stops entering FEL and boots from NOR instead. To get FEL back, erase that region with `xfel spinor erase 0x0 0x10000` or restore a blank image.
 :::
 
-## Serial console and debugging
+## Serial debugging and troubleshooting
+
+### Serial console and debugging
 
 `spinor-boot` prints its banner on UART1 at 115200. A PSRAM initialization failure stops it before the shell is attached. A failure in the SPI NOR probe, the reads or the DTB check prints a warning and attaches a small shell instead of booting. The shell exposes the application command `boot` and the built-in commands below. There is no `regdump` command; register inspection is done with `read32`, `write32` and `hexdump`, all of which take hexadecimal arguments.
 
@@ -352,7 +360,7 @@ help boot
 
 `read32 0x40f40000` returns `0xedfe0dd0`; the bytes in memory are `d0 0d fe ed`, which is the big-endian DTB magic `0xd00dfeed`. That is a quick way to tell whether the DTB was staged. The `boot` command re-runs the same validation and handoff as the automatic path, so it is useful after manually loading images with `xfel`.
 
-## Troubleshooting
+### Troubleshooting
 
 | Symptom | Likely cause | What to check |
 | --- | --- | --- |
