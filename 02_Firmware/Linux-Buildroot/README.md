@@ -9,6 +9,11 @@ image with a writable JFFS2 overlay on top, so changes made on the board
 survive a reboot. These images target the board tested with 16 MiB of PSRAM and
 16 MiB of SPI NOR flash.
 
+> **F101S3 only.** These prebuilt images use the F101S3 (16 MiB APS128M) PSRAM
+> table and a 16 MiB devicetree. Do not flash them on an F101S4 board (32 MiB
+> PSRAM); build the F101S4 image from source with one of the `*_s4_nor_defconfig`
+> targets described under [Building from Source](#building-from-source).
+
 | File | Architecture | ABI | Size (bytes) |
 | --- | --- | --- | ---: |
 | `linux-7.2-YuzukiNeko-sun252i-f101-buildroot-nor.img` | RV32 (C907) | ilp32d | 16,777,216 |
@@ -196,22 +201,26 @@ an external tree for upstream [Buildroot](https://buildroot.org) that holds the
 YuzukiHD board support and the SyterKit build recipe. Nothing is patched inside
 the Buildroot checkout itself.
 
-The external tree provides two defconfigs for these images:
+The external tree provides NOR defconfigs for the F101S3 (16 MiB PSRAM)
+images in this directory and for F101S4 (32 MiB W958 PSRAM):
 
-| Defconfig | Architecture | Bootloader |
-| --- | --- | --- |
-| `yuzukihd_yuzukineko_nor_defconfig` | RV32 (C907 / ilp32) | `spinor-boot_spi.bin` |
-| `yuzukihd_yuzukineko_rv64i_nor_defconfig` | RV64I (lp64) | `spinor-boot-rv64i_spi.bin` |
+| Defconfig | Architecture | PSRAM | Bootloader | Image |
+| --- | --- | --- | --- | --- |
+| `yuzukihd_yuzukineko_nor_defconfig` | RV32 (C907 / ilp32) | F101S3 16 MiB | `spinor-boot_spi.bin` | `yuzukineko-nor.img` |
+| `yuzukihd_yuzukineko_rv64i_nor_defconfig` | RV64I (lp64) | F101S3 16 MiB | `spinor-boot-rv64i_spi.bin` | `yuzukineko-nor.img` |
+| `yuzukihd_yuzukineko_s4_nor_defconfig` | RV32 (C907 / ilp32) | F101S4 32 MiB | `spinor-boot_spi.bin` | `yuzukineko-s4-nor.img` |
+| `yuzukihd_yuzukineko_rv64i_s4_nor_defconfig` | RV64I (lp64) | F101S4 32 MiB | `spinor-boot-rv64i_spi.bin` | `yuzukineko-s4-nor.img` |
 
 Each one selects SyterKit
 ([`YuzukiHD/SyterKit`](https://github.com/YuzukiHD/SyterKit)), OpenSBI
 `fw_jump` ([`YuzukiHD/opensbi`](https://github.com/YuzukiHD/opensbi), branch
 `sun252i-f101`), the Linux `Image` and device tree
 ([`YuzukiHD/linux-mainline`](https://github.com/YuzukiHD/linux-mainline),
-branch `sun252i_f101_7.2`), and a SquashFS (xz) root filesystem. The
-post-image script
+branch `sun252i_f101_7.2`), and a SquashFS (xz) root filesystem. The board
+Kconfig choice `BR2_BOARD_YUZUKINEKO_PSRAM_S3` / `..._S4` selects the PSRAM
+parameter table and the Linux devicetree memory size; the post-image script
 `board/yuzukihd/yuzukineko/scripts/post-image-nor.sh` then assembles the 16 MiB
-`images/yuzukineko-nor.img`.
+`images/yuzukineko-nor.img` (S3) or `images/yuzukineko-s4-nor.img` (S4).
 
 Build out of tree, pointing `BR2_EXTERNAL` at the external tree:
 
@@ -227,13 +236,18 @@ make -C buildroot O=$PWD/build-rv32
 
 The result is `build-rv32/images/yuzukineko-nor.img`. Substitute
 `yuzukihd_yuzukineko_rv64i_nor_defconfig` and a separate output directory for
-the RV64I image.
+the RV64I image. For F101S4, use `yuzukihd_yuzukineko_s4_nor_defconfig` or
+`yuzukihd_yuzukineko_rv64i_s4_nor_defconfig` with another output directory; the
+result is `images/yuzukineko-s4-nor.img` with `sun252i-f101-yuzukineko-s4.dtb`
+(or `sun252i-f101-yuzukineko-rv64i-s4.dtb`). The `xuantie_s4` variant uses the
+Xuantie musl32 rootfs toolchain.
 
-Both defconfigs build SyterKit with the x86_64 Xuantie-900 ELF/Newlib V3.2.0
+All NOR defconfigs build SyterKit with the x86_64 Xuantie-900 ELF/Newlib V3.2.0
 toolchain, downloaded by Buildroot, because SyterKit's C907-specific compiler
 flags need it; the root filesystem is built with Buildroot's internal musl
-toolchain. The `*_xuantie_nor_defconfig` variant instead reuses the Xuantie
-musl32 toolchain for the root filesystem as well.
+toolchain. The `*_xuantie_nor_defconfig` and `*_xuantie_s4_nor_defconfig`
+variants instead reuse the Xuantie musl32 toolchain for the root filesystem as
+well.
 
 The images in this directory were built from Buildroot revisions recorded per
 image in [manifest.json](manifest.json). Because the external tree and the

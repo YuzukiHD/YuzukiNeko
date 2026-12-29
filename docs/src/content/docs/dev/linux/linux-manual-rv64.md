@@ -14,6 +14,8 @@ RV64I requires replacing the whole set of components, not just the kernel:
 | Devicetree | `sun252i-f101-yuzukineko.dtb` | `sun252i-f101-yuzukineko-rv64i.dtb` |
 | BusyBox compile options | `-march=rv32imafdc -mabi=ilp32d` | `-march=rv64imafdc -mabi=lp64d` |
 
+The table shows the F101S3 (16 MiB) names. For F101S4 (32 MiB W958), use `sun252i-f101-yuzukineko-s4.dtb` for RV32 and `sun252i-f101-yuzukineko-rv64i-s4.dtb` for RV64I. The S3/S4 SyterKit PSRAM table note in [Building SyterKit](linux-manual.md#building-syterkit) applies here as well.
+
 :::caution
 <strong>RV32 and RV64I components cannot be mixed.</strong> Writing the bootloader, devicetree or `fw_jump` of the other architecture makes the board fail to boot. When switching from RV32 to RV64I, replace the whole set of components or the whole image, not just the kernel.
 :::
@@ -32,7 +34,7 @@ cd ..
 
 If it has not been configured yet, first run the `defconfig` command from "Building SyterKit" on the RV32 page.
 
-The artifact is `build/syterkit/build/yuzukineko/app_sram/spinor-boot-rv64i/spinor-boot-rv64i_spi.bin`, 49,152 bytes; the reserved area is 64 KiB.
+The artifact is `build/syterkit/build/yuzukineko/app_sram/spinor-boot-rv64i/spinor-boot-rv64i_spi.bin`; with current SyterKit `main` (`0b762b4e`) it is 57,344 bytes, and the reserved area is 64 KiB. Both `spinor-boot` and `spinor-boot-rv64i` share the same `board.dts` PSRAM table, so apply the S3 patch from the RV32 page when building for F101S3.
 
 ### Boot code
 
@@ -181,6 +183,8 @@ The artifacts are in `build/kernel-rv64/arch/riscv/boot/`:
 | `Image` | 5,791,000 | 6 MiB |
 | `dts/allwinner/sun252i-f101-yuzukineko-rv64i.dtb` | 10,472 | 256 KiB |
 
+For F101S4, build and use `allwinner/sun252i-f101-yuzukineko-rv64i-s4.dtb`; it declares 32 MiB of memory instead of 16 MiB.
+
 ## Building the root filesystem
 
 BusyBox must be recompiled as 64-bit. The steps are the same as on the RV32 page, replacing `rv32` with `rv64` and the compile options with `-march=rv64imafdc -mabi=lp64d`:
@@ -224,7 +228,7 @@ The offsets are exactly the same as RV32; only the files are the RV64 ones:
 ```sh
 head -c 16777216 /dev/zero | tr '\000' '\377' > build/yuzukineko-manual-rv64.img
 dd if=build/syterkit/build/yuzukineko/app_sram/spinor-boot-rv64i/spinor-boot-rv64i_spi.bin of=build/yuzukineko-manual-rv64.img bs=1 seek=0 conv=notrunc status=none
-dd if=build/kernel-rv64/arch/riscv/boot/dts/allwinner/sun252i-f101-yuzukineko-rv64i.dtb of=build/yuzukineko-manual-rv64.img bs=1 seek=$((0x10000)) conv=notrunc status=none
+dd if=build/kernel-rv64/arch/riscv/boot/dts/allwinner/sun252i-f101-yuzukineko-rv64i.dtb of=build/yuzukineko-manual-rv64.img bs=1 seek=$((0x10000)) conv=notrunc status=none  # F101S4: ...-rv64i-s4.dtb
 dd if=opensbi/build/sun252i-f101-rv64/platform/generic/firmware/fw_jump.bin of=build/yuzukineko-manual-rv64.img bs=1 seek=$((0x50000)) conv=notrunc status=none
 dd if=build/kernel-rv64/arch/riscv/boot/Image of=build/yuzukineko-manual-rv64.img bs=1 seek=$((0xd0000)) conv=notrunc status=none
 dd if=build/rootfs-rv64.squashfs of=build/yuzukineko-manual-rv64.img bs=1 seek=$((0x6d0000)) conv=notrunc status=none

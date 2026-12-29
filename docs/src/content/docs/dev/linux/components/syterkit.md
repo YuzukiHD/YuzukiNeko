@@ -4,10 +4,10 @@ title: "SyterKit - the bootloader"
 
 SyterKit is the first code that runs after the Allwinner Boot ROM on the YuzukiNeko. It runs from SRAM at `0x00020000`, brings up the PSRAM, and stages the three payloads that the rest of the boot chain needs: the Linux `Image`, the devicetree and OpenSBI's `fw_jump`. It then enters OpenSBI, which starts Linux.
 
-This page covers the two applications used to boot Linux, `usb-boot` (FEL, images staged by `xfel`) and `spinor-boot` (NOR, images read from flash), the eFEX `init_psram` application that initializes the 32 MiB W958 PSRAM, the fixed address layout, and the PSRAM parameter table in `boards/yuzukineko/board.dts`.
+This page covers the two applications used to boot Linux, `usb-boot` (FEL, images staged by `xfel`) and `spinor-boot` (NOR, images read from flash), the eFEX `init_psram` application that initializes the PSRAM, the fixed address layout, and the PSRAM parameter table in `boards/yuzukineko/board.dts` for both the 16 MiB APS128M (F101S3) and the 32 MiB W958 (F101S4).
 
 :::note[Version scope]
-The in-tree SyterKit is version 0.5.0 at commit `5d426c0a`. The Buildroot external tree pins its own copy at commit `f95d29d611ce439a2510957b0f312b5b439f53b8`; the two are close enough for the boot path described here but are not the same tree. Sizes quoted below come from the in-tree build under `out-usb` and `out-efex`.
+The in-tree SyterKit is version 0.5.0 at `main` commit `0b762b4e`. The Buildroot external tree pins the same commit (`0b762b4e0ab7472045e50850f3a2a6b012bc3aa9`). Sizes quoted below come from the in-tree build under `out-usb` and `out-efex`, with current boot artifact sizes from a local build of `0b762b4e`.
 :::
 
 ## Architecture, boot paths, and apps
@@ -193,15 +193,15 @@ To get there it writes `1` to `0x02001d0c` to force the RV64 ISA mode, writes th
 
 The same table appears in three places: the SyterKit constants, `post-image-nor.sh` in the Buildroot external tree, and the fixed MTD partitions in the kernel devicetree. Changing an offset means changing all three. The reasoning behind the partition sizes is on [SPI NOR layout and backup](../../../boot/flash-layout.md).
 
-The 16 MiB PSRAM window used by the bootloader is smaller than the 32 MiB part. The kernel devicetree declares the full 32 MiB of memory, but the loader only reserves addresses below `0x41000000`; the upper half is untouched during boot and becomes available to Linux.
+The loader uses a 16 MiB PSRAM window (`0x40000000` to `0x41000000`) for both PSRAM variants. On F101S4 the upper 16 MiB is untouched during boot and becomes available to Linux. The Linux devicetree declares 16 MiB for F101S3 in `sun252i-f101-yuzukineko{,-rv64i}.dts` and 32 MiB for F101S4 in the `-s4` variants (`sun252i-f101-yuzukineko-s4.dts`, `sun252i-f101-yuzukineko-rv64i-s4.dts`).
 
 ### PSRAM
 
-#### The part and the clock
+#### The parts and the clock
 
-The board carries a 32 MiB W958 PSRAM. The driver identifies the part from the chip ID (`0x4700` or `0x7000` are treated as 32 MiB W958 parts, type 8 in the vendor table). The clock is 252 MHz. The bare vendor table is not stable at 252 MHz on this board; with the UI delay training result in `dram_tpr4` (`0x9c099c09`) and `dram_tpr10 = 0x851d0000`, full-capacity memtester passes at 252 MHz. V1.6 raises C7 on VCC-PSRAM from 2.2 uF to 10 uF and C8/C9/C10/C13 to 4.7 uF for additional decoupling margin (C25 stays 1 uF).
+The board carries one of two PSRAM parts: a 16 MiB APS128M on F101S3 (V1.3/V1.4) or a 32 MiB W958 on F101S4 (V1.5/V1.6). The prebuilt `libpsram.a` identifies the part from the eFuse chip ID: `0x4300`/`0x7100` are F101S3 (APS128M, type 3 in the vendor table) and `0x4700`/`0x7000` are 32 MiB W958 (type 8). The clock is 252 MHz on both parts. For the W958, the bare vendor table is not stable at 252 MHz on the earlier boards; with the UI delay training result in `dram_tpr4` (`0x9c099c09`) and `dram_tpr10 = 0x851d0000`, full-capacity memtester passes at 252 MHz. V1.6 raises C7 on VCC-PSRAM from 2.2 uF to 10 uF and C8/C9/C10/C13 to 4.7 uF for additional decoupling margin (C25 stays 1 uF).
 
-The PSRAM initialization parameters are a vendor table copied word for word from the part's `dram_para` table. On this board they live in `boards/yuzukineko/board.dts`:
+The PSRAM initialization parameters are a vendor table copied word for word from the part's `dram_para` table. On this board they live in `boards/yuzukineko/board.dts`. The current tree carries the F101S4 table:
 
 ```text
 allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
@@ -209,11 +209,19 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 			      0 0 0 0 0x9c099c09 0 0 0 0 0 0x851d0000 0x00ff44ff 0 0>;
 ```
 
-The same values are compiled into the eFEX initializer in `soc/sun252iw2/app_efex/init_psram/main.c`, so the FEL path does not depend on a devicetree.
+The F101S3 table is:
+
+```text
+allwinner,psram-parameters = <252 3 0x7bfbfb 0 0x10 0
+			      0 0 0 0
+			      0 0 0 0 0 0 0 0 0 0 0x011d0000 0 0 0>;
+```
+
+The Buildroot external tree selects between the two with `BR2_BOARD_YUZUKINEKO_PSRAM_S3` / `..._S4`: for S3 it applies `board/yuzukihd/yuzukineko/patches/syterkit-psram-s3.patch` to `board.dts`, which also changes the DT `memory@40000000` size to 16 MiB. The W958 values are compiled into the eFEX initializer in `soc/sun252iw2/app_efex/init_psram/main.c`; the S3 eFEX image is produced either by editing that table or by patching `psram.para[...]` with `efex-param.py` (see [PSRAM initialization and RAM boot](../../../boot/psram-init.md)). The FEL path does not depend on a devicetree.
 
 #### The parameter table
 
-`lpsram_para_t` in `include/drivers/psram/lpsram.h` names the 24 words that the table carries. The sun252iw2 driver passes the block to the prebuilt library in `soc/sun252iw2/lib/libpsram.a`. The board values:
+`lpsram_para_t` in `include/drivers/psram/lpsram.h` names the 24 words that the table carries. The sun252iw2 driver passes the block to the prebuilt library in `soc/sun252iw2/lib/libpsram.a`. The F101S4 (W958) board values:
 
 | Word | Field | Value | Meaning |
 | ---: | --- | --- | --- |
@@ -242,7 +250,19 @@ The same values are compiled into the eFEX initializer in `soc/sun252iw2/app_efe
 | 22 | `dram_tpr12` | `0` | WDQ window nibbles |
 | 23 | `dram_tpr13` | `0` | Control flags |
 
-The devicetree parser accepts 1 to 32 words and zero-fills the rest, so a board file can list only the words it needs. The library's per-type sanitising code (`lpsram_para_merge_config()`) clamps the W958 clock to at most 252 MHz, clamps `dram_para1` width to 32, and fills `dram_zq` with `0x7b7bfb` when it is zero; the board's explicit values take precedence. A full-capacity memtester run is available as a second eFEX application; see [PSRAM initialization and RAM boot](../../../boot/psram-init.md#full-capacity-memtester).
+The F101S3 (APS128M) values differ in type, ZQ, capacity and the training/window words:
+
+| Word | Field | F101S3 (APS128M) | F101S4 (W958) |
+| ---: | --- | --- | --- |
+| 0 | `dram_clk` | `252` MHz | `252` MHz |
+| 1 | `dram_type` | `3` | `8` |
+| 2 | `dram_zq` | `0x007bfbfb` | `0x007bfffb` |
+| 4 | `dram_para1` | `0x10` (16 MiB) | `0x20` (32 MiB) |
+| 14 | `dram_tpr4` | `0` | `0x9c099c09` |
+| 20 | `dram_tpr10` | `0x011d0000` | `0x851d0000` |
+| 21 | `dram_tpr11` | `0` | `0x00ff44ff` |
+
+The devicetree parser accepts 1 to 32 words and zero-fills the rest, so a board file can list only the words it needs. The library's per-type sanitising code (`lpsram_para_merge_config()`) clamps the clock and width by the detected type (APS128M: at most 312 MHz, 16 MiB, `dram_zq` default `0x7bfbfb`; W958: at most 252 MHz, 32 MiB, `dram_zq` default `0x7bfbfb`) and clears the W958 training bits from `dram_tpr10` for type 3; the board's explicit nonzero values otherwise take precedence, which is why the S3 table must not inherit the W958 `dram_zq`, `dram_tpr4` or `dram_tpr11`. A full-capacity memtester run is available as a second eFEX application; see [PSRAM initialization and RAM boot](../../../boot/psram-init.md#full-capacity-memtester).
 
 ### Defconfigs and outputs
 
@@ -267,7 +287,7 @@ Image suffixes have meaning:
 | `_card.bin` | eGON image padded to 512 bytes for the SD card boot path |
 | `_efex.bin` | Returning eFEX payload with the 4 KiB parameter area |
 
-In the current eFEX build `init_psram_efex.bin` is 24,848 bytes and `memtester_efex.bin` is 32,288 bytes; the Linux boot artifacts in the earlier in-tree build are 20,256 bytes for `usb-boot_fel.bin` and 49,152 bytes for `spinor-boot_spi.bin`.
+In the recorded eFEX build `init_psram_efex.bin` is 24,848 bytes and `memtester_efex.bin` is 32,288 bytes; the Linux boot artifacts built from `main` `0b762b4e` are 20,288 bytes for `usb-boot_fel.bin` and 57,344 bytes for `spinor-boot_spi.bin` (and 57,344 bytes for `spinor-boot-rv64i_spi.bin`).
 
 ### SRAM budget
 
@@ -281,7 +301,7 @@ Both boot applications and the eFEX initializer are linked at `0x00020000` with 
 | `init_psram_efex.bin` | `0x00020000`–`0x00026110` | 24,848 bytes |
 | eFEX parameter area (`memtester_efex.bin`) | `0x00026e20`–`0x00027e20` | 4 KiB |
 | `memtester_efex.bin` | `0x00020000`–`0x00027e20` | 32,288 bytes |
-| `usb-boot_fel.bin` | `0x00020000`–`0x00024f20` | 20,256 bytes |
+| `usb-boot_fel.bin` | `0x00020000`–`0x00024f40` | 20,288 bytes |
 
 The SPL is deliberately small. Everything that needs more room, including the Linux image and OpenSBI, is placed in PSRAM by the host or read from NOR, never linked into the SRAM image.
 
@@ -322,10 +342,10 @@ Only the 64 KiB region at offset zero is involved. Back up the flash first; see 
 
 ```sh
 xfel spinor write 0x0 spinor-boot_spi.bin
-xfel spinor read  0x0 0xC000 spinor-boot-verify.bin
+xfel spinor read  0x0 0xE000 spinor-boot-verify.bin
 ```
 
-Compare the first 49,152 bytes of `spinor-boot-verify.bin` with the file that was written. The bootloader does not read anything from the rest of the 64 KiB slot, so the trailing bytes are irrelevant. Do not write `spinor-boot_fel.bin` there: it lacks the SPI padding and checksum.
+Compare the first 57,344 bytes (`0xE000`, the size of the current `spinor-boot_spi.bin`) of `spinor-boot-verify.bin` with the file that was written; for an older 49,152-byte build, read back `0xC000` and compare that length instead. The bootloader does not read anything from the rest of the 64 KiB slot, so the trailing bytes are irrelevant. Do not write `spinor-boot_fel.bin` there: it lacks the SPI padding and checksum.
 
 :::caution
 Writing a valid boot image to offset zero changes the power-on behaviour: the board stops entering FEL and boots from NOR instead. To get FEL back, erase that region with `xfel spinor erase 0x0 0x10000` or restore a blank image.
@@ -364,7 +384,7 @@ help boot
 
 | Symptom | Likely cause | What to check |
 | --- | --- | --- |
-| `PSRAM: initialization failed` | The PSRAM table is wrong or the part is not seated | Run `init_psram` again; check `size_mb` and `init_ok` in the eFEX area; do not use `xfel ddr` on the 32 MiB part |
+| `PSRAM: initialization failed` | The PSRAM table does not match the board's part, or the part is not seated | Check that the S3 APS128M or S4 W958 table was used; run `init_psram` again; check `size_mb` and `init_ok` in the eFEX area; do not use `xfel ddr` on the 32 MiB part |
 | Board hangs with no output when booting from PSRAM | PSRAM parameters are wrong | Use the matching S3/S4 helper and check `size_mb` and `init_ok` in the eFEX area |
 | `usb-boot` prints "Memory images are not ready" | PSRAM was not initialized, or the payloads were not written | Run `init_psram` first, then write the DTB, `fw_jump` and `Image` at `0x40f40000`, `0x40f80000`, `0x40000000` |
 | `DTB: invalid blob` | The DTB was not written, or it is not at `0x40f40000` | `read32 0x40f40000` should return `0xedfe0dd0` |

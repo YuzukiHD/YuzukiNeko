@@ -4,18 +4,20 @@ title: "Linux 开发"
 
 F101 上的 Linux 启动链是 `BROM → SyterKit → OpenSBI → Linux → BusyBox`，同时提供 **RV32（C907）** 和 **RV64I** 两套配置，从 16 MiB SPI NOR 启动，根文件系统为只读 SquashFS 叠一层可写 JFFS2 overlay。
 
+S3 和 S4 两种 PSRAM 都支持：**F101S3**（V1.3/V1.4）是 16 MiB APS128M，**F101S4**（V1.5/V1.6）是 32 MiB W958。Buildroot 外部树用 `BR2_BOARD_YUZUKINEKO_PSRAM_S3` / `..._S4` 选择变体，同时决定 SyterKit 的 PSRAM 参数表和 Linux 设备树的内存大小。`02_Firmware/` 里的预编译镜像只面向 F101S3。
+
 三块核心源码位置：
 
-- **内核**：[`YuzukiHD/linux-mainline`](https://github.com/YuzukiHD/linux-mainline) 的 `sun252i_f101_7.2` 分支（Linux 7.2）
+- **内核**：[`YuzukiHD/linux-mainline`](https://github.com/YuzukiHD/linux-mainline) 的 `sun252i_f101_7.2` 分支（Linux 7.2）。设备树分 16 MiB（`sun252i-f101-yuzukineko{,-rv64i}.dts`）和 32 MiB（`...{,-rv64i}-s4.dts`）两套。
 - **OpenSBI**：[`YuzukiHD/opensbi`](https://github.com/YuzukiHD/opensbi) 的 `sun252i-f101` 分支（`fw_jump`，由 SyterKit 载入 `0x40f80000` 后跳到 `0x40000000` 内核）
-- **Buildroot 外部树**：[`YuzukiHD/buildroot-external-yuzukihd`](https://github.com/YuzukiHD/buildroot-external-yuzukihd)，配合官方主线 [`buildroot/buildroot`](https://github.com/buildroot/buildroot) 打包整片 16 MiB 镜像
+- **Buildroot 外部树**：[`YuzukiHD/buildroot-external-yuzukihd`](https://github.com/YuzukiHD/buildroot-external-yuzukihd)，配合官方主线 [`buildroot/buildroot`](https://github.com/buildroot/buildroot) 按所选 PSRAM 变体打包整片 16 MiB 镜像
 
 ## 四种上手方式
 
 | 页面 | 适合谁 |
 | --- | --- |
-| [Linux 预编译镜像](linux-prebuilt.md) | 直接下载现成的 16 MiB 镜像（RV32 / RV64I）刷入体验，支持单组件替换 |
-| [Linux + Buildroot](linux-buildroot.md) | 用 Buildroot 外部树一条命令编出完整镜像（推荐日常构建） |
+| [Linux 预编译镜像](linux-prebuilt.md) | 直接下载现成的 16 MiB 镜像（RV32 / RV64I，F101S3）刷入体验，支持单组件替换 |
+| [Linux + Buildroot](linux-buildroot.md) | 用 Buildroot 外部树为 F101S3 或 F101S4 一条命令编出完整镜像（推荐日常构建） |
 | [手动构建 (RV32)](linux-manual.md) | 逐个编译 SyterKit、OpenSBI、内核和 BusyBox 并手动拼镜像 |
 | [手动构建 (RV64I)](linux-manual-rv64.md) | 手动构建 64 位版本时的改动要点 |
 

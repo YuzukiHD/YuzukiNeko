@@ -10,7 +10,7 @@ F101S3 and F101S4 use different PSRAM parameters: S3 is a 16 MiB APS128M, S4 is 
 
 The FES payload of `xfel ddr f101-s3` has one S3 table built in: 252 MHz, type 3, ZQ `0x007bfbfb`, 16 MiB. It has no 32 MiB W958 table and cannot switch on the eFuse. S4 needs type 8, ZQ `0x007bfffb`, 32 MiB, the W958 RDQ window, and the UI delay training result in `dram_tpr4` (`0x9c099c09` at 252 MHz). Its clock is 252 MHz. The W958 part is not stable at 252 MHz with the bare vendor table; full-capacity memtester passes once UI delay training centers the PHY window (V1.6 additionally raises C7 on VCC-PSRAM from 2.2 uF to 10 uF and C8/C9/C10/C13 from 2.2 uF to 4.7 uF for decoupling margin; C25 stays 1 uF).
 
-SyterKit's `init_psram_efex.bin` is a returning eFEX application: it runs in FEL/SRAM, initializes PSRAM and UART1, then returns to FEL. Its parameter table is part of the image, and it can also be overridden at run time, so one source tree can produce separate S3 and S4 images.
+SyterKit's `init_psram_efex.bin` is a returning eFEX application: it runs in FEL/SRAM, initializes PSRAM and UART1, then returns to FEL. Its parameter table is part of the image, and it can also be overridden at run time, so one source tree can produce separate S3 and S4 images. For the Linux NOR image, the Buildroot external tree makes the same S3/S4 selection: `BR2_BOARD_YUZUKINEKO_PSRAM_S3` / `..._S4` patches SyterKit's `board.dts` and picks the Linux devicetree with 16 or 32 MiB of memory (see [Linux + Buildroot](../dev/linux/linux-buildroot.md#psram-variant)).
 
 ### Parameter table layout
 

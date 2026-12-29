@@ -47,7 +47,7 @@ Flash 里写进有效的启动加载器后，板子通电就会直接进系统�
 
 ### 路线 1：直接刷预编译系统体验
 
-不想折腾编译环境、只想先看到串口命令行，仓库 `02_Firmware/` 里有两套现成镜像（均面向 F101S3 16 MiB）：
+不想折腾编译环境、只想先看到串口命令行，仓库 `02_Firmware/` 里有两套现成镜像（均面向 F101S3 16 MiB；F101S4 请用 [Linux + Buildroot](dev/linux/linux-buildroot.md#psram-变体) 里的 `*_s4_nor_defconfig` 从源码构建）：
 
 - **Linux + Buildroot（RV32 / RV64I）**：带可写 JFFS2 overlay，在板上改的文件掉电不会丢；刷写会覆盖整片 16 MiB Flash。步骤和校验值见 [Linux 预编译镜像](dev/linux/linux-prebuilt.md)。
 - **RustSBI + Asterinas（RV32）**：纯 Rust 内核 + BusyBox initramfs，只写前 7 MiB（`0x000000`–`0x6d0000`）。步骤和示例见 [运行预编译镜像](dev/asterinas/rustsbi-asterinas.md)。

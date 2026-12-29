@@ -10,6 +10,10 @@ BROM → SyterKit → OpenSBI → Linux → BusyBox
 
 Two images are provided by CPU mode: <strong>RV32</strong> (C907, `ilp32d`) and <strong>RV64I</strong> (`lp64`). The root filesystem is SquashFS, with a writable JFFS2 overlay on top, so changes made on the board survive a reboot. The images are built for a board with <strong>16 MiB RAM + 16 MiB SPI NOR</strong>.
 
+:::caution
+These prebuilt images target **F101S3 (16 MiB PSRAM) only**. Do not flash them on an F101S4 board: the SyterKit pin used for them carries only the APS128M table and fails to bring up the 32 MiB W958 PSRAM. Build an S4 image from source with one of the `*_s4_nor_defconfig` targets; see [Linux + Buildroot](linux-buildroot.md#psram-variant).
+:::
+
 To build these images yourself, see [Linux + Buildroot](linux-buildroot.md) (one command) and [Manual build](linux-manual.md) (step by step).
 
 ## File list
@@ -106,7 +110,7 @@ xfel spinor write 0x50000 fw_jump.bin
 xfel spinor write 0xd0000 Image
 ```
 
-RV64I images use `spinor-boot-rv64i_spi.bin` and `sun252i-f101-yuzukineko-rv64i.dtb`, at the same offsets.
+RV64I images use `spinor-boot-rv64i_spi.bin` and `sun252i-f101-yuzukineko-rv64i.dtb`, at the same offsets. A self-built F101S4 image uses the `-s4` DTBs (`sun252i-f101-yuzukineko-s4.dtb` or `sun252i-f101-yuzukineko-rv64i-s4.dtb`) at the same `0x010000` offset; its image file is `yuzukineko-s4-nor.img`.
 
 After writing, read back the corresponding range at the file's actual size and verify it. For example, after replacing with this package's RV32 kernel:
 
@@ -132,7 +136,7 @@ From `manifest.json`:
 
 | Component | Version / commit | Notes |
 | --- | --- | --- |
-| SyterKit | `f95d29d6` | Pinned exactly by the external tree, identical in both images |
+| SyterKit | `f95d29d6` | Pinned for the prebuilt images, identical in both; the current external tree pins `0b762b4e` and supports both F101S3 and F101S4 |
 | OpenSBI | 1.9, branch `sun252i-f101` | The defconfig specifies the branch, not a commit |
 | Linux | 7.2.0, branch `sun252i_f101_7.2` | The defconfig specifies the branch, not a commit |
 | BusyBox | 1.38.0 | Read from the BusyBox banner in the image |

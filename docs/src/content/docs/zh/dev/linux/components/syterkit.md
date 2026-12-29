@@ -4,10 +4,10 @@ title: "SyterKit - 引导程序"
 
 SyterKit 是 YuzukiNeko 上 Allwinner Boot ROM 之后运行的第一段代码。它从 SRAM 的 `0x00020000` 开始运行，初始化 PSRAM，并把启动链后面需要的三个载荷准备好：Linux `Image`、设备树和 OpenSBI 的 `fw_jump`。随后它进入 OpenSBI，由 OpenSBI 启动 Linux。
 
-本页介绍启动 Linux 用到的两个应用 `usb-boot`（FEL，镜像由 `xfel` 写入）和 `spinor-boot`（NOR，镜像从 flash 读取）、初始化 32 MiB W958 PSRAM 的 eFEX 应用 `init_psram`、固定地址布局，以及 `boards/yuzukineko/board.dts` 里的 PSRAM 参数表。
+本页介绍启动 Linux 用到的两个应用 `usb-boot`（FEL，镜像由 `xfel` 写入）和 `spinor-boot`（NOR，镜像从 flash 读取）、初始化 PSRAM 的 eFEX 应用 `init_psram`、固定地址布局，以及 `boards/yuzukineko/board.dts` 里 16 MiB APS128M（F101S3）和 32 MiB W958（F101S4）两张 PSRAM 参数表。
 
 :::note[版本范围]
-仓库内的 SyterKit 是 0.5.0，位于提交 `5d426c0a`。Buildroot external tree 固定使用自己的副本，提交为 `f95d29d611ce439a2510957b0f312b5b439f53b8`。两者对这里描述的启动路径足够接近，但不是同一棵树。下面的尺寸来自仓库内 `out-usb` 和 `out-efex` 的构建。
+仓库内的 SyterKit 是 0.5.0，位于 `main` 提交 `0b762b4e`。Buildroot external tree 锁定同一个提交（`0b762b4e0ab7472045e50850f3a2a6b012bc3aa9`）。下面的尺寸来自仓库内 `out-usb` 和 `out-efex` 的构建，当前启动产物尺寸来自 `0b762b4e` 的本地构建。
 :::
 
 ## 架构、启动路径与引导应用
@@ -193,15 +193,15 @@ static const uint32_t f101_rv64_entry[] __attribute__((section(".text.rv64_entry
 
 同一张表出现在三个地方：SyterKit 常量、Buildroot external tree 里的 `post-image-nor.sh`，以及内核设备树里的固定 MTD 分区。改一个偏移意味着三处都要改。分区大小的取舍见 [SPI NOR 布局与备份](../../../boot/flash-layout.md)。
 
-bootloader 使用的 16 MiB PSRAM 窗口比 32 MiB 的颗粒小。内核设备树声明完整的 32 MiB 内存，但 loader 只预留 `0x41000000` 以下的地址。上半部分在启动期间不被触碰，启动后可供 Linux 使用。
+loader 对两种 PSRAM 变体都使用 16 MiB 的窗口（`0x40000000` 到 `0x41000000`）。F101S4 的上半部分 16 MiB 在启动期间不被触碰，启动后可供 Linux 使用。Linux 设备树在 `sun252i-f101-yuzukineko{,-rv64i}.dts` 里为 F101S3 声明 16 MiB，在 `-s4` 变体（`sun252i-f101-yuzukineko-s4.dts`、`sun252i-f101-yuzukineko-rv64i-s4.dts`）里为 F101S4 声明 32 MiB。
 
 ### PSRAM
 
 #### 颗粒与时钟
 
-板子使用 32 MiB W958 PSRAM。驱动从芯片 ID 识别颗粒（`0x4700` 或 `0x7000` 视为 32 MiB W958，厂商表里的 type 8）。时钟是 252 MHz。该板卡上裸的厂商表在 252 MHz 下不稳定；填入 UI delay training 结果 `dram_tpr4 = 0x9c099c09`、`dram_tpr10 = 0x851d0000` 后，全容量 memtester 在 252 MHz 下通过。V1.6 把 VCC-PSRAM 的 C7 从 2.2 uF 增大到 10 uF，C8/C9/C10/C13 增大到 4.7 uF，以增加去耦余量（C25 保持 1 uF）。
+板子焊两种 PSRAM 之一：F101S3（V1.3/V1.4）是 16 MiB APS128M，F101S4（V1.5/V1.6）是 32 MiB W958。预编译 `libpsram.a` 从 eFuse 芯片 ID 识别颗粒：`0x4300`/`0x7100` 是 F101S3（APS128M，厂商表里的 type 3），`0x4700`/`0x7000` 是 32 MiB W958（type 8）。两种颗粒时钟都是 252 MHz。W958 在早期板卡上直接用裸厂商表跑 252 MHz 不稳定；填入 UI delay training 结果 `dram_tpr4 = 0x9c099c09`、`dram_tpr10 = 0x851d0000` 后，全容量 memtester 在 252 MHz 下通过。V1.6 把 VCC-PSRAM 的 C7 从 2.2 uF 增大到 10 uF，C8/C9/C10/C13 增大到 4.7 uF，以增加去耦余量（C25 保持 1 uF）。
 
-PSRAM 初始化参数是一张从颗粒 `dram_para` 表逐字抄来的厂商表。在本板上它位于 `boards/yuzukineko/board.dts`：
+PSRAM 初始化参数是一张从颗粒 `dram_para` 表逐字抄来的厂商表。在本板上它位于 `boards/yuzukineko/board.dts`。当前树里是 F101S4 的表：
 
 ```text
 allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
@@ -209,11 +209,19 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 			      0 0 0 0 0x9c099c09 0 0 0 0 0 0x851d0000 0x00ff44ff 0 0>;
 ```
 
-同样的值也编译进 `soc/sun252iw2/app_efex/init_psram/main.c` 的 eFEX 初始化器，所以 FEL 路径不依赖设备树。
+F101S3 的表是：
+
+```text
+allwinner,psram-parameters = <252 3 0x7bfbfb 0 0x10 0
+			      0 0 0 0
+			      0 0 0 0 0 0 0 0 0 0 0x011d0000 0 0 0>;
+```
+
+Buildroot external tree 用 `BR2_BOARD_YUZUKINEKO_PSRAM_S3` / `..._S4` 在两张表之间选择：选 S3 时对 `board.dts` 应用 `board/yuzukihd/yuzukineko/patches/syterkit-psram-s3.patch`，同时把设备树 `memory@40000000` 改成 16 MiB。W958 的值也编译进 `soc/sun252iw2/app_efex/init_psram/main.c` 的 eFEX 初始化器；S3 的 eFEX 镜像可以改那张表重新构建，也可以用 `efex-param.py` 改 `psram.para[...]`（见 [PSRAM 初始化与 RAM 启动](../../../boot/psram-init.md)）。FEL 路径不依赖设备树。
 
 #### 参数表
 
-`include/drivers/psram/lpsram.h` 里的 `lpsram_para_t` 给表里的 24 个字命名。sun252iw2 驱动把这块参数交给 `soc/sun252iw2/lib/libpsram.a` 里的预编译库。板级取值：
+`include/drivers/psram/lpsram.h` 里的 `lpsram_para_t` 给表里的 24 个字命名。sun252iw2 驱动把这块参数交给 `soc/sun252iw2/lib/libpsram.a` 里的预编译库。F101S4（W958）的板级取值：
 
 | 字 | 字段 | 值 | 含义 |
 | ---: | --- | --- | --- |
@@ -242,7 +250,19 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 | 22 | `dram_tpr12` | `0` | WDQ 窗口 nibble |
 | 23 | `dram_tpr13` | `0` | 控制标志 |
 
-设备树解析器接受 1 到 32 个字，其余补零，所以板级文件可以只列需要的字。库里的按类型清理代码（`lpsram_para_merge_config()`）把 W958 时钟钳到最多 252 MHz，把 `dram_para1` 位宽钳到 32，并在 `dram_zq` 为 0 时填入 `0x7b7bfb`。板级的显式值优先。全容量 memtester 作为第二个 eFEX 应用提供，见 [PSRAM 初始化与 RAM 启动](../../../boot/psram-init.md#全容量-memtester)。
+F101S3（APS128M）在类型、ZQ、容量和训练/窗口字上不同：
+
+| 字 | 字段 | F101S3 (APS128M) | F101S4 (W958) |
+| ---: | --- | --- | --- |
+| 0 | `dram_clk` | `252` MHz | `252` MHz |
+| 1 | `dram_type` | `3` | `8` |
+| 2 | `dram_zq` | `0x007bfbfb` | `0x007bfffb` |
+| 4 | `dram_para1` | `0x10`（16 MiB） | `0x20`（32 MiB） |
+| 14 | `dram_tpr4` | `0` | `0x9c099c09` |
+| 20 | `dram_tpr10` | `0x011d0000` | `0x851d0000` |
+| 21 | `dram_tpr11` | `0` | `0x00ff44ff` |
+
+设备树解析器接受 1 到 32 个字，其余补零，所以板级文件可以只列需要的字。库里的按类型清理代码（`lpsram_para_merge_config()`）按检测到的类型限制时钟和位宽（APS128M：最多 312 MHz、16 MiB、`dram_zq` 默认 `0x7bfbfb`；W958：最多 252 MHz、32 MiB、`dram_zq` 默认 `0x7bfbfb`），并在 type 3 下清掉 `dram_tpr10` 里的 W958 训练位。除此之外板级的非零显式值优先，所以 S3 表不能沿用 W958 的 `dram_zq`、`dram_tpr4` 和 `dram_tpr11`。全容量 memtester 作为第二个 eFEX 应用提供，见 [PSRAM 初始化与 RAM 启动](../../../boot/psram-init.md#全容量-memtester)。
 
 ### defconfig 与产物
 
@@ -267,7 +287,7 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 | `_card.bin` | 由 `mksunxi` 填充到 512 字节的 eGON 镜像，用于 SD 卡启动 |
 | `_efex.bin` | 带 4 KiB 参数区的返回型 eFEX 载荷 |
 
-当前 eFEX 构建中 `init_psram_efex.bin` 是 24,848 字节，`memtester_efex.bin` 是 32,288 字节；较早的 in-tree 构建中 Linux 启动产物 `usb-boot_fel.bin` 是 20,256 字节，`spinor-boot_spi.bin` 是 49,152 字节。
+记录中的 eFEX 构建里 `init_psram_efex.bin` 是 24,848 字节，`memtester_efex.bin` 是 32,288 字节；用 `main` `0b762b4e` 构建的 Linux 启动产物中 `usb-boot_fel.bin` 是 20,288 字节，`spinor-boot_spi.bin` 是 57,344 字节（`spinor-boot-rv64i_spi.bin` 也是 57,344 字节）。
 
 ### SRAM 预算
 
@@ -281,7 +301,7 @@ allwinner,psram-parameters = <252 8 0x7bfffb 0 0x20 0
 | `init_psram_efex.bin` | `0x00020000`–`0x00026110` | 24,848 字节 |
 | eFEX 参数区（`memtester_efex.bin`） | `0x00026e20`–`0x00027e20` | 4 KiB |
 | `memtester_efex.bin` | `0x00020000`–`0x00027e20` | 32,288 字节 |
-| `usb-boot_fel.bin` | `0x00020000`–`0x00024f20` | 20,256 字节 |
+| `usb-boot_fel.bin` | `0x00020000`–`0x00024f40` | 20,288 字节 |
 
 SPL 刻意做得很小。需要更多空间的东西，包括 Linux 镜像和 OpenSBI，都由主机放进 PSRAM 或从 NOR 读取，绝不链接进 SRAM 镜像。
 
@@ -322,10 +342,10 @@ out-efex/build/soc/sun252iw2/app_efex/memtester/memtester_efex.bin
 
 ```sh
 xfel spinor write 0x0 spinor-boot_spi.bin
-xfel spinor read  0x0 0xC000 spinor-boot-verify.bin
+xfel spinor read  0x0 0xE000 spinor-boot-verify.bin
 ```
 
-把 `spinor-boot-verify.bin` 的前 49,152 字节与写入的文件比较。bootloader 不读取 64 KiB 槽的其余部分，所以尾部字节无关紧要。不要把 `spinor-boot_fel.bin` 写到这里：它没有 SPI 填充和校验和。
+把 `spinor-boot-verify.bin` 的前 57,344 字节（`0xE000`，当前 `spinor-boot_spi.bin` 的大小）与写入的文件比较；如果是旧的 49,152 字节构建，按 `0xC000` 回读并比较相应长度。bootloader 不读取 64 KiB 槽的其余部分，所以尾部字节无关紧要。不要把 `spinor-boot_fel.bin` 写到这里：它没有 SPI 填充和校验和。
 
 :::caution
 向偏移零写入有效启动镜像会改变上电行为：板子不再进入 FEL，而是从 NOR 启动。要找回 FEL，用 `xfel spinor erase 0x0 0x10000` 擦掉该区域，或恢复空白镜像。
@@ -364,7 +384,7 @@ help boot
 
 | 现象 | 可能原因 | 检查什么 |
 | --- | --- | --- |
-| `PSRAM: initialization failed` | PSRAM 参数表错误或颗粒接触不良 | 重跑 `init_psram`；检查 eFEX 区域的 `size_mb` 和 `init_ok`；32 MiB 颗粒不要用 `xfel ddr` |
+| `PSRAM: initialization failed` | PSRAM 参数表与板上的颗粒不匹配，或颗粒接触不良 | 检查是否用了 S3 APS128M / S4 W958 对应表；重跑 `init_psram`；检查 eFEX 区域的 `size_mb` 和 `init_ok`；32 MiB 颗粒不要用 `xfel ddr` |
 | 从 PSRAM 启动时没有任何输出就挂死 | PSRAM 参数不对 | 换用匹配的 S3/S4 helper，检查 eFEX 区的 `size_mb` 和 `init_ok` |
 | `usb-boot` 打印 “Memory images are not ready” | PSRAM 没有初始化，或载荷没有写入 | 先跑 `init_psram`，再把 DTB、`fw_jump`、`Image` 写到 `0x40f40000`、`0x40f80000`、`0x40000000` |
 | `DTB: invalid blob` | DTB 没有写入，或不在 `0x40f40000` | `read32 0x40f40000` 应返回 `0xedfe0dd0` |

@@ -4,6 +4,8 @@ title: "手动构建 Linux 镜像"
 
 这一页从源码一步步构建 YuzukiNeko <strong>F101-S3</strong> 的 SPI NOR 启动镜像（<strong>RV32</strong>）：SyterKit、OpenSBI、Linux 内核、BusyBox 根文件系统，然后按 Flash 布局拼成 16 MiB 的 `.img`，用 xfel 分段或整片烧录。64 位（RV64I）的改法见 [手动构建 RV64I 镜像](linux-manual-rv64.md)。想一条命令出镜像，请看 [Linux + Buildroot](linux-buildroot.md)。
 
+<strong>F101S4（32 MiB W958 PSRAM）</strong> 步骤相同，只有两处区别：设备树改用 `sun252i-f101-yuzukineko-s4.dtb`，并且 SyterKit 的 `board.dts` 要带 W958 的 PSRAM 表（当前 SyterKit `main` 默认就是；S3 构建需要[构建 SyterKit](#构建-syterkit) 里提到的 APS128M 补丁）。[Buildroot 路线](linux-buildroot.md#psram-变体)通过 `BR2_BOARD_YUZUKINEKO_PSRAM_S4` 自动处理这两点。
+
 启动链和 Buildroot 版一致：
 
 ```
@@ -82,7 +84,17 @@ cd ..
 
 <div class="asciinema-cast" data-src="assets/casts/linux/linux-manual/syterkit.cast" data-speed="0.35"></div>
 
-产物是 `build/syterkit/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin`，49,152 字节，预留区是 64 KiB（65,536 字节），放得下。
+产物是 `build/syterkit/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin`；当前 SyterKit `main`（`0b762b4e`）下是 57,344 字节，预留区是 64 KiB（65,536 字节），放得下。
+
+:::caution
+当前 SyterKit `main` 的 `boards/yuzukineko/board.dts` 带的是 F101S4 的 32 MiB W958 参数表。给 F101S3 构建前先打上外部树里的 APS128M 补丁：
+
+```sh
+patch -d SyterKit -p1 < buildroot-external-yuzukihd/board/yuzukihd/yuzukineko/patches/syterkit-psram-s3.patch
+```
+
+buildroot-external-yuzukihd 的包在选中 `BR2_BOARD_YUZUKINEKO_PSRAM_S3` 时会自动应用这个补丁。两张参数表见 [PSRAM 初始化与 RAM 启动](../../boot/psram-init.md#s3-与-s4-的参数)。
+:::
 
 ### 构建 OpenSBI
 
@@ -126,6 +138,8 @@ cd ..
 | --- | ---: | --- |
 | `Image` | 5,178,200 | 6 MiB |
 | `dts/allwinner/sun252i-f101-yuzukineko.dtb` | 10,472 | 256 KiB |
+
+F101S4 改编译并使用 `allwinner/sun252i-f101-yuzukineko-s4.dtb`。它和基础 DTS 是同一块板子，只是 `SUN252I_F101_PSRAM_SIZE` 设为 `0x02000000`，所以 `memory@40000000` 节点声明 32 MiB；不带后缀的 DTS 面向 F101S3，声明 16 MiB。
 
 RV32 内核由内核配置里的 32 位选项决定，不需要换工具链，仍然用 `riscv64-unknown-linux-gnu-` 前缀。
 
@@ -247,7 +261,7 @@ SyterKit 每次启动都按固定长度读取：256 KiB 设备树、512 KiB `fw_
 xfel version
 xfel spinor
 xfel spinor write 0x0 build/syterkit/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin
-xfel spinor write 0x10000 build/kernel-rv32/arch/riscv/boot/dts/allwinner/sun252i-f101-yuzukineko.dtb
+xfel spinor write 0x10000 build/kernel-rv32/arch/riscv/boot/dts/allwinner/sun252i-f101-yuzukineko.dtb  # F101S4 用 ...-s4.dtb
 xfel spinor write 0x50000 opensbi/build/sun252i-f101/platform/generic/firmware/fw_jump.bin
 xfel spinor write 0xd0000 build/kernel-rv32/arch/riscv/boot/Image
 xfel spinor write 0x6d0000 build/rootfs-rv32.squashfs
@@ -275,7 +289,7 @@ xfel reset
 ```sh
 head -c 16777216 /dev/zero | tr '\000' '\377' > build/yuzukineko-manual-rv32.img
 dd if=build/syterkit/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin of=build/yuzukineko-manual-rv32.img bs=1 seek=0 conv=notrunc status=none
-dd if=build/kernel-rv32/arch/riscv/boot/dts/allwinner/sun252i-f101-yuzukineko.dtb of=build/yuzukineko-manual-rv32.img bs=1 seek=$((0x10000)) conv=notrunc status=none
+dd if=build/kernel-rv32/arch/riscv/boot/dts/allwinner/sun252i-f101-yuzukineko.dtb of=build/yuzukineko-manual-rv32.img bs=1 seek=$((0x10000)) conv=notrunc status=none  # F101S4 用 ...-s4.dtb
 dd if=opensbi/build/sun252i-f101/platform/generic/firmware/fw_jump.bin of=build/yuzukineko-manual-rv32.img bs=1 seek=$((0x50000)) conv=notrunc status=none
 dd if=build/kernel-rv32/arch/riscv/boot/Image of=build/yuzukineko-manual-rv32.img bs=1 seek=$((0xd0000)) conv=notrunc status=none
 dd if=build/rootfs-rv32.squashfs of=build/yuzukineko-manual-rv32.img bs=1 seek=$((0x6d0000)) conv=notrunc status=none

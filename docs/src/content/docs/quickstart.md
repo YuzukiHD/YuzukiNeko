@@ -47,7 +47,7 @@ Once a valid bootloader is in NOR flash, the board boots straight into it and st
 
 ### Route 1: Flash a prebuilt system image
 
-If you just want a working shell without setting up a toolchain, `02_Firmware/` includes two ready-made images (both built for F101S3 16 MiB):
+If you just want a working shell without setting up a toolchain, `02_Firmware/` includes two ready-made images (both built for F101S3 16 MiB; for F101S4, build from source with one of the `*_s4_nor_defconfig` targets in [Linux + Buildroot](dev/linux/linux-buildroot.md#psram-variant)):
 
 - **Linux + Buildroot (RV32 / RV64I)**: Includes a writable JFFS2 overlay so changes survive reboot; writes the entire 16 MiB flash. See [Prebuilt Linux images](dev/linux/linux-prebuilt.md).
 - **RustSBI + Asterinas (RV32)**: Rust kernel + BusyBox initramfs; writes only the first 7 MiB (`0x000000`–`0x6d0000`). See [Run prebuilt image](dev/asterinas/rustsbi-asterinas.md).

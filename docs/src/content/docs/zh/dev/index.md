@@ -12,7 +12,7 @@ YuzukiNeko 目前适配了七套软件生态。先看你要拿板子干什么，
 | 玩屏幕、投屏、视频硬解、模拟器、Wi-Fi/蓝牙或 RVV | [Zephyr](zephyr/index.md) | 驱动和应用最全，NekoBox、Miracast、LVGL、MicroPython 都在这里 |
 | 习惯 RT-Thread 设备模型和 SCons | [RT-Thread](rt-thread/index.md) | 常用外设和显示、音频、VDEC、USB 副屏基本齐备 |
 | 习惯 ESP-IDF API 和 `idf.py` | [ESP-IDF](esp-idf/index.md) | 标准 ESP-IDF 驱动接口，带 AIC8800 Wi-Fi（仅 RAM 启动） |
-| 需要标准 Linux Shell 和掉电不丢的根文件系统 | [Linux](linux/index.md) | 提供开箱即刷的 16 MiB 预编译镜像，也支持 Buildroot 一条命令构建 |
+| 需要标准 Linux Shell 和掉电不丢的根文件系统 | [Linux](linux/index.md) | 提供开箱即刷的 16 MiB 预编译镜像（F101S3），也支持用 Buildroot 一条命令为 F101S3 / F101S4 构建 |
 | 体验纯 Rust 内核和 RustSBI 启动链 | [Asterinas (RustSBI)](asterinas/rustsbi-asterinas.md) | 有现成的 7 MiB 预编译镜像，刷进去就能进 BusyBox |
 | 折腾 RV64 OpenSBI + UEFI 启动菜单（F101 EVB） | [UEFI (EDK II)](uefi/index.md) | 演示 C907 切 RV64 跑 EDK II 与 GOP 显示，目前仅适配 EVB |
 
@@ -24,7 +24,7 @@ YuzukiNeko 目前适配了七套软件生态。先看你要拿板子干什么，
 | [Arduino](arduino/index.md) | RV32 | 写 SPI NOR（加载器 + 核心 + sketch） | GPIO、总线、显示/DBI/G2D、音频、SD、USB、视频解码 | YuzukiNeko / F101 EVB；支持 S3（16 MiB）和 S4（32 MiB） |
 | [RT-Thread](rt-thread/index.md) | RV32 | FEL RAM 启动 | GPIO、总线、触摸、SPIF NOR/XIP、显示、G2D、VDEC、音频、USB | YuzukiNeko；16 MiB PSRAM 基线 |
 | [ESP-IDF](esp-idf/index.md) | RV32 | 仅 FEL RAM 启动（无 NOR 引导） | GPIO、总线、触摸、NOR/NVS、显示、音频、DMA/PPA/JPEG、Wi-Fi（仅 STA） | YuzukiNeko；支持配置 16 MiB 或 32 MiB PSRAM |
-| [Linux](linux/index.md) | RV32 / RV64I | 整片 16 MiB NOR（SquashFS + JFFS2）或 FEL | UART、I2C、SPI、NOR、SD、DSI 显示、G2D、VDEC、USB（无音频与网络） | YuzukiNeko；预编译镜像面向 F101S3（16 MiB） |
+| [Linux](linux/index.md) | RV32 / RV64I | 整片 16 MiB NOR（SquashFS + JFFS2）或 FEL | UART、I2C、SPI、NOR、SD、DSI 显示、G2D、VDEC、USB（无音频与网络） | YuzukiNeko；从源码支持 F101S3（16 MiB）和 F101S4（32 MiB）；预编译镜像面向 F101S3 |
 | [Asterinas](asterinas/rustsbi-asterinas.md) | RV32 | NOR 前 7 MiB（带 BusyBox initramfs） | UART 控制台与基础内核示例 | YuzukiNeko F101S3（16 MiB） |
 | [UEFI (EDK II)](uefi/index.md) | RV64 | FEL RAM 启动 | RGB 屏 GOP、SBI 串口控制台、UiApp、UEFI Shell | **仅 F101 EVB**（UART3 + RGB 屏 + 16 MiB）；YuzukiNeko 需另加变体 |
 

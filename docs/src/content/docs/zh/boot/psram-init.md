@@ -10,7 +10,7 @@ F101S3 和 F101S4 的 PSRAM 参数不同：S3 是 16 MiB APS128M，S4 是 32 MiB
 
 `xfel ddr f101-s3` 的 FES payload 内置了一张 S3 参数表：252 MHz、类型 3、ZQ `0x007bfbfb`、16 MiB。它没有 S4 的 32 MiB W958 表，也不能按 eFuse 切换。S4 需要类型 8、ZQ `0x007bfffb`、32 MiB、W958 的 RDQ window，以及 `dram_tpr4` 里的 UI delay training 结果（252 MHz 下为 `0x9c099c09`）。S4 的时钟取 252 MHz。W958 颗粒直接用裸的厂商表跑 252 MHz 不稳定；UI delay training 把 PHY 窗口居中后，全容量 memtester 可以通过（V1.6 还把 VCC-PSRAM 的 C7 从 2.2 uF 增大到 10 uF，C8/C9/C10/C13 从 2.2 uF 增大到 4.7 uF，以增加去耦余量；C25 保持 1 uF）。
 
-SyterKit 的 `init_psram_efex.bin` 是一个 returning eFEX 应用：它在 FEL/SRAM 中运行，初始化 PSRAM 和 UART1，然后返回 FEL。它把参数表放在镜像里，也支持运行时覆盖，所以同一套代码可以生成 S3 和 S4 两个镜像。
+SyterKit 的 `init_psram_efex.bin` 是一个 returning eFEX 应用：它在 FEL/SRAM 中运行，初始化 PSRAM 和 UART1，然后返回 FEL。它把参数表放在镜像里，也支持运行时覆盖，所以同一套代码可以生成 S3 和 S4 两个镜像。对于 Linux NOR 镜像，Buildroot 外部树用同样的 S3/S4 选择：`BR2_BOARD_YUZUKINEKO_PSRAM_S3` / `..._S4` 会修改 SyterKit 的 `board.dts`，并选用声明 16 或 32 MiB 内存的 Linux 设备树（见 [Linux + Buildroot](../dev/linux/linux-buildroot.md#psram-变体)）。
 
 ### 参数表布局
 

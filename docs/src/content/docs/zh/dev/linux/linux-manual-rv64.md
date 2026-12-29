@@ -14,6 +14,8 @@ RV64I 要换的是整套组件，不是只换内核：
 | 设备树 | `sun252i-f101-yuzukineko.dtb` | `sun252i-f101-yuzukineko-rv64i.dtb` |
 | BusyBox 编译选项 | `-march=rv32imafdc -mabi=ilp32d` | `-march=rv64imafdc -mabi=lp64d` |
 
+表中是 F101S3（16 MiB）的名字。F101S4（32 MiB W958）的 RV32 设备树用 `sun252i-f101-yuzukineko-s4.dtb`，RV64I 用 `sun252i-f101-yuzukineko-rv64i-s4.dtb`。[构建 SyterKit](linux-manual.md#构建-syterkit) 里的 S3/S4 PSRAM 参数表说明在这里同样适用。
+
 :::caution
 <strong>RV32 与 RV64I 的组件不能混用。</strong>把另一个架构的引导加载器、设备树或 `fw_jump` 写进去，板子会无法启动。从 RV32 切到 RV64I，要换整套组件或整个镜像，不要只换内核。
 :::
@@ -32,7 +34,7 @@ cd ..
 
 还没配置过的话，先执行 RV32 页「构建 SyterKit」里的 `defconfig` 那条命令。
 
-产物是 `build/syterkit/build/yuzukineko/app_sram/spinor-boot-rv64i/spinor-boot-rv64i_spi.bin`，49,152 字节，预留区 64 KiB。
+产物是 `build/syterkit/build/yuzukineko/app_sram/spinor-boot-rv64i/spinor-boot-rv64i_spi.bin`；当前 SyterKit `main`（`0b762b4e`）下是 57,344 字节，预留区 64 KiB。`spinor-boot` 和 `spinor-boot-rv64i` 共用同一份 `board.dts` PSRAM 表，所以给 F101S3 构建时同样要打 RV32 页里的 S3 补丁。
 
 ### 启动代码
 
@@ -181,6 +183,8 @@ cd ..
 | `Image` | 5,791,000 | 6 MiB |
 | `dts/allwinner/sun252i-f101-yuzukineko-rv64i.dtb` | 10,472 | 256 KiB |
 
+F101S4 改编译并使用 `allwinner/sun252i-f101-yuzukineko-rv64i-s4.dtb`，它的内存节点声明 32 MiB 而不是 16 MiB。
+
 ## 构建根文件系统
 
 BusyBox 要重新编成 64 位。步骤和 RV32 页一样，把 `rv32` 换成 `rv64`，编译选项换成 `-march=rv64imafdc -mabi=lp64d`：
@@ -224,7 +228,7 @@ ls -l build/rootfs-rv64.squashfs
 ```sh
 head -c 16777216 /dev/zero | tr '\000' '\377' > build/yuzukineko-manual-rv64.img
 dd if=build/syterkit/build/yuzukineko/app_sram/spinor-boot-rv64i/spinor-boot-rv64i_spi.bin of=build/yuzukineko-manual-rv64.img bs=1 seek=0 conv=notrunc status=none
-dd if=build/kernel-rv64/arch/riscv/boot/dts/allwinner/sun252i-f101-yuzukineko-rv64i.dtb of=build/yuzukineko-manual-rv64.img bs=1 seek=$((0x10000)) conv=notrunc status=none
+dd if=build/kernel-rv64/arch/riscv/boot/dts/allwinner/sun252i-f101-yuzukineko-rv64i.dtb of=build/yuzukineko-manual-rv64.img bs=1 seek=$((0x10000)) conv=notrunc status=none  # F101S4 用 ...-rv64i-s4.dtb
 dd if=opensbi/build/sun252i-f101-rv64/platform/generic/firmware/fw_jump.bin of=build/yuzukineko-manual-rv64.img bs=1 seek=$((0x50000)) conv=notrunc status=none
 dd if=build/kernel-rv64/arch/riscv/boot/Image of=build/yuzukineko-manual-rv64.img bs=1 seek=$((0xd0000)) conv=notrunc status=none
 dd if=build/rootfs-rv64.squashfs of=build/yuzukineko-manual-rv64.img bs=1 seek=$((0x6d0000)) conv=notrunc status=none

@@ -4,7 +4,7 @@ title: "Buildroot packages"
 
 The root filesystem on YuzukiNeko is deliberately small: BusyBox, the MTD utilities, the C library, and one loadable kernel module. There is no package manager, no Bash, no Python, and no network stack. Everything else is either in the kernel or must be cross-compiled and copied onto the board.
 
-This page describes what the image contains, how the external tree is laid out, what the six defconfigs build, how to add a package, and how to rebuild only part of the system. The build commands themselves are in [Linux + Buildroot](../linux-buildroot.md).
+This page describes what the image contains, how the external tree is laid out, what the nine defconfigs build, how to add a package, and how to rebuild only part of the system. The build commands themselves are in [Linux + Buildroot](../linux-buildroot.md).
 
 ```mermaid
 flowchart LR
@@ -12,7 +12,7 @@ flowchart LR
     EXT["BR2_EXTERNAL<br/>board, boot, package"] --> BR
     BR --> TGT["output/target<br/>staged root filesystem"]
     TGT --> SQ["rootfs.squashfs<br/>xz compressed"]
-    K["Linux Image + DTB"] --> IMG["yuzukineko-nor.img<br/>16 MiB"]
+    K["Linux Image + DTB"] --> IMG["yuzukineko{,-s4}-nor.img<br/>16 MiB"]
     O["OpenSBI fw_jump"] --> IMG
     S["SyterKit spinor-boot"] --> IMG
     SQ --> IMG
@@ -66,13 +66,16 @@ All board support lives in `buildroot-external-yuzukihd`, outside the upstream B
 
 ```text
 buildroot-external-yuzukihd/
-├── configs/                          # the six board defconfigs
+├── configs/                          # the nine board defconfigs
 ├── board/yuzukihd/yuzukineko/
+│   ├── Config.in                     # F101S3/F101S4 PSRAM choice + DTB/PSRAM helpers
 │   ├── overlay/                      # copied over output/target
 │   │   ├── etc/init.d/S40network     # no-op: the kernel has no CONFIG_NET
 │   │   ├── mnt/overlay/              # mount point for the JFFS2 upper
 │   │   ├── mnt/root/                 # mount point for the overlayfs root
 │   │   └── sbin/init                 # PID 1: pivot_root onto the overlay
+│   ├── patches/
+│   │   └── syterkit-psram-s3.patch   # APS128M table for F101S3 builds
 │   ├── scripts/
 │   │   ├── busybox.fragment          # extra BusyBox options
 │   │   ├── linux-nor.fragment        # extra kernel options
@@ -89,38 +92,45 @@ buildroot-external-yuzukihd/
 | Path | Contents |
 | --- | --- |
 | `configs/` | One defconfig per build target; this is what `make <name>_defconfig` reads |
-| `board/yuzukihd/yuzukineko/` | Board files: rootfs overlay, config fragments, image script |
-| `boot/syterkit/` | Builds SyterKit with either the rootfs toolchain or the Xuantie ELF/Newlib toolchain |
+| `board/yuzukihd/yuzukineko/` | Board files: PSRAM variant choice, rootfs overlay, config fragments, patches, image script |
+| `boot/syterkit/` | Builds SyterKit with either the rootfs toolchain or the Xuantie ELF/Newlib toolchain; applies the S3 PSRAM patch when selected |
 | `package/xuantie-riscv-toolchain/` | Host package that downloads and installs Xuantie-900 GCC V3.2.0 |
-| `Config.in` | Sources the external package menus; `external.mk` includes `boot/*/*.mk` and `package/*/*.mk` automatically |
+| `Config.in` | Sources the external package and board menus; `external.mk` includes `boot/*/*.mk` and `package/*/*.mk` automatically |
 
 The `external.desc` file gives the tree its name, `YUZUKIHD`, which becomes the `BR2_EXTERNAL_YUZUKIHD_PATH` variable used by every defconfig.
 
-### The six defconfigs
+### The nine defconfigs
 
-The tree has three families: RV32, RV32 with the Xuantie rootfs toolchain, and RV64I. Each family has a NOR build and a ramdisk build.
+The tree has three families: RV32, RV32 with the Xuantie rootfs toolchain, and RV64I. Each family has a NOR build and a ramdisk build; each NOR build exists for F101S3 (16 MiB PSRAM) and F101S4 (32 MiB PSRAM). The ramdisk builds have no PSRAM variant.
 
-| defconfig | Word size | Root filesystem toolchain | Output |
-| --- | --- | --- | --- |
-| `yuzukihd_yuzukineko_nor_defconfig` | RV32 (C907 / ilp32) | Buildroot internal musl | Full 16 MiB NOR image |
-| `yuzukihd_yuzukineko_xuantie_nor_defconfig` | RV32 (C907 / ilp32) | Xuantie musl32, downloaded | Full 16 MiB NOR image |
-| `yuzukihd_yuzukineko_rv64i_nor_defconfig` | RV64I (lp64) | Buildroot internal musl | Full 16 MiB NOR image |
-| `yuzukihd_yuzukineko_ramdisk_defconfig` | RV32 | Buildroot internal musl | `rootfs.cpio` only |
-| `yuzukihd_yuzukineko_xuantie_ramdisk_defconfig` | RV32 | Xuantie musl32, downloaded | `rootfs.cpio` only |
-| `yuzukihd_yuzukineko_rv64i_ramdisk_defconfig` | RV64I | Buildroot internal musl | `rootfs.cpio` only |
+| defconfig | Word size | PSRAM | Root filesystem toolchain | Output |
+| --- | --- | --- | --- | --- |
+| `yuzukihd_yuzukineko_nor_defconfig` | RV32 (C907 / ilp32) | F101S3 16 MiB | Buildroot internal musl | Full 16 MiB NOR image |
+| `yuzukihd_yuzukineko_xuantie_nor_defconfig` | RV32 (C907 / ilp32) | F101S3 16 MiB | Xuantie musl32, downloaded | Full 16 MiB NOR image |
+| `yuzukihd_yuzukineko_rv64i_nor_defconfig` | RV64I (lp64) | F101S3 16 MiB | Buildroot internal musl | Full 16 MiB NOR image |
+| `yuzukihd_yuzukineko_s4_nor_defconfig` | RV32 (C907 / ilp32) | F101S4 32 MiB | Buildroot internal musl | Full 16 MiB NOR image |
+| `yuzukihd_yuzukineko_xuantie_s4_nor_defconfig` | RV32 (C907 / ilp32) | F101S4 32 MiB | Xuantie musl32, downloaded | Full 16 MiB NOR image |
+| `yuzukihd_yuzukineko_rv64i_s4_nor_defconfig` | RV64I (lp64) | F101S4 32 MiB | Buildroot internal musl | Full 16 MiB NOR image |
+| `yuzukihd_yuzukineko_ramdisk_defconfig` | RV32 | — | Buildroot internal musl | `rootfs.cpio` only |
+| `yuzukihd_yuzukineko_xuantie_ramdisk_defconfig` | RV32 | — | Xuantie musl32, downloaded | `rootfs.cpio` only |
+| `yuzukihd_yuzukineko_rv64i_ramdisk_defconfig` | RV64I | — | Buildroot internal musl | `rootfs.cpio` only |
 
-The three NOR defconfigs differ in the kernel configuration and the DTB as well:
+The six NOR defconfigs differ in the kernel configuration and the DTB as well:
 
 | defconfig | Linux defconfig | DTB | SyterKit image |
 | --- | --- | --- | --- |
 | `yuzukihd_yuzukineko_nor_defconfig` | `sun252i_f101_yuzukineko` | `sun252i-f101-yuzukineko.dtb` | `spinor-boot_spi.bin` |
 | `yuzukihd_yuzukineko_xuantie_nor_defconfig` | `sun252i_f101_yuzukineko` | `sun252i-f101-yuzukineko.dtb` | `spinor-boot_spi.bin` |
 | `yuzukihd_yuzukineko_rv64i_nor_defconfig` | `sun252i_f101_rv64_yuzukineko` | `sun252i-f101-yuzukineko-rv64i.dtb` | `spinor-boot-rv64i_spi.bin` |
+| `yuzukihd_yuzukineko_s4_nor_defconfig` | `sun252i_f101_yuzukineko` | `sun252i-f101-yuzukineko-s4.dtb` | `spinor-boot_spi.bin` |
+| `yuzukihd_yuzukineko_xuantie_s4_nor_defconfig` | `sun252i_f101_yuzukineko` | `sun252i-f101-yuzukineko-s4.dtb` | `spinor-boot_spi.bin` |
+| `yuzukihd_yuzukineko_rv64i_s4_nor_defconfig` | `sun252i_f101_rv64_yuzukineko` | `sun252i-f101-yuzukineko-rv64i-s4.dtb` | `spinor-boot-rv64i_spi.bin` |
 
 Notes on the choices:
 
-- The two internal-musl NOR defconfigs set `BR2_TARGET_SYTERKIT_USE_XUANTIE_TOOLCHAIN=y`, because SyterKit's C907 build options need the Xuantie-900 ELF/Newlib V3.2.0 compiler. The Xuantie NOR defconfig builds SyterKit with the same `riscv32-unknown-linux-musl-` cross-compiler used for the root filesystem.
-- All three NOR defconfigs select OpenSBI `fw_jump` from `YuzukiHD/opensbi` branch `sun252i-f101`, with `FW_JUMP_ADDR=0x40000000` and `FW_JUMP_FDT_ADDR=0x40f40000`.
+- The PSRAM variant is selected by `BR2_BOARD_YUZUKINEKO_PSRAM_S3` / `..._S4` in `board/yuzukihd/yuzukineko/Config.in`. It sets the SyterKit PSRAM parameter table (the pinned SyterKit's `board.dts` has the W958 table; S3 applies `syterkit-psram-s3.patch`), the Linux DTB memory size (16 MiB on the unsuffixed DTS, 32 MiB on `-s4`), and the post-image `--psram` argument.
+- The two internal-musl NOR defconfigs set `BR2_TARGET_SYTERKIT_USE_XUANTIE_TOOLCHAIN=y`, because SyterKit's C907 build options need the Xuantie-900 ELF/Newlib V3.2.0 compiler. The Xuantie NOR defconfigs build SyterKit with the same `riscv32-unknown-linux-musl-` cross-compiler used for the root filesystem.
+- All NOR defconfigs select OpenSBI `fw_jump` from `YuzukiHD/opensbi` branch `sun252i-f101`, with `FW_JUMP_ADDR=0x40000000` and `FW_JUMP_FDT_ADDR=0x40f40000`.
 - The ramdisk defconfigs are for bring-up and debugging. They build BusyBox and a login prompt on `ttyS1`, but no kernel, bootloader, or storage image. Load `rootfs.cpio` as an initrd, or link it into a kernel as an initramfs.
 
 ### Linux and BusyBox configuration fragments
@@ -161,8 +171,8 @@ The post-image script writes a fixed layout. Every region except the last is fol
 
 | Region | Offset | Size | Limit | Content |
 | --- | ---: | ---: | --- | --- |
-| bootloader | `0x000000` | 48 KiB | < 64 KiB | `spinor-boot_spi.bin` or `spinor-boot-rv64i_spi.bin` |
-| device tree | `0x010000` | about 11 KiB | < 256 KiB | `sun252i-f101-yuzukineko.dtb` or the RV64I DTB |
+| bootloader | `0x000000` | up to 56 KiB | < 64 KiB | `spinor-boot_spi.bin` or `spinor-boot-rv64i_spi.bin` |
+| device tree | `0x010000` | about 11 KiB | < 256 KiB | `sun252i-f101-yuzukineko{,-rv64i}{,-s4}.dtb` |
 | OpenSBI | `0x050000` | about 261 KiB | < 512 KiB | `fw_jump.bin` |
 | kernel | `0x0d0000` | about 5 MiB | < 6 MiB | `Image` |
 | rootfs | `0x6d0000` | about 1.2 MiB | < 8.2 MiB | `rootfs.squashfs` |
@@ -170,10 +180,10 @@ The post-image script writes a fixed layout. Every region except the last is fol
 
 The SquashFS is written at its real size, with no padding. The script refuses to build if the rootfs would run past `0xf00000`; the usable region is `0x6d0000` to `0xf00000`, which is `0x830000` bytes, 8,585,216 bytes or 8.2 MiB.
 
-A successful RV32 build ends with a report like this (the sizes are from one recorded build):
+A successful RV32 build ends with a report like this (the region sizes are from one recorded build of external tree `1e250e5`; the current script also names the PSRAM variant and builds a larger SyterKit SPL):
 
 ```text
-== build/br-rv32/images/yuzukineko-nor.img : 16 MiB SPI NOR image (RV32 (C907 / ilp32)) ==
+== build/br-rv32/images/yuzukineko-nor.img : 16 MiB SPI NOR image (RV32 (C907 / ilp32), F101S3 16 MiB APS128M) ==
   REGION      OFFSET          SIZE  LIMIT    CONTENT
   bootloader  0x000000      48 KiB  <64K     spinor-boot_spi.bin
   dtb         0x010000      11 KiB  <256K    sun252i-f101-yuzukineko.dtb
@@ -183,6 +193,8 @@ A successful RV32 build ends with a report like this (the sizes are from one rec
   overlay     0xf00000    1024 KiB  =1M      erased; JFFS2 overlayfs upper
 == done: build/br-rv32/images/yuzukineko-nor.img (16384 KiB on disk) ==
 ```
+
+An F101S4 build uses `sun252i-f101-yuzukineko-s4.dtb` (or `-rv64i-s4.dtb` on RV64I) and writes `yuzukineko-s4-nor.img` with the same layout.
 
 ## Adding packages and rebuilding
 
@@ -313,7 +325,7 @@ The `*-menuconfig` targets edit the package's own `.config`. On this board the k
 | `output/target/` | The complete root filesystem tree before it is packed |
 | `output/build/<pkg>-<version>/` | Unpacked sources and object files for each package |
 | `output/host/` | The cross-compiler and host tools, including `mksquashfs` |
-| `output/images/` | `Image`, the DTB, `fw_jump.bin`, the SyterKit binary, `rootfs.squashfs`, and `yuzukineko-nor.img` |
+| `output/images/` | `Image`, the DTB, `fw_jump.bin`, the SyterKit binary, `rootfs.squashfs`, and `yuzukineko-nor.img` or `yuzukineko-s4-nor.img` |
 
 `output/target` is the place to look when checking whether a package really installed a file. `THIS_IS_NOT_YOUR_ROOT_FILESYSTEM` at its top is a Buildroot marker, not a file for the board.
 
@@ -357,3 +369,4 @@ The writable part is the last 1 MiB, formatted as JFFS2 on first boot and used a
 | Changes made on the board disappear after flashing | They were in the JFFS2 overlay, which the full image erases; put them in the board overlay tree |
 | `modprobe` cannot find a module | Only `rng-core.ko` is shipped; check `find /lib/modules -name '*.ko'` and the kernel version |
 | `rmmod` fails | The RV64I kernel is configured without module unloading; reboot instead |
+| PSRAM init fails on the board | The image PSRAM variant does not match the board | Rebuild with `*_s4_nor_defconfig` for F101S4; the S3 and S4 tables are not interchangeable |

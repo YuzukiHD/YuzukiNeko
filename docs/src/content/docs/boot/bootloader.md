@@ -104,16 +104,16 @@ xfel write 0x20000 usb-boot_fel.bin
 xfel exec 0x20000
 ```
 
-On S4, replace `init_psram_efex_s3.bin` with `init_psram_efex_s4.bin`.
+On S4, replace `init_psram_efex_s3.bin` with `init_psram_efex_s4.bin` and write the S4 devicetree (`sun252i-f101-yuzukineko-s4.dtb`, or `sun252i-f101-yuzukineko-rv64i-s4.dtb` for RV64I) instead of the S3 DTB.
 
-On the NOR path, write `spinor-boot_spi.bin` at offset zero and place the payloads at the fixed layout: DTB `0x10000`, `fw_jump` `0x50000`, `Image` `0xd0000`, root filesystem `0x6d0000`. A prebuilt full image can be written directly:
+On the NOR path, write `spinor-boot_spi.bin` at offset zero and place the payloads at the fixed layout: DTB `0x10000`, `fw_jump` `0x50000`, `Image` `0xd0000`, root filesystem `0x6d0000`. The prebuilt full image in `02_Firmware/Linux-Buildroot/` targets F101S3 and can be written directly:
 
 ```sh
 xfel spinor write 0x0 linux-7.2-YuzukiNeko-sun252i-f101-buildroot-nor.img
 xfel reset
 ```
 
-Writing NOR changes power-on behaviour; back up the whole flash and read [SPI NOR layout and backup](flash-layout.md) first. See [Linux + Buildroot](../dev/linux/linux-buildroot.md) for the build.
+For F101S4, build the image with one of the `*_s4_nor_defconfig` targets and write `yuzukineko-s4-nor.img`; the layout and offsets are identical. Writing NOR changes power-on behaviour; back up the whole flash and read [SPI NOR layout and backup](flash-layout.md) first. See [Linux + Buildroot](../dev/linux/linux-buildroot.md) for the build.
 
 ### Booting RustSBI + Asterinas
 

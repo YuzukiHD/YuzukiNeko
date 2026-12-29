@@ -4,6 +4,8 @@ title: "Manually Building the Linux Image"
 
 This page builds the YuzukiNeko <strong>F101-S3</strong> SPI NOR boot image (<strong>RV32</strong>) from source, step by step: SyterKit, OpenSBI, the Linux kernel and a BusyBox root filesystem, then assembles them into a 16 MiB `.img` following the Flash layout, and flashes it in sections or in full with xfel. For the 64-bit (RV64I) changes, see [Manually Building the RV64I Image](linux-manual-rv64.md); for a single command that produces an image, see [Linux + Buildroot](linux-buildroot.md).
 
+<strong>F101S4 (32 MiB W958 PSRAM)</strong> uses the same steps with two differences: build the `sun252i-f101-yuzukineko-s4.dtb` devicetree instead of `sun252i-f101-yuzukineko.dtb`, and make sure SyterKit's `board.dts` carries the W958 PSRAM table (current SyterKit `main` does; the S3 build needs the APS128M patch noted under [Building SyterKit](#building-syterkit)). The [Buildroot route](linux-buildroot.md#psram-variant) selects both automatically through `BR2_BOARD_YUZUKINEKO_PSRAM_S4`.
+
 The boot chain is the same as the Buildroot version:
 
 ```
@@ -82,7 +84,17 @@ cd ..
 
 <div class="asciinema-cast" data-src="assets/casts/linux/linux-manual/syterkit.cast" data-speed="0.35"></div>
 
-The artifact is `build/syterkit/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin`, 49,152 bytes; the reserved area is 64 KiB (65,536 bytes), so it fits.
+The artifact is `build/syterkit/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin`; with current SyterKit `main` (`0b762b4e`) it is 57,344 bytes, and the reserved area is 64 KiB (65,536 bytes), so it fits.
+
+:::caution
+Current SyterKit `main` carries the 32 MiB W958 (F101S4) table in `boards/yuzukineko/board.dts`. For an F101S3 board, apply the APS128M table patch from the external tree before building:
+
+```sh
+patch -d SyterKit -p1 < buildroot-external-yuzukihd/board/yuzukihd/yuzukineko/patches/syterkit-psram-s3.patch
+```
+
+The buildroot-external-yuzukihd package applies this patch automatically when `BR2_BOARD_YUZUKINEKO_PSRAM_S3` is selected. The two tables are listed in [PSRAM initialization and RAM boot](../../boot/psram-init.md#parameters-for-s3-and-s4).
+:::
 
 ### Building OpenSBI
 
@@ -126,6 +138,8 @@ The artifacts are in `build/kernel-rv32/arch/riscv/boot/`:
 | --- | ---: | --- |
 | `Image` | 5,178,200 | 6 MiB |
 | `dts/allwinner/sun252i-f101-yuzukineko.dtb` | 10,472 | 256 KiB |
+
+For F101S4, build and use `allwinner/sun252i-f101-yuzukineko-s4.dtb` instead. It is the same board with `SUN252I_F101_PSRAM_SIZE` set to `0x02000000`, so its `memory@40000000` node declares 32 MiB; the unsuffixed DTS declares 16 MiB for F101S3.
 
 The RV32 kernel is determined by the 32-bit options in the kernel configuration; the toolchain does not need to change, and the `riscv64-unknown-linux-gnu-` prefix is still used.
 
@@ -247,7 +261,7 @@ First install xfel as described in [FEL download mode and tools](../../boot/fel.
 xfel version
 xfel spinor
 xfel spinor write 0x0 build/syterkit/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin
-xfel spinor write 0x10000 build/kernel-rv32/arch/riscv/boot/dts/allwinner/sun252i-f101-yuzukineko.dtb
+xfel spinor write 0x10000 build/kernel-rv32/arch/riscv/boot/dts/allwinner/sun252i-f101-yuzukineko.dtb  # F101S4: ...-s4.dtb
 xfel spinor write 0x50000 opensbi/build/sun252i-f101/platform/generic/firmware/fw_jump.bin
 xfel spinor write 0xd0000 build/kernel-rv32/arch/riscv/boot/Image
 xfel spinor write 0x6d0000 build/rootfs-rv32.squashfs
@@ -275,7 +289,7 @@ Flashing in sections is suitable for debugging. To get a single 16 MiB file that
 ```sh
 head -c 16777216 /dev/zero | tr '\000' '\377' > build/yuzukineko-manual-rv32.img
 dd if=build/syterkit/build/yuzukineko/app_sram/spinor-boot/spinor-boot_spi.bin of=build/yuzukineko-manual-rv32.img bs=1 seek=0 conv=notrunc status=none
-dd if=build/kernel-rv32/arch/riscv/boot/dts/allwinner/sun252i-f101-yuzukineko.dtb of=build/yuzukineko-manual-rv32.img bs=1 seek=$((0x10000)) conv=notrunc status=none
+dd if=build/kernel-rv32/arch/riscv/boot/dts/allwinner/sun252i-f101-yuzukineko.dtb of=build/yuzukineko-manual-rv32.img bs=1 seek=$((0x10000)) conv=notrunc status=none  # F101S4: ...-s4.dtb
 dd if=opensbi/build/sun252i-f101/platform/generic/firmware/fw_jump.bin of=build/yuzukineko-manual-rv32.img bs=1 seek=$((0x50000)) conv=notrunc status=none
 dd if=build/kernel-rv32/arch/riscv/boot/Image of=build/yuzukineko-manual-rv32.img bs=1 seek=$((0xd0000)) conv=notrunc status=none
 dd if=build/rootfs-rv32.squashfs of=build/yuzukineko-manual-rv32.img bs=1 seek=$((0x6d0000)) conv=notrunc status=none

@@ -4,7 +4,7 @@ title: "Buildroot 软件包"
 
 YuzukiNeko 上的根文件系统是刻意做小的：BusyBox、MTD 工具、C 库，再加一个可加载的内核模块。没有包管理器，没有 Bash，没有 Python，也没有网络协议栈。其余的东西要么编进内核，要么交叉编译后拷到板子上。
 
-这一页说明镜像里有什么、外部树怎么组织、六个 defconfig 各自构建什么、怎么添加软件包，以及怎么只重建系统的一部分。构建命令本身见 [Linux + Buildroot](../linux-buildroot.md)。
+这一页说明镜像里有什么、外部树怎么组织、九个 defconfig 各自构建什么、怎么添加软件包，以及怎么只重建系统的一部分。构建命令本身见 [Linux + Buildroot](../linux-buildroot.md)。
 
 ```mermaid
 flowchart LR
@@ -12,7 +12,7 @@ flowchart LR
     EXT["BR2_EXTERNAL<br/>board、boot、package"] --> BR
     BR --> TGT["output/target<br/>暂存的根文件系统"]
     TGT --> SQ["rootfs.squashfs<br/>xz 压缩"]
-    K["Linux Image + DTB"] --> IMG["yuzukineko-nor.img<br/>16 MiB"]
+    K["Linux Image + DTB"] --> IMG["yuzukineko{,-s4}-nor.img<br/>16 MiB"]
     O["OpenSBI fw_jump"] --> IMG
     S["SyterKit spinor-boot"] --> IMG
     SQ --> IMG
@@ -66,13 +66,16 @@ flowchart LR
 
 ```text
 buildroot-external-yuzukihd/
-├── configs/                          # 六个板级 defconfig
+├── configs/                          # 九个板级 defconfig
 ├── board/yuzukihd/yuzukineko/
+│   ├── Config.in                     # F101S3/F101S4 PSRAM 选择 + DTB/PSRAM 辅助符号
 │   ├── overlay/                      # 覆盖到 output/target 上
 │   │   ├── etc/init.d/S40network     # 空操作：内核没有 CONFIG_NET
 │   │   ├── mnt/overlay/              # JFFS2 upper 的挂载点
 │   │   ├── mnt/root/                 # overlayfs 根的挂载点
 │   │   └── sbin/init                 # PID 1：pivot_root 到 overlay
+│   ├── patches/
+│   │   └── syterkit-psram-s3.patch   # F101S3 构建用的 APS128M 表
 │   ├── scripts/
 │   │   ├── busybox.fragment          # 额外的 BusyBox 选项
 │   │   ├── linux-nor.fragment        # 额外的内核选项
@@ -89,38 +92,45 @@ buildroot-external-yuzukihd/
 | 路径 | 内容 |
 | --- | --- |
 | `configs/` | 每个构建目标一个 defconfig；`make <name>_defconfig` 读的就是它 |
-| `board/yuzukihd/yuzukineko/` | 板级文件：根文件系统 overlay、配置片段、镜像脚本 |
-| `boot/syterkit/` | 用根文件系统工具链或 Xuantie ELF/Newlib 工具链构建 SyterKit |
+| `board/yuzukihd/yuzukineko/` | 板级文件：PSRAM 变体选择、根文件系统 overlay、配置片段、补丁、镜像脚本 |
+| `boot/syterkit/` | 用根文件系统工具链或 Xuantie ELF/Newlib 工具链构建 SyterKit；选中 S3 时应用 PSRAM 补丁 |
 | `package/xuantie-riscv-toolchain/` | 下载并安装 Xuantie-900 GCC V3.2.0 的主机软件包 |
-| `Config.in` | 引入外部软件包菜单；`external.mk` 自动包含 `boot/*/*.mk` 和 `package/*/*.mk` |
+| `Config.in` | 引入外部软件包和板级菜单；`external.mk` 自动包含 `boot/*/*.mk` 和 `package/*/*.mk` |
 
 `external.desc` 给这棵树起名 `YUZUKIHD`，它变成每个 defconfig 都会用到的 `BR2_EXTERNAL_YUZUKIHD_PATH` 变量。
 
-### 六个 defconfig
+### 九个 defconfig
 
-这棵树分三族：RV32、用 Xuantie 根文件系统工具链的 RV32、以及 RV64I。每族各有一个 NOR 构建和一个 ramdisk 构建。
+这棵树分三族：RV32、用 Xuantie 根文件系统工具链的 RV32、以及 RV64I。每族各有一个 NOR 构建和一个 ramdisk 构建；每个 NOR 构建又有 F101S3（16 MiB PSRAM）和 F101S4（32 MiB PSRAM）两种。ramdisk 构建没有 PSRAM 变体。
 
-| defconfig | 字长 | 根文件系统工具链 | 产物 |
-| --- | --- | --- | --- |
-| `yuzukihd_yuzukineko_nor_defconfig` | RV32 (C907 / ilp32) | Buildroot 内置 musl | 完整的 16 MiB NOR 镜像 |
-| `yuzukihd_yuzukineko_xuantie_nor_defconfig` | RV32 (C907 / ilp32) | 下载的 Xuantie musl32 | 完整的 16 MiB NOR 镜像 |
-| `yuzukihd_yuzukineko_rv64i_nor_defconfig` | RV64I (lp64) | Buildroot 内置 musl | 完整的 16 MiB NOR 镜像 |
-| `yuzukihd_yuzukineko_ramdisk_defconfig` | RV32 | Buildroot 内置 musl | 只有 `rootfs.cpio` |
-| `yuzukihd_yuzukineko_xuantie_ramdisk_defconfig` | RV32 | 下载的 Xuantie musl32 | 只有 `rootfs.cpio` |
-| `yuzukihd_yuzukineko_rv64i_ramdisk_defconfig` | RV64I | Buildroot 内置 musl | 只有 `rootfs.cpio` |
+| defconfig | 字长 | PSRAM | 根文件系统工具链 | 产物 |
+| --- | --- | --- | --- | --- |
+| `yuzukihd_yuzukineko_nor_defconfig` | RV32 (C907 / ilp32) | F101S3 16 MiB | Buildroot 内置 musl | 完整的 16 MiB NOR 镜像 |
+| `yuzukihd_yuzukineko_xuantie_nor_defconfig` | RV32 (C907 / ilp32) | F101S3 16 MiB | 下载的 Xuantie musl32 | 完整的 16 MiB NOR 镜像 |
+| `yuzukihd_yuzukineko_rv64i_nor_defconfig` | RV64I (lp64) | F101S3 16 MiB | Buildroot 内置 musl | 完整的 16 MiB NOR 镜像 |
+| `yuzukihd_yuzukineko_s4_nor_defconfig` | RV32 (C907 / ilp32) | F101S4 32 MiB | Buildroot 内置 musl | 完整的 16 MiB NOR 镜像 |
+| `yuzukihd_yuzukineko_xuantie_s4_nor_defconfig` | RV32 (C907 / ilp32) | F101S4 32 MiB | 下载的 Xuantie musl32 | 完整的 16 MiB NOR 镜像 |
+| `yuzukihd_yuzukineko_rv64i_s4_nor_defconfig` | RV64I (lp64) | F101S4 32 MiB | Buildroot 内置 musl | 完整的 16 MiB NOR 镜像 |
+| `yuzukihd_yuzukineko_ramdisk_defconfig` | RV32 | — | Buildroot 内置 musl | 只有 `rootfs.cpio` |
+| `yuzukihd_yuzukineko_xuantie_ramdisk_defconfig` | RV32 | — | 下载的 Xuantie musl32 | 只有 `rootfs.cpio` |
+| `yuzukihd_yuzukineko_rv64i_ramdisk_defconfig` | RV64I | — | Buildroot 内置 musl | 只有 `rootfs.cpio` |
 
-三个 NOR defconfig 在内核配置和设备树上也不一样：
+六个 NOR defconfig 在内核配置和设备树上也不一样：
 
 | defconfig | Linux defconfig | 设备树 | SyterKit 镜像 |
 | --- | --- | --- | --- |
 | `yuzukihd_yuzukineko_nor_defconfig` | `sun252i_f101_yuzukineko` | `sun252i-f101-yuzukineko.dtb` | `spinor-boot_spi.bin` |
 | `yuzukihd_yuzukineko_xuantie_nor_defconfig` | `sun252i_f101_yuzukineko` | `sun252i-f101-yuzukineko.dtb` | `spinor-boot_spi.bin` |
 | `yuzukihd_yuzukineko_rv64i_nor_defconfig` | `sun252i_f101_rv64_yuzukineko` | `sun252i-f101-yuzukineko-rv64i.dtb` | `spinor-boot-rv64i_spi.bin` |
+| `yuzukihd_yuzukineko_s4_nor_defconfig` | `sun252i_f101_yuzukineko` | `sun252i-f101-yuzukineko-s4.dtb` | `spinor-boot_spi.bin` |
+| `yuzukihd_yuzukineko_xuantie_s4_nor_defconfig` | `sun252i_f101_yuzukineko` | `sun252i-f101-yuzukineko-s4.dtb` | `spinor-boot_spi.bin` |
+| `yuzukihd_yuzukineko_rv64i_s4_nor_defconfig` | `sun252i_f101_rv64_yuzukineko` | `sun252i-f101-yuzukineko-rv64i-s4.dtb` | `spinor-boot-rv64i_spi.bin` |
 
 关于这些选择的说明：
 
+- PSRAM 变体由 `board/yuzukihd/yuzukineko/Config.in` 的 `BR2_BOARD_YUZUKINEKO_PSRAM_S3` / `..._S4` 选择。它决定 SyterKit 的 PSRAM 参数表（锁定 SyterKit 的 `board.dts` 是 W958 表，S3 会应用 `syterkit-psram-s3.patch`）、Linux 设备树的内存大小（不带后缀的 DTS 16 MiB，`-s4` 32 MiB），以及 post-image 的 `--psram` 参数。
 - 两个内置 musl 的 NOR defconfig 设了 `BR2_TARGET_SYTERKIT_USE_XUANTIE_TOOLCHAIN=y`，因为 SyterKit 针对 C907 的编译选项需要 Xuantie-900 ELF/Newlib V3.2.0 编译器。Xuantie NOR defconfig 则用根文件系统同一套 `riscv32-unknown-linux-musl-` 交叉编译器来构建 SyterKit。
-- 三个 NOR defconfig 都从 `YuzukiHD/opensbi` 的 `sun252i-f101` 分支选 OpenSBI `fw_jump`，参数是 `FW_JUMP_ADDR=0x40000000` 和 `FW_JUMP_FDT_ADDR=0x40f40000`。
+- 所有 NOR defconfig 都从 `YuzukiHD/opensbi` 的 `sun252i-f101` 分支选 OpenSBI `fw_jump`，参数是 `FW_JUMP_ADDR=0x40000000` 和 `FW_JUMP_FDT_ADDR=0x40f40000`。
 - ramdisk defconfig 用于 bring-up 和调试。它们构建 BusyBox 和 `ttyS1` 上的登录提示，但不构建内核、引导加载器或存储镜像。把 `rootfs.cpio` 当 initrd 加载，或者把它链进内核作为 initramfs。
 
 ### Linux 和 BusyBox 的配置片段
@@ -161,8 +171,8 @@ post-image 脚本按固定布局写镜像。除最后一块外，每个区域后
 
 | 区域 | 偏移 | 大小 | 上限 | 内容 |
 | --- | ---: | ---: | --- | --- |
-| bootloader | `0x000000` | 48 KiB | < 64 KiB | `spinor-boot_spi.bin` 或 `spinor-boot-rv64i_spi.bin` |
-| 设备树 | `0x010000` | 约 11 KiB | < 256 KiB | `sun252i-f101-yuzukineko.dtb` 或 RV64I 设备树 |
+| bootloader | `0x000000` | 最多 56 KiB | < 64 KiB | `spinor-boot_spi.bin` 或 `spinor-boot-rv64i_spi.bin` |
+| 设备树 | `0x010000` | 约 11 KiB | < 256 KiB | `sun252i-f101-yuzukineko{,-rv64i}{,-s4}.dtb` |
 | OpenSBI | `0x050000` | 约 261 KiB | < 512 KiB | `fw_jump.bin` |
 | 内核 | `0x0d0000` | 约 5 MiB | < 6 MiB | `Image` |
 | 根文件系统 | `0x6d0000` | 约 1.2 MiB | < 8.2 MiB | `rootfs.squashfs` |
@@ -170,10 +180,10 @@ post-image 脚本按固定布局写镜像。除最后一块外，每个区域后
 
 SquashFS 按实际大小写入，不做填充。如果根文件系统会越过 `0xf00000`，脚本直接拒绝构建。可用区域是 `0x6d0000` 到 `0xf00000`，即 `0x830000` 字节、8,585,216 字节或 8.2 MiB。
 
-一次成功的 RV32 构建会以这样的报告结束（大小来自一次记录的构建）：
+一次成功的 RV32 构建会以这样的报告结束（区域大小来自外部树 `1e250e5` 的一次记录构建；当前脚本还会标出 PSRAM 变体，SyterKit SPL 也更大）：
 
 ```text
-== build/br-rv32/images/yuzukineko-nor.img : 16 MiB SPI NOR image (RV32 (C907 / ilp32)) ==
+== build/br-rv32/images/yuzukineko-nor.img : 16 MiB SPI NOR image (RV32 (C907 / ilp32), F101S3 16 MiB APS128M) ==
   REGION      OFFSET          SIZE  LIMIT    CONTENT
   bootloader  0x000000      48 KiB  <64K     spinor-boot_spi.bin
   dtb         0x010000      11 KiB  <256K    sun252i-f101-yuzukineko.dtb
@@ -183,6 +193,8 @@ SquashFS 按实际大小写入，不做填充。如果根文件系统会越过 `
   overlay     0xf00000    1024 KiB  =1M      erased; JFFS2 overlayfs upper
 == done: build/br-rv32/images/yuzukineko-nor.img (16384 KiB on disk) ==
 ```
+
+F101S4 构建使用 `sun252i-f101-yuzukineko-s4.dtb`（RV64I 为 `-rv64i-s4.dtb`），按相同布局写出 `yuzukineko-s4-nor.img`。
 
 ## 添加软件包与重建
 
@@ -313,7 +325,7 @@ grep '^mtd,' output/build/packages-file-list.txt
 | `output/target/` | 打包前的完整根文件系统树 |
 | `output/build/<pkg>-<version>/` | 每个包解开后的源码和目标文件 |
 | `output/host/` | 交叉编译器和主机工具，包括 `mksquashfs` |
-| `output/images/` | `Image`、设备树、`fw_jump.bin`、SyterKit 二进制、`rootfs.squashfs`、`yuzukineko-nor.img` |
+| `output/images/` | `Image`、设备树、`fw_jump.bin`、SyterKit 二进制、`rootfs.squashfs`、`yuzukineko-nor.img` 或 `yuzukineko-s4-nor.img` |
 
 检查软件包是否装了某个文件时，看 `output/target`。它顶层的 `THIS_IS_NOT_YOUR_ROOT_FILESYSTEM` 是 Buildroot 的标记，不是给板子用的文件。
 
@@ -357,3 +369,4 @@ post-image-nor.sh: rootfs (8585217 B) overflows into overlay @ 0xf00000
 | 板子上改的东西刷机后没了 | 它们在被完整镜像擦掉的 JFFS2 overlay 里；把它们放进板级 overlay 树 |
 | `modprobe` 找不到模块 | 只带了 `rng-core.ko`；用 `find /lib/modules -name '*.ko'` 和内核版本核对 |
 | `rmmod` 失败 | RV64I 内核没有配置模块卸载；重启即可 |
+| 板子上 PSRAM 初始化失败 | 镜像的 PSRAM 变体与板卡不符 | F101S4 用 `*_s4_nor_defconfig` 重新构建；S3 和 S4 参数表不能互换 |

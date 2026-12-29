@@ -10,6 +10,10 @@ BROM → SyterKit → OpenSBI → Linux → BusyBox
 
 按 CPU 模式提供两个镜像：<strong>RV32</strong>（C907，`ilp32d`）和 <strong>RV64I</strong>（`lp64`）。根文件系统是 SquashFS，上面叠一层可写的 JFFS2 overlay，所以在板子上做的改动重启后仍在。镜像针对 <strong>16 MiB RAM + 16 MiB SPI NOR</strong> 的板子构建。
 
+:::caution
+这些预编译镜像只面向 **F101S3（16 MiB PSRAM）**。不要刷到 F101S4 上：它们使用的 SyterKit 提交只带 APS128M 参数表，无法初始化 32 MiB W958。F101S4 请用 `*_s4_nor_defconfig` 从源码构建，见 [Linux + Buildroot](linux-buildroot.md#psram-变体)。
+:::
+
 想自己构建这些镜像，见 [Linux + Buildroot](linux-buildroot.md)（一条命令）和 [手动构建](linux-manual.md)（从源码构建）。
 
 ## 文件清单
@@ -106,7 +110,7 @@ xfel spinor write 0x50000 fw_jump.bin
 xfel spinor write 0xd0000 Image
 ```
 
-RV64I 镜像使用 `spinor-boot-rv64i_spi.bin` 和 `sun252i-f101-yuzukineko-rv64i.dtb`，偏移相同。
+RV64I 镜像使用 `spinor-boot-rv64i_spi.bin` 和 `sun252i-f101-yuzukineko-rv64i.dtb`，偏移相同。自己构建的 F101S4 镜像在同样的 `0x010000` 偏移写 `-s4` 设备树（`sun252i-f101-yuzukineko-s4.dtb` 或 `sun252i-f101-yuzukineko-rv64i-s4.dtb`），镜像文件名为 `yuzukineko-s4-nor.img`。
 
 写完后按实际文件大小回读相应范围并校验。例如用本包的 RV32 内核替换后：
 
@@ -132,7 +136,7 @@ xfel spinor read 0xd0000 0x4c3be8 Image-readback.bin
 
 | 组件 | 版本 / 提交 | 备注 |
 | --- | --- | --- |
-| SyterKit | `f95d29d6` | 由外部树精确锁定，两个镜像相同 |
+| SyterKit | `f95d29d6` | 预编译镜像使用的锁定提交，两个镜像相同；当前外部树锁定 `0b762b4e`，支持 F101S3 和 F101S4 |
 | OpenSBI | 1.9，分支 `sun252i-f101` | defconfig 指定的是分支，不是提交 |
 | Linux | 7.2.0，分支 `sun252i_f101_7.2` | defconfig 指定的是分支，不是提交 |
 | BusyBox | 1.38.0 | 从镜像里的 BusyBox 横幅读出 |

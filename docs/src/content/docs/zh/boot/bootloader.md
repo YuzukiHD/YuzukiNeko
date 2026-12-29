@@ -104,16 +104,16 @@ xfel write 0x20000 usb-boot_fel.bin
 xfel exec 0x20000
 ```
 
-S4 把 `init_psram_efex_s3.bin` 换成 `init_psram_efex_s4.bin`。
+S4 把 `init_psram_efex_s3.bin` 换成 `init_psram_efex_s4.bin`，设备树换成 S4 的 `sun252i-f101-yuzukineko-s4.dtb`（RV64I 用 `sun252i-f101-yuzukineko-rv64i-s4.dtb`），不要用 S3 设备树。
 
-NOR 路径把 `spinor-boot_spi.bin` 写到偏移零，三个载荷按固定布局写入：DTB `0x10000`、`fw_jump` `0x50000`、`Image` `0xd0000`、根文件系统 `0x6d0000`。预编译整片镜像可以直接写：
+NOR 路径把 `spinor-boot_spi.bin` 写到偏移零，三个载荷按固定布局写入：DTB `0x10000`、`fw_jump` `0x50000`、`Image` `0xd0000`、根文件系统 `0x6d0000`。`02_Firmware/Linux-Buildroot/` 里的预编译整片镜像面向 F101S3，可以直接写：
 
 ```sh
 xfel spinor write 0x0 linux-7.2-YuzukiNeko-sun252i-f101-buildroot-nor.img
 xfel reset
 ```
 
-写 NOR 会改变上电行为，先备份整片并阅读 [SPI NOR 布局与备份](flash-layout.md)。Buildroot 构建见 [Linux + Buildroot](../dev/linux/linux-buildroot.md)。
+F101S4 请用 `*_s4_nor_defconfig` 之一构建，写入 `yuzukineko-s4-nor.img`，布局和偏移完全相同。写 NOR 会改变上电行为，先备份整片并阅读 [SPI NOR 布局与备份](flash-layout.md)。Buildroot 构建见 [Linux + Buildroot](../dev/linux/linux-buildroot.md)。
 
 ### 启动 RustSBI + Asterinas
 

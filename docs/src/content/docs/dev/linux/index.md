@@ -4,18 +4,20 @@ title: "Linux development"
 
 Linux on F101 boots along `BROM → SyterKit → OpenSBI → Linux → BusyBox` in either **RV32 (C907)** or **RV64I** mode from 16 MiB SPI NOR, using a read-only SquashFS rootfs topped with a writable JFFS2 overlay.
 
+Both PSRAM variants are supported: the 16 MiB APS128M on **F101S3** (V1.3/V1.4) and the 32 MiB W958 on **F101S4** (V1.5/V1.6). The Buildroot external tree selects the variant with `BR2_BOARD_YUZUKINEKO_PSRAM_S3` / `..._S4`, which sets both the SyterKit PSRAM parameter table and the Linux devicetree memory size. The prebuilt images in `02_Firmware/` target F101S3 only.
+
 Source repositories:
 
-- **Kernel**: [`YuzukiHD/linux-mainline`](https://github.com/YuzukiHD/linux-mainline), branch `sun252i_f101_7.2` (Linux 7.2)
+- **Kernel**: [`YuzukiHD/linux-mainline`](https://github.com/YuzukiHD/linux-mainline), branch `sun252i_f101_7.2` (Linux 7.2). The devicetree comes in 16 MiB (`sun252i-f101-yuzukineko{,-rv64i}.dts`) and 32 MiB (`...{,-rv64i}-s4.dts`) variants.
 - **OpenSBI**: [`YuzukiHD/opensbi`](https://github.com/YuzukiHD/opensbi), branch `sun252i-f101` (`fw_jump`, loaded at `0x40f80000` by SyterKit, then jumps to the kernel at `0x40000000`)
-- **Buildroot external tree**: [`YuzukiHD/buildroot-external-yuzukihd`](https://github.com/YuzukiHD/buildroot-external-yuzukihd), paired with upstream [`buildroot/buildroot`](https://github.com/buildroot/buildroot) to assemble the 16 MiB flash image
+- **Buildroot external tree**: [`YuzukiHD/buildroot-external-yuzukihd`](https://github.com/YuzukiHD/buildroot-external-yuzukihd), paired with upstream [`buildroot/buildroot`](https://github.com/buildroot/buildroot) to assemble the 16 MiB flash image for either PSRAM variant
 
 ## Ways to get started
 
 | Page | Best for |
 | --- | --- |
-| [Prebuilt Linux images](linux-prebuilt.md) | Flashing a ready-made 16 MiB image (RV32 / RV64I) or replacing a single component |
-| [Linux + Buildroot](linux-buildroot.md) | One-command full image builds using the external tree (recommended for daily work) |
+| [Prebuilt Linux images](linux-prebuilt.md) | Flashing a ready-made 16 MiB image (RV32 / RV64I, F101S3) or replacing a single component |
+| [Linux + Buildroot](linux-buildroot.md) | One-command full image builds for F101S3 or F101S4 using the external tree (recommended for daily work) |
 | [Manual build (RV32)](linux-manual.md) | Building SyterKit, OpenSBI, kernel, and BusyBox step by step |
 | [Manual build (RV64I)](linux-manual-rv64.md) | Extra changes needed when building 64-bit by hand |
 
